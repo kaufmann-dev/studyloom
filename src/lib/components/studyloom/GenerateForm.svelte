@@ -9,6 +9,7 @@
 		COVERAGES,
 		QUESTION_STYLES,
 		QUESTION_STYLE_NAMES,
+		VOICE_MODES,
 		generationInput,
 		DEFAULT_MODEL,
 		type QuestionStyle,
@@ -226,15 +227,9 @@
 							if ($form.voiceMode !== 'off' && !catalog) void loadCatalog();
 						}}
 					>
-						<NativeSelect.Option value="off"
-							>Off · read the explanations as text</NativeSelect.Option
-						>
-						<NativeSelect.Option value="onDemand"
-							>On demand · voice each explanation when you first play it</NativeSelect.Option
-						>
-						<NativeSelect.Option value="all"
-							>Everything now · voice all explanations in advance</NativeSelect.Option
-						>
+						{#each Object.entries(VOICE_MODES) as [value, mode] (value)}
+							<NativeSelect.Option {value}>{mode.label} · {mode.hint}</NativeSelect.Option>
+						{/each}
 					</NativeSelect.Root>
 				{/snippet}
 			</Form.Control>

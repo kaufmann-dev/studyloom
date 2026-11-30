@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { reviewDirectory } from '../review-checkpoints';
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import * as t from '../db/schema';
 import {
@@ -10,6 +10,7 @@ import {
 	lessonQuestions,
 	lessonSchema,
 	lessonVoiceInput,
+	outputPatchInput,
 	questionAnswerSchema,
 	quizQuestions,
 	quizSchema,
@@ -101,6 +102,7 @@ export const publicOutput = (output: typeof t.outputs.$inferSelect) => ({
 	audio: output.audio,
 	study: output.study,
 	lesson: output.lesson,
+	options: output.options,
 	citations: output.citations,
 	materialIds: output.materialIds,
 	modelId: output.modelId,
@@ -216,6 +218,16 @@ export const conversations: Handler = async ({ method, id, action }) => {
 export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	if (!action && method === 'GET') return Response.json(await outputDetails(id));
 	const output = await findOutput(id);
+	if (!action && method === 'PATCH') {
+		const { title } = outputPatchInput.parse(await readJson(event));
+		const [renamed] = await db()
+			.update(t.outputs)
+			.set({ title: title.trim() })
+			.where(eq(t.outputs.id, output.id))
+			.returning();
+		if (!renamed) error(404, 'This study tool was not found.');
+		return Response.json({ output: publicOutput(renamed) });
+	}
 	if (action === 'audio' && method === 'GET') {
 		if (output.kind !== 'audio') error(404, 'This output has no audio.');
 		return download(event, audioFile(output.id), 'audio/mpeg', `${output.title}.mp3`);
@@ -261,7 +273,7 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	if (action === 'voice' && (method === 'PUT' || method === 'DELETE')) {
 		const info = output.lesson;
 		if (!info) error(404, 'This output is not a lesson.');
-		let voice: LessonVoice | null = null;
+		let voice: Omit<LessonVoice, 'mode'> | null = null;
 		if (method === 'PUT') {
 			const input = lessonVoiceInput.parse(await readJson(event));
 			const { voices, models } = await speechCatalog();
@@ -278,18 +290,32 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 		}
 		const same =
 			voice?.voiceId === info.voice?.voiceId && voice?.speechModelId === info.voice?.speechModelId;
+		const saved: LessonVoice | null = voice && {
+			...voice,
+			mode: (same && info.voice?.mode) || 'onDemand'
+		};
 		await db()
 			.update(t.outputs)
-			.set({ lesson: { ...info, voice } })
+			.set({ lesson: { ...info, voice: saved } })
 			.where(eq(t.outputs.id, output.id));
 		// Clips in another voice are of no use any more.
 		if (!same) await removeClips(output.id);
-		return Response.json({ voice });
+		return Response.json({ voice: saved });
 	}
 	if (action === 'voice-all' && method === 'POST') {
 		if (!output.lesson?.voice) error(409, 'This lesson has no voice. Choose one first.');
 		const job = await db().transaction(async (tx) => {
 			await lockProject(tx, output.projectId);
+			// Only the mode is written, so a voice changed in the meantime stays.
+			await tx
+				.update(t.outputs)
+				.set({ lesson: sql`jsonb_set(${t.outputs.lesson}, '{voice,mode}', '"all"')` })
+				.where(
+					and(
+						eq(t.outputs.id, output.id),
+						sql`jsonb_typeof(${t.outputs.lesson} -> 'voice') = 'object'`
+					)
+				);
 			const [active] = await tx
 				.select()
 				.from(t.jobs)

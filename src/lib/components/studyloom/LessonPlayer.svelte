@@ -33,8 +33,15 @@
 	let {
 		output,
 		answers,
-		materials
-	}: { output: StudyOutput; answers: LessonAnswer[]; materials: Material[] } = $props();
+		materials,
+		onRefresh
+	}: {
+		output: StudyOutput;
+		answers: LessonAnswer[];
+		materials: Material[];
+		/** Called when the voice was changed, so the page around the lesson shows it. */
+		onRefresh: () => void | Promise<void>;
+	} = $props();
 	// The viewer keys this component by output, so the lesson never changes during its life.
 	const session = untrack(
 		() => new LessonSession(output.id, output.lesson!.lesson, answers, output.lesson!.voice ?? null)
@@ -131,8 +138,13 @@
 			<LessonVoiceDialog
 				outputId={output.id}
 				voice={session.voice}
-				onVoice={(voice) => session.setVoice(voice)}
-				onQueued={project.refresh}
+				onVoice={(voice) => {
+					session.setVoice(voice);
+					void onRefresh();
+				}}
+				onQueued={async () => {
+					await Promise.all([project.refresh(), onRefresh()]);
+				}}
 			/>
 			<Button variant="ghost" size="sm" onclick={() => (confirmingReset = true)}>
 				<RotateCcw />Start over

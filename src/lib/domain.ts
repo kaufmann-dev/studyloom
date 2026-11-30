@@ -590,6 +590,14 @@ export const AUDIO_STYLES = {
 export type AudioStyle = keyof typeof AUDIO_STYLES;
 /** How a dialogue's speakers are named in its transcript; a narrator stays unnamed. */
 export const SPEAKER_LABELS: Record<string, string> = { tutor: 'Tutor', learner: 'Learner' };
+/** Whether and when the explanations of a lesson are voiced. */
+export const VOICE_MODES = {
+	off: { label: 'Off', hint: 'read the explanations as text' },
+	onDemand: { label: 'On demand', hint: 'voice each explanation when you first play it' },
+	all: { label: 'Everything now', hint: 'voice all explanations in advance' }
+} as const;
+export type VoiceMode = keyof typeof VOICE_MODES;
+const VOICE_MODE_NAMES = Object.keys(VOICE_MODES) as [VoiceMode, ...VoiceMode[]];
 const elevenLabsId = z.string().regex(/^[A-Za-z0-9_-]{1,100}$/, 'Choose a voice and model.');
 export const generationInput = z.object({
 	kind: z.enum(['summary', 'quiz', 'audio', 'session', 'lesson']),
@@ -609,9 +617,12 @@ export const generationInput = z.object({
 	speechModelId: elevenLabsId.or(z.literal('')).default(''),
 	audioStyle: z.enum(['narration', 'dialogue']).default('narration'),
 	/** Lessons only: whether and when the tutor's voice is made. */
-	voiceMode: z.enum(['off', 'onDemand', 'all']).default('off'),
+	voiceMode: z.enum(VOICE_MODE_NAMES).default('off'),
 	/** Lessons only: generate an illustration where no figure of the sources fits. */
 	illustrations: z.boolean().default(false)
+});
+export const outputPatchInput = z.object({
+	title: nonBlank(z.string().max(200), 'Title is required.')
 });
 /** The voice a lesson is read in. */
 export const lessonVoiceInput = z.object({ voiceId: elevenLabsId, speechModelId: elevenLabsId });
@@ -937,6 +948,13 @@ export interface StudyRun {
 	createdAt: string;
 	completedAt: string | null;
 }
+/** Choices a study tool was created with that are stored nowhere else on it. */
+export interface OutputOptions {
+	/** Not set for overviews, nor for study tools made before coverage could be chosen. */
+	coverage?: Coverage;
+	/** Quizzes and lessons. */
+	questionStyles?: QuestionStyle[];
+}
 export interface StudyOutput {
 	id: string;
 	projectId: string;
@@ -947,6 +965,7 @@ export interface StudyOutput {
 	audio: AudioInfo | null;
 	study: StudyInfo | null;
 	lesson: LessonInfo | null;
+	options: OutputOptions;
 	citations: Citation[];
 	materialIds: string[];
 	modelId: string;
@@ -958,6 +977,8 @@ export interface LessonVoice {
 	voiceName: string;
 	speechModelId: string;
 	speechModelName: string;
+	/** Whether clips are made when first played, or all were asked for in advance. */
+	mode: Exclude<VoiceMode, 'off'>;
 }
 export interface LessonInfo {
 	lesson: Lesson;

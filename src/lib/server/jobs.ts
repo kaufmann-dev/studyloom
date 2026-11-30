@@ -23,6 +23,7 @@ import {
 	type AudioScript,
 	type AudioStyle,
 	type AudioVoice,
+	type LessonVoice,
 	citedTextSchema,
 	ingestionSchema,
 	quizSchema,
@@ -703,7 +704,7 @@ async function saveOutput(
 	run: GenerationRun,
 	output: Pick<
 		typeof t.outputs.$inferInsert,
-		'kind' | 'title' | 'content' | 'quiz' | 'citations' | 'audio' | 'study' | 'lesson'
+		'kind' | 'title' | 'content' | 'quiz' | 'citations' | 'audio' | 'study' | 'lesson' | 'options'
 	>,
 	/** Further writes that must commit together with the output. */
 	also?: (tx: Transaction) => Promise<void>
@@ -813,6 +814,7 @@ ${questionRules(styles, hasFigures)}`;
 		title: quiz.title,
 		content: '',
 		quiz,
+		options: { coverage, questionStyles: styles },
 		citations: quizQuestions(quiz).flatMap((question) => question.citations)
 	});
 	await removePlan(job.id);
@@ -836,15 +838,17 @@ async function voiceLesson(job: Job, signal: AbortSignal, progress: Progress) {
 async function createLesson(run: GenerationRun) {
 	const { job, snapshot } = run;
 	const coverage = coverageOf(job);
+	const styles = questionStylesOf(job);
 	const illustrations = job.payload.illustrations === true;
 	const [narrator] = (job.payload.voices as AudioVoice[] | undefined) ?? [];
-	const voice =
+	const voice: LessonVoice | null =
 		job.payload.voiceMode !== 'off' && narrator
 			? {
 					voiceId: narrator.voiceId,
 					voiceName: narrator.voiceName,
 					speechModelId: String(job.payload.speechModelId),
-					speechModelName: String(job.payload.speechModelName || job.payload.speechModelId)
+					speechModelName: String(job.payload.speechModelName || job.payload.speechModelId),
+					mode: job.payload.voiceMode === 'all' ? 'all' : 'onDemand'
 				}
 			: null;
 	const { lesson, content, citations } = await writeLesson({
@@ -852,7 +856,7 @@ async function createLesson(run: GenerationRun) {
 		workspace: run.workspace,
 		snapshot,
 		coverage,
-		styles: questionStylesOf(job),
+		styles,
 		sections: coverageBudget('lesson', coverage, sourceStats(snapshot)),
 		signal: run.signal,
 		progress: run.progress,
@@ -867,11 +871,12 @@ async function createLesson(run: GenerationRun) {
 			title: lesson.title,
 			content,
 			citations,
-			lesson: { lesson, voice, illustrations }
+			lesson: { lesson, voice, illustrations },
+			options: { coverage, questionStyles: styles }
 		},
 		async (tx) => {
 			// "Everything now": the explanations are voiced right after the lesson is saved.
-			if (voice && job.payload.voiceMode === 'all')
+			if (voice?.mode === 'all')
 				await tx.insert(t.jobs).values({
 					projectId: job.projectId,
 					kind: 'voice',
@@ -1003,6 +1008,7 @@ async function createAudio(run: GenerationRun) {
 		title: script.title,
 		content: audioTranscript(style, script),
 		citations: script.citations,
+		options: { coverage },
 		audio: {
 			style,
 			voices,
@@ -1087,6 +1093,7 @@ async function createStudySession(run: GenerationRun) {
 		title: plan.title,
 		content: planMarkdown(plan),
 		citations: plan.segments.flatMap((segment) => segment.citations),
+		options: { coverage },
 		study: {
 			plan,
 			voiceId: voice.voiceId,

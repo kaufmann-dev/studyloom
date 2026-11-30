@@ -181,6 +181,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			expect(output).toMatchObject({
 				kind: 'audio',
 				title: 'How a compass works',
+				options: { coverage: 'light' },
 				content: [
 					`**Learner:** ${turns[0].text}`,
 					`**Tutor:** ${turns[1].text}`,
@@ -197,6 +198,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			});
 			const details = await (await call(`/api/outputs/${output.id}`)).json();
 			expect(details.output.audio).toMatchObject({ style: 'dialogue', voices });
+			expect(details.output.options).toEqual({ coverage: 'light' });
+
+			// Renaming trims the title and changes nothing else.
+			const rename = (title: string) =>
+				call(`/api/outputs/${output.id}`, { method: 'PATCH', body: { title } });
+			const renamed = await (await rename(' Compass basics ')).json();
+			expect(renamed.output).toEqual({ ...details.output, title: 'Compass basics' });
+			expect(await rename('  ').catch((cause) => cause)).toMatchObject({ status: 400 });
+			const list = await (await call(`/api/projects/${project.id}`)).json();
+			expect(list.outputs).toMatchObject([{ id: output.id, title: 'Compass basics' }]);
 			expect(JSON.stringify(details)).not.toContain(data);
 
 			const file = await call(`/api/outputs/${output.id}/audio`);
@@ -289,6 +300,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 			expect(output).toMatchObject({
 				kind: 'session',
 				title: 'Osmosis out loud',
+				options: { coverage: 'light' },
 				study: {
 					voiceId: 'voice1',
 					voiceName: 'Rachel',
@@ -448,6 +460,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			await expect(access(join(outputDir(jobId), 'plan.json'))).rejects.toThrow();
 
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
+			expect(details.output.options).toEqual({
+				coverage: 'comprehensive',
+				questionStyles: ['choice']
+			});
 			const [part] = details.output.quiz.parts;
 			expect(part.questions.map((question: { id: string }) => question.id)).toEqual([
 				'p01q01',
@@ -631,6 +647,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			await expect(access(join(outputDir(jobId), 'plan.json'))).rejects.toThrow();
 
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
+			expect(details.output.options).toEqual({
+				coverage: 'comprehensive',
+				questionStyles: ['choice', 'embedded', 'written']
+			});
 			const { lesson } = details.output.lesson;
 			expect(lesson.chapters.map((chapter: { id: string }) => chapter.id)).toEqual(['c01', 'c02']);
 			const [exercise] = lesson.chapters[0].sections[0].questions;
@@ -711,7 +731,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					body: { voiceId: 'voice1', speechModelId: 'eleven_v4' }
 				})
 			).json();
-			expect(chosen.voice).toMatchObject({ voiceName: 'Rachel', speechModelName: 'Eleven v4' });
+			expect(chosen.voice).toMatchObject({
+				voiceName: 'Rachel',
+				speechModelName: 'Eleven v4',
+				mode: 'onDemand'
+			});
+			const savedVoice = async () =>
+				(await (await call(`/api/outputs/${jobId}`)).json()).output.lesson.voice;
 			vi.mocked(speak)
 				.mockReset()
 				.mockResolvedValue({ audio: part('clip'), requestId: 'r' });
@@ -747,8 +773,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			const all = await (await call(`/api/outputs/${jobId}/voice-all`, { body: {} })).json();
 			await waitFor(all.jobId, 'succeeded');
 			expect(speak).toHaveBeenCalledTimes(5);
+			expect(await savedVoice()).toEqual({ ...chosen.voice, mode: 'all' });
+			// Choosing the same voice again keeps its clips and its mode.
+			await call(`/api/outputs/${jobId}/voice`, {
+				method: 'PUT',
+				body: { voiceId: 'voice1', speechModelId: 'eleven_v4' }
+			});
+			expect(await savedVoice()).toMatchObject({ mode: 'all' });
 			// Turning the voice off discards the clips.
 			await call(`/api/outputs/${jobId}/voice`, { method: 'DELETE' });
+			expect(await savedVoice()).toBeNull();
 			await expect(access(join(outputDir(jobId), 'clips'))).rejects.toThrow();
 			await call(`/api/outputs/${jobId}/answers`, { method: 'DELETE' });
 			expect(await given()).toHaveLength(0);

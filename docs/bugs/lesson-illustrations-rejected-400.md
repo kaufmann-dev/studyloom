@@ -14,7 +14,12 @@ Every lesson with generated illustrations stopped at the first one with
 produces JPEG. The unchanged request sent with a real key answered:
 
 ```json
-{"error":{"message":"The value 'image/png' is not supported for 'response_format.mime_type'. Supported values: 'image/jpeg'.","code":"invalid_request"}}
+{
+	"error": {
+		"message": "The value 'image/png' is not supported for 'response_format.mime_type'. Supported values: 'image/jpeg'.",
+		"code": "invalid_request"
+	}
+}
 ```
 
 Google's OpenAPI specification lists `image/jpeg` as the only value, while some

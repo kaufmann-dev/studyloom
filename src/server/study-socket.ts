@@ -145,7 +145,7 @@ export async function studySession(
 				segment: Math.min(position.segmentIndex, plan.segments.length - 1),
 				segments: plan.segments.length,
 				attempt: position.attempt,
-				title: plan.segments[position.segmentIndex]?.title ?? plan.title
+				title: plan.segments[position.segmentIndex]?.title ?? output.title
 			});
 		const live = () => {
 			if (closed) throw new Error('The study session was stopped.');

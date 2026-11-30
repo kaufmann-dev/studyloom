@@ -18,4 +18,11 @@
 >
 	<ArrowLeft />All study tools
 </Button>
-{#key outputId}<OutputViewer {outputId} materials={project.materials} />{/key}
+{#key outputId}
+	<OutputViewer
+		{outputId}
+		materials={project.materials}
+		models={project.models}
+		onChanged={() => project.refresh()}
+	/>
+{/key}

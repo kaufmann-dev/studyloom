@@ -11,6 +11,7 @@ import {
 	ingestionSchema,
 	libraryInput,
 	libraryPatchInput,
+	outputPatchInput,
 	projectInput,
 	quizSchema
 } from '../domain';
@@ -124,6 +125,8 @@ describe('source and tool boundaries', () => {
 			libraryInput.parse({ kind: 'link', name: '   ', url: 'https://example.edu' })
 		).toThrow('Name is required.');
 		expect(() => libraryPatchInput.parse({ name: '\t\n' })).toThrow('Name is required.');
+		expect(outputPatchInput.parse({ title: 'My ' }).title).toBe('My ');
+		expect(() => outputPatchInput.parse({ title: '  ' })).toThrow('Title is required.');
 	});
 	it('rejects empty extracted chunks and contradictory ingestion statuses', () => {
 		expect(() =>

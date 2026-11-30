@@ -1,27 +1,39 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Copy, Download } from '@lucide/svelte';
-	import {
-		SPEAKER_LABELS,
-		type AudioInfo,
-		type LessonAnswer,
-		type Material,
-		type QuizAttempt,
-		type StudyOutput,
-		type StudyRun
+	import type {
+		ClaudeModel,
+		LessonAnswer,
+		Material,
+		QuizAttempt,
+		StudyOutput,
+		StudyRun
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { createPoller } from '#lib/polling.js';
 	import { quizMarkdown } from '#lib/quiz-export.js';
+	import { optionList } from '#lib/study-tools.js';
 	import { api, copyText, dateLabel, downloadText, errorText, plural } from '#lib/ui.js';
 	import Citations from './Citations.svelte';
 	import LessonPlayer from './LessonPlayer.svelte';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import Markdown from './Markdown.svelte';
 	import Attempt from './QuizAttempt.svelte';
+	import RenameOutput from './RenameOutput.svelte';
 	import StudySession from './StudySession.svelte';
 
-	let { outputId, materials }: { outputId: string; materials: Material[] } = $props();
+	let {
+		outputId,
+		materials,
+		models,
+		onChanged
+	}: {
+		outputId: string;
+		materials: Material[];
+		models: ClaudeModel[];
+		/** Called after a rename, so lists show the new title. */
+		onChanged: () => void | Promise<void>;
+	} = $props();
 	type OutputData = {
 		output: StudyOutput;
 		attempts: QuizAttempt[];
@@ -30,15 +42,6 @@
 	};
 	let data = $state.raw<OutputData | null>(null);
 	let error = $state('');
-	function voiceLabel(audio: AudioInfo) {
-		return audio.voices
-			.map((voice) =>
-				SPEAKER_LABELS[voice.speaker]
-					? `${SPEAKER_LABELS[voice.speaker]}: ${voice.voiceName}`
-					: voice.voiceName
-			)
-			.join(' · ');
-	}
 	function duration(ms: number) {
 		const seconds = Math.round(ms / 1000);
 		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -59,6 +62,9 @@
 			return false;
 		}
 	});
+	async function renamed() {
+		await Promise.all([poller.run(true), onChanged()]);
+	}
 	onMount(() => {
 		void poller.run(true);
 		return poller.stop;
@@ -74,22 +80,25 @@
 	{@const audioUrl = `/api/outputs/${output.id}/audio`}
 	<article class={['space-y-6', output.kind !== 'lesson' && 'max-w-5xl']}>
 		<div>
-			<h2 class="text-xl leading-snug font-semibold">{output.title}</h2>
+			<div class="flex items-start gap-2">
+				<h2 class="min-w-0 text-xl leading-snug font-semibold break-words">{output.title}</h2>
+				<RenameOutput outputId={output.id} title={output.title} onSaved={renamed} />
+			</div>
 			<p class="mt-2 text-xs break-words text-muted-foreground">
 				{[
 					dateLabel(output.createdAt),
-					output.modelId,
 					plural(output.materialIds.length, 'source'),
-					...(output.audio
-						? [
-								voiceLabel(output.audio),
-								output.audio.speechModelName,
-								duration(output.audio.durationMs)
-							]
-						: []),
-					...(output.study ? [output.study.voiceName, output.study.speechModelName] : [])
+					...(output.audio ? [duration(output.audio.durationMs)] : [])
 				].join(' · ')}
 			</p>
+			<dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+				{#each optionList(output, models) as option (option.label)}
+					<div class="flex min-w-0 gap-1.5">
+						<dt class="shrink-0 text-muted-foreground">{option.label}</dt>
+						<dd class="min-w-0 break-words">{option.value}</dd>
+					</div>
+				{/each}
+			</dl>
 		</div>
 		{#if output.audio}
 			<audio controls preload="metadata" src={audioUrl} class="w-full"></audio>
@@ -120,7 +129,9 @@
 			</Button>
 		</div>
 		{#if output.kind === 'lesson'}
-			{#key output.id}<LessonPlayer {output} answers={data.answers} {materials} />{/key}
+			{#key output.id}
+				<LessonPlayer {output} answers={data.answers} {materials} onRefresh={() => poller.run()} />
+			{/key}
 		{:else if output.kind === 'session'}
 			<StudySession {output} runs={data.runs} {materials} onRefresh={() => poller.run()} />
 		{:else if quiz}

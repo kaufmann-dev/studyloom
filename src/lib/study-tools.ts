@@ -1,4 +1,13 @@
-import type { StudyOutput } from './domain';
+import {
+	AUDIO_STYLES,
+	COVERAGES,
+	QUESTION_STYLES,
+	QUESTION_STYLE_NAMES,
+	SPEAKER_LABELS,
+	VOICE_MODES,
+	type ClaudeModel,
+	type StudyOutput
+} from './domain';
 
 /** The words for each kind of generated study tool. */
 export const STUDY_TOOLS: Record<
@@ -45,3 +54,58 @@ export const STUDY_TOOLS: Record<
 			'A voice tutor explains each part, asks you a question and responds to your spoken answer. Once it starts, you only need to talk.'
 	}
 };
+
+/**
+ * The options a study tool was created with, in the order and words of the form. This is the one
+ * place that says which options a kind shows; what an older study tool never stored is left out.
+ */
+export function optionList(
+	output: Pick<StudyOutput, 'kind' | 'modelId' | 'audio' | 'study' | 'lesson' | 'options'>,
+	models: ClaudeModel[]
+): { label: string; value: string }[] {
+	const { kind, audio, study, lesson } = output;
+	const { coverage, questionStyles } = output.options;
+	const voice = lesson?.voice;
+	const list: { label: string; value: string | undefined }[] = [
+		{
+			label: kind === 'audio' ? 'Script model' : 'Model',
+			value:
+				models.find((model) => model.modelId === output.modelId)?.displayLabel ?? output.modelId
+		},
+		{ label: 'Coverage', value: coverage && COVERAGES[coverage].label },
+		{
+			label: 'Question types',
+			value:
+				questionStyles &&
+				(QUESTION_STYLE_NAMES.every((style) => questionStyles.includes(style))
+					? 'All'
+					: questionStyles.map((style) => QUESTION_STYLES[style]).join(', '))
+		}
+	];
+	if (audio)
+		list.push(
+			{ label: 'Style', value: AUDIO_STYLES[audio.style].label },
+			...audio.voices.map(({ speaker, voiceName }) => ({
+				label: `${SPEAKER_LABELS[speaker] ?? 'Narrator'} voice`,
+				value: voiceName
+			})),
+			{ label: 'Speech model', value: audio.speechModelName }
+		);
+	if (study)
+		list.push(
+			{ label: 'Voice', value: study.voiceName },
+			{ label: 'Speech model', value: study.speechModelName }
+		);
+	if (lesson)
+		list.push(
+			{
+				label: 'Voice',
+				value: voice
+					? `${voice.voiceName} · ${VOICE_MODES[voice.mode].label}`
+					: VOICE_MODES.off.label
+			},
+			{ label: 'Speech model', value: voice?.speechModelName },
+			{ label: 'Generated illustrations', value: lesson.illustrations ? 'On' : 'Off' }
+		);
+	return list.flatMap(({ label, value }) => (value ? [{ label, value }] : []));
+}
