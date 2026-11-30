@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { ClientError, ProviderQuotaError } from './config';
 import { imageType } from './figures';
 
@@ -21,17 +22,30 @@ function apiKey() {
 export function requireIllustrations() {
 	apiKey();
 }
-/** A safe message for a failed request; never echoes the key or the response body. */
-function failure(response: Response) {
+const errorSchema = z.object({
+	error: z.object({
+		message: z.string().default(''),
+		details: z.array(z.object({ reason: z.string().optional() })).default([])
+	})
+});
+/** A safe message for a failed request: Google's reason, shortened and without the key. */
+async function failure(response: Response, key: string) {
 	const { status } = response;
-	if (status === 401 || status === 403)
+	const body: unknown = await response.json().catch(() => undefined);
+	// Errors raised before a request reaches the Interactions API come wrapped in an array.
+	const parsed = errorSchema.safeParse(Array.isArray(body) ? body[0] : body);
+	const error = parsed.success ? parsed.data.error : undefined;
+	// Google answers an unknown key with 400, not 401.
+	const invalidKey = error?.details.some(({ reason }) => reason === 'API_KEY_INVALID');
+	if (status === 401 || status === 403 || invalidKey)
 		return new Error('Google rejected the API key. Check GEMINI_API_KEY.');
 	if (status === 429)
 		return new ProviderQuotaError(
 			'The Gemini image quota is used up. Images made so far are kept; retry later.',
 			response
 		);
-	return new Error(`Google rejected the image request (${status}).`);
+	const reason = error?.message.replaceAll(key, '[key]').replace(/\s+/g, ' ').trim().slice(0, 300);
+	return new Error(`Google rejected the image request (${status})${reason ? `: ${reason}` : '.'}`);
 }
 function pause(ms: number, signal: AbortSignal) {
 	return new Promise<void>((resolve, reject) => {
@@ -83,7 +97,8 @@ export async function generateImage(prompt: string, signal: AbortSignal) {
 					input: [{ type: 'text', text: prompt }],
 					response_format: {
 						type: 'image',
-						mime_type: 'image/png',
+						// The only output type in Google's API specification; image/png is not in it.
+						mime_type: 'image/jpeg',
 						aspect_ratio: '16:9',
 						image_size: '1K'
 					}
@@ -98,12 +113,12 @@ export async function generateImage(prompt: string, signal: AbortSignal) {
 			continue;
 		}
 		if (!response.ok) {
-			await response.body?.cancel();
 			if ((response.status === 429 || response.status >= 500) && attempt < RETRY_DELAYS_MS.length) {
+				await response.body?.cancel();
 				await pause(RETRY_DELAYS_MS[attempt], signal);
 				continue;
 			}
-			throw failure(response);
+			throw await failure(response, key);
 		}
 		const encoded = imageData(await response.json().catch(() => undefined));
 		const data = encoded ? Buffer.from(encoded, 'base64') : Buffer.alloc(0);
