@@ -740,6 +740,8 @@ describe('Resumable source processing', () => {
 		kind: 'ingest',
 		status: 'paused',
 		review: { saved: 64, total: 200, unit: 'pages' },
+		checkpoint: { saved: 64, total: 200, unit: 'pages', next: 65 },
+		limit: { provider: 'Claude' },
 		resetsAt: null,
 		progress: '',
 		error: null,
@@ -764,7 +766,7 @@ describe('Resumable source processing', () => {
 	it('shows the saved pages and resumes the existing job on request', async () => {
 		const { fetchMock, onChanged } = renderPaused();
 		await expect.element(page.getByText('Lecture notes.pdf')).toBeVisible();
-		await expect.element(page.getByText('64 of 200 pages saved')).toBeVisible();
+		await expect.element(page.getByText(/64 of 200 pages saved/i)).toBeVisible();
 		await expect
 			.element(page.getByText('Claude usage limit reached.', { exact: false }))
 			.toBeVisible();
@@ -793,14 +795,15 @@ describe('Resumable source processing', () => {
 });
 
 describe('Interrupted study tool creation', () => {
-	it('labels the saved job Resume creation and retries its existing ID', async () => {
+	it('shows saved chapters and the reported reset, then resumes the existing job', async () => {
 		const lesson: Job = {
 			id: 'lesson-1',
 			projectId: 'project-1',
 			materialId: null,
 			kind: 'lesson',
 			status: 'failed',
-			canResumeCreation: true,
+			checkpoint: { unit: 'chapters', saved: 2, total: 5, next: 3 },
+			limit: { provider: 'Claude', resetsAt: '2026-11-30T21:20:00Z' },
 			progress: '',
 			error: 'Interrupted',
 			outputId: null,
@@ -810,11 +813,28 @@ describe('Interrupted study tool creation', () => {
 			createdAt: '2026-11-22T08:00:00Z',
 			updatedAt: '2026-11-22T09:00:00Z'
 		};
-		const quiz: Job = { ...lesson, id: 'quiz-2', kind: 'quiz', canResumeCreation: false };
+		const quiz: Job = {
+			...lesson,
+			id: 'quiz-2',
+			kind: 'quiz',
+			checkpoint: undefined,
+			limit: undefined
+		};
 		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({}));
 		const onChanged = vi.fn();
 		render(JobActivity, { jobs: [lesson, quiz], materials: [], onChanged });
 		await page.getByText('Interrupted jobs (2)').click();
+		const row = page.getByRole('listitem').filter({ hasText: 'Lesson' });
+		await expect
+			.element(row.getByText('Outline saved · 2 of 5 chapters saved · 3 remaining'))
+			.toBeVisible();
+		await expect.element(row.getByText('Resume from chapter 3.')).toBeVisible();
+		await expect
+			.element(row.getByText('Claude usage limit reached.', { exact: false }))
+			.toBeVisible();
+		await expect
+			.element(row.element().querySelector('time'))
+			.toHaveAttribute('datetime', '2026-11-30T21:20:00Z');
 		await expect
 			.element(
 				page
@@ -833,5 +853,36 @@ describe('Interrupted study tool creation', () => {
 			'/api/jobs/lesson-1/retry',
 			expect.objectContaining({ method: 'POST' })
 		);
+	});
+
+	it('shows saved study-session audio while running and queued for retry', async () => {
+		const session: Job = {
+			id: 'session-1',
+			projectId: 'project-1',
+			materialId: null,
+			kind: 'session',
+			status: 'running',
+			checkpoint: { unit: 'clips', saved: 3, total: 9, next: 4 },
+			progress: 'Voicing part 4 of 9',
+			error: null,
+			outputId: null,
+			conversationId: null,
+			attemptId: null,
+			lessonAnswerId: null,
+			createdAt: '2026-11-22T08:00:00Z',
+			updatedAt: '2026-11-22T09:00:00Z'
+		};
+		const queued: Job = {
+			...session,
+			id: 'session-2',
+			status: 'queued',
+			progress: 'Waiting to retry'
+		};
+		render(JobActivity, { jobs: [session, queued], materials: [], onChanged: vi.fn() });
+		await expect.element(page.getByText('Voicing clip 4 of 9')).toBeVisible();
+		const saved = page.getByText('Session plan saved · 3 of 9 clips saved · 6 remaining');
+		await expect.element(saved.first()).toBeVisible();
+		await expect.element(saved.nth(1)).toBeVisible();
+		await expect.element(page.getByText('· queued')).toBeVisible();
 	});
 });

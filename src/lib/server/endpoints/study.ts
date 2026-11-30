@@ -1,4 +1,4 @@
-import { rm, stat } from 'node:fs/promises';
+import { rm } from 'node:fs/promises';
 import { reviewDirectory } from '../review-checkpoints';
 import { error } from '@sveltejs/kit';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -20,12 +20,12 @@ import {
 } from '../../domain';
 import { released, settleJobTarget } from '../jobs';
 import { gradeQuestion } from '../grading';
-import { outputImagePath, planPath, removeOutputFiles } from '../outline';
+import { outputImagePath, removeOutputFiles } from '../outline';
 import { speechCatalog } from '../elevenlabs';
 import { ensureClip, existingClip, removeClips } from '../lesson-voice';
 import { offeredModel } from '../claude';
-import { manifestPath } from '../voicing';
-import { audioDir, audioFile, removeAudioFiles } from '../audio';
+import { jobCheckpoint } from '../job-checkpoints';
+import { audioFile, removeAudioFiles } from '../audio';
 import { accepted, download, ok, readJson, type Handler } from './http';
 import {
 	JOBS_WITH_FILES,
@@ -38,34 +38,50 @@ import {
 	type Job
 } from './queries';
 
-// Workers atomically publish these files after validating the outline, script or session plan.
-async function hasCreationCheckpoint(job: Job) {
-	if (job.status !== 'failed' && job.status !== 'cancelled') return false;
-	let path: string;
-	switch (job.kind) {
-		case 'lesson':
-		case 'quiz':
-			path = planPath(job.id);
-			break;
-		case 'audio':
-		case 'session':
-			path = manifestPath(audioDir(job.id));
-			break;
-		default:
-			return false;
+function jobLimit(job: Job) {
+	if (job.status === 'paused' || job.error?.startsWith('Your Claude usage limit is reached')) {
+		// Earlier failed jobs carried the reported UTC reset only in their error.
+		const older = job.error?.match(/until (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/);
+		const resetsAt = job.resetsAt?.toISOString() ?? (older ? `${older[1]}T${older[2]}:00Z` : null);
+		return { provider: 'Claude', resetsAt };
 	}
-	return (await stat(path, { throwIfNoEntry: false }))?.isFile() ?? false;
+	if (job.error?.startsWith('ElevenLabs credits are used up'))
+		return { provider: 'ElevenLabs', resetsAt: job.resetsAt?.toISOString() };
+	if (job.error?.startsWith('The Gemini image quota is used up'))
+		return { provider: 'Gemini', resetsAt: job.resetsAt?.toISOString() };
+}
+
+// Some older rows contain model output. Expose only application-owned activity labels.
+function publicActivity(job: Job) {
+	if (job.status === 'queued')
+		return ['Waiting to retry', 'Waiting to retry after restart', 'Waiting to resume'].includes(
+			job.progress
+		)
+			? job.progress
+			: 'Waiting to start';
+	if (
+		job.kind === 'ingest' &&
+		/^(Extracting text|Extracting the audio|Transcribing the audio|Converting the document with LibreOffice|Reading workbook cells, formulas and charts|Extracting source content|Rendering (?:page|slide|spreadsheet region) \d+ of \d+|Reading (?:page|slide) \d+ of \d+ with OCR)$/.test(
+			job.progress
+		)
+	)
+		return job.progress;
+	return '';
 }
 
 // Job payloads and source snapshots stay on the server.
 export const publicJob = async (job: Job) => ({
-	...((await hasCreationCheckpoint(job)) && { canResumeCreation: true }),
+	...(await jobCheckpoint(job).then(
+		(checkpoint) => ({ checkpoint }),
+		() => ({ checkpointUnavailable: true })
+	)),
+	limit: jobLimit(job),
 	id: job.id,
 	projectId: job.projectId,
 	materialId: job.materialId,
 	kind: job.kind,
 	status: job.status,
-	progress: job.progress,
+	progress: publicActivity(job),
 	...(job.review && { review: job.review, resetsAt: job.resetsAt?.toISOString() ?? null }),
 	error: job.error,
 	outputId: job.outputId,
@@ -452,6 +468,7 @@ export const jobs: Handler = async ({ method, id, action }) => {
 						payload,
 						error: null,
 						tries: 0,
+						resetsAt: null,
 						progress: 'Waiting to retry',
 						...released()
 					})

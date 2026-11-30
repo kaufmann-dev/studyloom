@@ -2,7 +2,7 @@ import { openAsBlob } from 'node:fs';
 import { basename } from 'node:path';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
-import { ClientError, safeError } from './config';
+import { ClientError, ProviderQuotaError, safeError } from './config';
 import { MP3_FORMAT } from './audio';
 import type { SpeechModel, Voice } from '../domain';
 // ELEVENLABS_API_KEY stays in this module: never pass it to Claude, commands or the browser.
@@ -32,9 +32,15 @@ async function failure(response: Response) {
 	const status =
 		detail && typeof detail === 'object' && 'status' in detail ? String(detail.status) : '';
 	if (status === 'quota_exceeded' || response.status === 402)
-		return 'ElevenLabs credits are used up. Saved audio is kept; retry after your credits renew or after upgrading.';
-	if (response.status === 401) return 'ElevenLabs rejected the API key. Check ELEVENLABS_API_KEY.';
-	return `ElevenLabs rejected the request (${response.status}${status ? `, ${status}` : ''}).`;
+		return new ProviderQuotaError(
+			'ElevenLabs credits are used up. Retry after your credits renew or after upgrading.',
+			response
+		);
+	if (response.status === 401)
+		return new Error('ElevenLabs rejected the API key. Check ELEVENLABS_API_KEY.');
+	return new Error(
+		`ElevenLabs rejected the request (${response.status}${status ? `, ${status}` : ''}).`
+	);
 }
 const retryable = (status: number) => status === 429 || status >= 500;
 function pause(ms: number, signal?: AbortSignal) {
@@ -77,7 +83,7 @@ async function request(path: string, init: RequestInit & { timeoutMs: number }) 
 			await pause(RETRY_DELAYS_MS[attempt], signal ?? undefined);
 			continue;
 		}
-		throw new Error(await failure(response));
+		throw await failure(response);
 	}
 }
 

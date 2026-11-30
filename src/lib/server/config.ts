@@ -7,6 +7,19 @@ export class ClientError extends Error {
 		super(message);
 	}
 }
+/** A provider can include the time to try again on its final quota response. */
+export class ProviderQuotaError extends Error {
+	readonly resetsAt: Date | null;
+
+	constructor(message: string, response: Response) {
+		super(message);
+		const retry = response.headers.get('retry-after')?.trim();
+		const until =
+			retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
+		const date = typeof until === 'number' ? new Date(until) : null;
+		this.resetsAt = date && Number.isFinite(date.getTime()) ? date : null;
+	}
+}
 export function required(name: string): string {
 	const value = process.env[name];
 	if (!value) throw new Error(`Missing required environment variable: ${name}`);

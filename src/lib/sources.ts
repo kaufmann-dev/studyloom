@@ -62,17 +62,3 @@ export function canResumeReview(job?: Job) {
 			(Boolean(job.review) && (job.status === 'cancelled' || job.status === 'failed')))
 	);
 }
-
-export function savedProgress(job?: Job) {
-	const review = job?.review;
-	return review ? `${review.saved} of ${review.total} ${review.unit} saved` : '';
-}
-
-export function pauseNotice(job: Job) {
-	if (!job.resetsAt) return 'Claude usage limit reached. Resume when usage is available.';
-	const reset = new Date(job.resetsAt).toLocaleString(undefined, {
-		dateStyle: 'medium',
-		timeStyle: 'short'
-	});
-	return `Claude usage limit reached. Reported reset: ${reset}.`;
-}

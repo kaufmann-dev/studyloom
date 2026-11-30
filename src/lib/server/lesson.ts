@@ -172,13 +172,8 @@ export interface LessonRun {
 	illustrate?: (prompt: string, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string }>;
 }
 const generatedId = (c: number, s: number, b: number) => `gen-c${number(c)}s${number(s)}b${b + 1}`;
-const GENERATED_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
-/**
- * Generates the illustrations the chapters ask for into the output's image store. A picture that
- * is already there is kept, so a retried job pays for no image twice.
- */
-async function illustrate(run: LessonRun, chapters: ChapterDraft[]): Promise<OutputImage[]> {
-	const wanted = chapters.flatMap((chapter, c) =>
+export function wantedIllustrations(chapters: ChapterDraft[]) {
+	return chapters.flatMap((chapter, c) =>
 		chapter.sections.flatMap((section, s) =>
 			section.beats.flatMap((beat, b) =>
 				beat.slide.kind === 'illustration'
@@ -187,6 +182,14 @@ async function illustrate(run: LessonRun, chapters: ChapterDraft[]): Promise<Out
 			)
 		)
 	);
+}
+const GENERATED_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+/**
+ * Generates the illustrations the chapters ask for into the output's image store. A picture that
+ * is already there is kept, so a retried job pays for no image twice.
+ */
+async function illustrate(run: LessonRun, chapters: ChapterDraft[]): Promise<OutputImage[]> {
+	const wanted = wantedIllustrations(chapters);
 	if (!wanted.length) return [];
 	if (!run.illustrate) throw new Error('Illustrations are switched off.');
 	await mkdir(join(outputDir(run.jobId), 'images'), { recursive: true, mode: 0o700 });

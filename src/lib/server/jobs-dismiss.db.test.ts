@@ -58,7 +58,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Interrupted jobs', () => {
 			const retired = await job('failed', 'retired-model');
 			const kept = await job('failed', 'opus');
 			expect((await (await callApi(`/api/jobs/${retired.id}`)).json()).job).not.toHaveProperty(
-				'canResumeCreation'
+				'checkpoint'
 			);
 			for (const { id } of [retired, kept])
 				expect((await callApi(`/api/jobs/${id}/retry`, { body: {} })).status).toBe(202);

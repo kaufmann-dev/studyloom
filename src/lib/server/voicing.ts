@@ -1,3 +1,4 @@
+import type { StudyPlan } from '../domain';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -106,3 +107,17 @@ export async function voiceClips(
 	}
 	return audio;
 }
+
+export const audioTurnKey = (index: number) => String(index).padStart(3, '0');
+/** The pre-voiced clips of a study session, in playing order. */
+export function studyClips(plan: StudyPlan, voiceId: string) {
+	return [
+		{ key: 'intro', voiceId, text: plan.intro },
+		...plan.segments.flatMap((segment, i) => [
+			{ key: studyClipKey(i, 'explanation'), voiceId, text: segment.explanation },
+			{ key: studyClipKey(i, 'question'), voiceId, text: segment.question }
+		])
+	];
+}
+export const studyClipKey = (segment: number, part: 'explanation' | 'question') =>
+	`${String(segment).padStart(3, '0')}-${part}`;

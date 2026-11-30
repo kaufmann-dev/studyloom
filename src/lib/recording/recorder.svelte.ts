@@ -1,4 +1,6 @@
 import { SvelteDate } from 'svelte/reactivity';
+import type { Job } from '#lib/domain.js';
+import { jobProgressLines } from '#lib/job-progress.js';
 import { waitForJob } from '#lib/polling.js';
 import { api } from '#lib/ui.js';
 import {
@@ -26,14 +28,20 @@ export async function waitForRecoveryJob(
 	onProgress: (message: string) => void,
 	signal: AbortSignal
 ) {
+	const report = (job: Job) => {
+		const { stage, saved, next } = jobProgressLines(job);
+		onProgress([stage, saved, next].filter(Boolean).join(' · '));
+	};
 	const job = await waitForJob(
 		jobId,
 		AbortSignal.any([signal, AbortSignal.timeout(RECOVERY_DEADLINE_MS)]),
-		(running) => onProgress(running.progress || 'Recovering the interrupted transcript…')
+		report
 	);
 	if (job?.status === 'succeeded') return;
-	if (job)
+	if (job) {
+		report(job);
 		throw new Error(job.error || `Audio recovery ${job.status}. Retry saving this recording.`);
+	}
 	throw new Error(
 		signal.aborted
 			? 'Audio recovery interrupted.'

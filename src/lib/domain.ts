@@ -1005,6 +1005,13 @@ export interface QuizAttempt {
 	status: 'grading' | 'complete' | 'failed';
 	createdAt: string;
 }
+export interface JobCheckpoint {
+	unit: 'chapters' | 'parts' | 'clips' | 'illustrations' | 'segments' | ReviewProgress['unit'];
+	saved: number;
+	total: number;
+	/** One-based index of the first missing unit in processing order. */
+	next: number | null;
+}
 export interface Job {
 	id: string;
 	projectId: string;
@@ -1012,7 +1019,9 @@ export interface Job {
 	kind: JobKind;
 	status: JobStatus;
 	review?: ReviewProgress;
-	canResumeCreation?: boolean;
+	checkpoint?: JobCheckpoint;
+	checkpointUnavailable?: boolean;
+	limit?: { provider: 'Claude' | 'ElevenLabs' | 'Gemini'; resetsAt?: string | null };
 	resetsAt?: string | null;
 	progress: string;
 	error: string | null;

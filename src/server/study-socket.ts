@@ -7,7 +7,8 @@ import * as t from '../lib/server/db/schema';
 import { safeError } from '../lib/server/config';
 import { audioDir } from '../lib/server/audio';
 import { speakStream, speechCatalog } from '../lib/server/elevenlabs';
-import { studyClipKey, type Snapshot } from '../lib/server/jobs';
+import type { Snapshot } from '../lib/server/jobs';
+import { studyClipKey } from '../lib/server/voicing';
 import { offeredModel } from '../lib/server/claude';
 import {
 	openRealtimeAsr,

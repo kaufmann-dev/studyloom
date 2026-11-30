@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '../domain';
 import { writeLesson, type LessonRun } from './lesson';
+import { jobCheckpoint } from './job-checkpoints';
 import { outputDir, outputImagePath } from './outline';
 
 const materialId = '00000000-0000-4000-8000-000000000001';
@@ -79,6 +80,16 @@ describe('lesson writing', () => {
 	});
 
 	it('pays for no chapter and no illustration twice when a run is repeated', async () => {
+		const job = {
+			id: jobId,
+			kind: 'lesson',
+			status: 'failed',
+			materialId: null,
+			outputId: null,
+			payload: {},
+			review: null
+		} as const;
+		expect(await jobCheckpoint(job)).toBeUndefined();
 		const answers = [
 			outline,
 			chapter('Profit and capital', 'page:1'),
@@ -91,6 +102,12 @@ describe('lesson writing', () => {
 			.mockRejectedValueOnce(new Error('The Gemini image quota is used up.'));
 		await expect(writeLesson(run(ask, illustrate))).rejects.toThrow('quota');
 		expect(ask).toHaveBeenCalledTimes(3);
+		expect(await jobCheckpoint(job)).toEqual({
+			unit: 'illustrations',
+			saved: 1,
+			total: 2,
+			next: 2
+		});
 		expect(await readFile(outputImagePath(jobId, 'gen-c01s01b1'))).toEqual(png);
 
 		// The second run finds the outline, both chapters and the first picture already there.
@@ -98,6 +115,12 @@ describe('lesson writing', () => {
 		const { lesson, content } = await writeLesson(run(ask, illustrate));
 		expect(ask).toHaveBeenCalledTimes(3);
 		expect(illustrate).toHaveBeenCalledTimes(3);
+		expect(await jobCheckpoint(job)).toEqual({
+			unit: 'illustrations',
+			saved: 2,
+			total: 2,
+			next: null
+		});
 		expect(illustrate.mock.calls[2][0]).toBe('A diagram of Able to pay');
 		expect(lesson.images).toEqual([
 			{

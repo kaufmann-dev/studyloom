@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'driz
 import { z } from 'zod';
 import { db, type Transaction } from './db';
 import * as t from './db/schema';
-import { ClientError, dataDir, safeError } from './config';
+import { ClientError, dataDir, ProviderQuotaError, safeError } from './config';
 import { originalPath, materialDir, scopedFile, assemble, chunkPath, wavHeader } from './storage';
 import {
 	AUDIO_STYLES,
@@ -89,6 +89,8 @@ import {
 	silenceMp3
 } from './audio';
 import {
+	studyClips,
+	audioTurnKey,
 	isMissingFile,
 	manifestPath,
 	readManifest,
@@ -231,7 +233,7 @@ export async function runClaudeWithArtifact(
 ) {
 	const contract = artifactContract(artifact);
 	const run = (task: string) =>
-		claudeRun({ workspace, modelId, system: systemPrompt, prompt: task, signal, progress });
+		claudeRun({ workspace, modelId, system: systemPrompt, prompt: task, signal });
 	const first = await run(`${prompt}\n${contract}`);
 	if (await artifactExists(workspace, artifact)) return;
 	progress(`Claude did not save ${artifact}; asking it to finish the artifact.`);
@@ -379,7 +381,6 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 						modelId,
 						system: systemPrompt,
 						signal,
-						progress,
 						requiredImages: units.map((unit) => unit.image!),
 						prompt: `Read ${inputName}. Visually inspect EVERY assigned unit image with view_image. Adjacent units are only context; emit exactly one record per assigned unit in order. Preserve all meaningful prose, table headers and row/value associations, signs, units, formulas and diagram relationships. Remove running headers, footers and page numbers. ${EXTRACTION_FORMAT} A record holds only its own unit's chunks, in reading order; Studyloom assigns chunk and figure locators. Label continuations. Render higher-resolution crops with available tools if you need a closer look. Never guess unclear values: report partial/unreadable and explain limitations. Blank units have no chunks. Spreadsheet unit text is structured JSON: preserve addresses, formulas, merged ranges, number formats, named ranges and chart source relationships. Separate originalCache (original OOXML cached result, if present) from engineValue (LibreOffice imported value); never claim the latter is a verified original result or a new calculation. Report missing caches, formula errors, external dependencies, unsupported features and material discrepancies as limitations. Hidden rows and columns are revealed for review and labeled as originally hidden in cell data. Describe charts from images, not just their data. Generated region boundaries are not original print layout. Save ${outputName} with schema ${JSON.stringify(z.toJSONSchema(pageReviewSchema))}. ${artifactContract(outputName)}${feedback}`
 					});
@@ -412,6 +413,7 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 		await rm(root, { recursive: true, force: true });
 		return;
 	}
+	progress('Extracting source content');
 	await runClaudeWithArtifact(
 		workspace,
 		modelId,
@@ -532,8 +534,7 @@ async function claudeResult<S extends z.ZodType>(run: GenerationRun, task: strin
 		system: systemPrompt,
 		prompt: task,
 		schema,
-		signal: run.signal,
-		progress: run.progress
+		signal: run.signal
 	});
 	const parsed = schema.safeParse(result.structured);
 	if (!parsed.success) throw new Error('Claude returned an invalid result. Retry this job.');
@@ -978,7 +979,7 @@ async function createAudio(run: GenerationRun) {
 		directory,
 		manifest,
 		script.turns.map((turn, i) => ({
-			key: String(i).padStart(3, '0'),
+			key: audioTurnKey(i),
 			voiceId: voiceOf(turn.speaker),
 			text: turn.text
 		})),
@@ -1029,18 +1030,6 @@ ${COVERAGE_BRIEFS[coverage]} About ${segments.target} segments and never more th
 - citations: the evidence for the explanation and model answer.
 intro, explanation and question are spoken text only: no Markdown, lists, URLs, emoji, citations or locators; spell out symbols, numbers, units and abbreviations as a speaker would say them; most sentences under twenty words.`;
 }
-/** The pre-voiced clips of a study session, in playing order. */
-function studyClips(plan: StudyPlan, voiceId: string) {
-	return [
-		{ key: 'intro', voiceId, text: plan.intro },
-		...plan.segments.flatMap((segment, i) => [
-			{ key: studyClipKey(i, 'explanation'), voiceId, text: segment.explanation },
-			{ key: studyClipKey(i, 'question'), voiceId, text: segment.question }
-		])
-	];
-}
-export const studyClipKey = (segment: number, part: 'explanation' | 'question') =>
-	`${String(segment).padStart(3, '0')}-${part}`;
 /** A readable copy of the plan: each part's question with what a good answer contains. */
 function planMarkdown(plan: StudyPlan) {
 	return [
@@ -1405,7 +1394,15 @@ async function failJob(job: Job, cause: unknown) {
 		}
 		const [failed] = await tx
 			.update(t.jobs)
-			.set({ status: 'failed', error: message, ...released() })
+			.set({
+				status: 'failed',
+				error: message,
+				resetsAt:
+					cause instanceof ClaudeUsageLimit || cause instanceof ProviderQuotaError
+						? cause.resetsAt
+						: null,
+				...released()
+			})
 			.where(heldBy(job.id, job.leaseOwner))
 			.returning({ id: t.jobs.id });
 		if (failed) await settleJobTarget(tx, job, 'failed', message);
@@ -1431,8 +1428,11 @@ export async function runJob(job: Job, stop: AbortSignal) {
 		}
 	}, 5000);
 	let lastProgress = 0;
+	let lastPhase = '';
 	const progress: Progress = (text) => {
-		if (Date.now() - lastProgress < 2000) return;
+		const phase = text.replace(/\d+/g, '#');
+		if (phase === lastPhase && Date.now() - lastProgress < 2000) return;
+		lastPhase = phase;
 		lastProgress = Date.now();
 		void db()
 			.update(t.jobs)

@@ -13,14 +13,9 @@
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { createPoller } from '#lib/polling.js';
 	import { getProject } from '#lib/project.svelte.js';
-	import {
-		STATUS_LABELS,
-		playingTime,
-		processAction,
-		savedProgress,
-		sourceType
-	} from '#lib/sources.js';
+	import { STATUS_LABELS, playingTime, processAction, sourceType } from '#lib/sources.js';
 	import { api, copyText, downloadText, errorText, fileSize, plural } from '#lib/ui.js';
+	import JobProgress from './JobProgress.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import Markdown from './Markdown.svelte';
@@ -60,6 +55,11 @@
 	let listed = $derived(project.materials.find((item) => item.id === materialId));
 	let material = $derived(listed ?? data?.material);
 	let job = $derived(project.ingestJobs.get(materialId));
+	let processing = $derived(
+		material?.kind === 'recording'
+			? project.data?.jobs.find((item) => item.kind === 'recover' && item.materialId === materialId)
+			: job
+	);
 	let action = $derived(listed ? processAction(listed, job) : '');
 	let hasKinds = $derived(data?.chunks.some((chunk) => chunk.kind !== 'text') ?? false);
 	// A cited passage is always listed, whatever the filter says.
@@ -384,12 +384,14 @@
 				{[
 					sourceType(material),
 					job?.status === 'paused' ? 'Processing paused' : STATUS_LABELS[material.status],
-					...(job?.review && job.status !== 'succeeded' ? [savedProgress(job)] : []),
 					...(material.size ? [fileSize(material.size)] : []),
 					...(material.durationMs ? [playingTime(material.durationMs)] : []),
 					...(data.chunks.length ? [plural(data.chunks.length, 'section')] : [])
 				].join(' · ')}
 			</p>
+			{#if processing && processing.status !== 'succeeded'}
+				<JobProgress job={processing} />
+			{/if}
 		</div>
 		{#if material.notes}
 			{@const long = material.notes.length > 300}

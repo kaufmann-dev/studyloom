@@ -100,9 +100,20 @@ describe('recording recovery', () => {
 		vi.useFakeTimers();
 		const requests = vi
 			.fn()
-			.mockResolvedValueOnce(new Response(JSON.stringify({ job: { status: 'queued' } })))
 			.mockResolvedValueOnce(
-				new Response(JSON.stringify({ job: { status: 'running', progress: 'Transcribing audio' } }))
+				new Response(JSON.stringify({ job: { kind: 'recover', status: 'queued', progress: '' } }))
+			)
+			.mockResolvedValueOnce(
+				new Response(
+					JSON.stringify({
+						job: {
+							kind: 'recover',
+							status: 'running',
+							progress: '',
+							checkpoint: { unit: 'segments', saved: 1, total: 3, next: 2 }
+						}
+					})
+				)
 			)
 			.mockResolvedValueOnce(new Response(JSON.stringify({ job: { status: 'succeeded' } })));
 		vi.stubGlobal('fetch', requests);
@@ -115,7 +126,9 @@ describe('recording recovery', () => {
 		);
 		await vi.advanceTimersByTimeAsync(1500);
 		expect(finished).toBe(false);
-		expect(progress).toHaveBeenCalledWith('Transcribing audio');
+		expect(progress).toHaveBeenCalledWith(
+			'Recovering segment 2 of 3 · 1 of 3 segments saved · 2 remaining'
+		);
 		await vi.advanceTimersByTimeAsync(1500);
 		await completion;
 		expect(finished).toBe(true);
@@ -131,10 +144,24 @@ describe('recording recovery', () => {
 	it.each(['failed', 'cancelled'])('rejects a %s recovery job', async (status) => {
 		vi.stubGlobal(
 			'fetch',
-			vi.fn(async () => new Response(JSON.stringify({ job: { status, error: 'Recovery failed' } })))
+			vi.fn(
+				async () =>
+					new Response(
+						JSON.stringify({
+							job: {
+								kind: 'recover',
+								status,
+								error: 'Recovery failed',
+								checkpoint: { unit: 'segments', saved: 1, total: 3, next: 2 }
+							}
+						})
+					)
+			)
 		);
+		const progress = vi.fn();
 		await expect(
-			waitForRecoveryJob('job-id', vi.fn(), new AbortController().signal)
+			waitForRecoveryJob('job-id', progress, new AbortController().signal)
 		).rejects.toThrow('Recovery failed');
+		expect(progress).toHaveBeenCalledWith(expect.stringContaining('Resume from segment 2.'));
 	});
 });

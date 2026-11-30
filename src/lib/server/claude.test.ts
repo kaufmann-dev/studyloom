@@ -120,7 +120,6 @@ describe('Claude runs', () => {
 			system: 'You are Studyloom.',
 			prompt: 'Summarise sources.json.',
 			signal: AbortSignal.timeout(5000),
-			progress: () => {},
 			...overrides
 		});
 	it('rejects successful runs that did not view required images', async () => {
@@ -131,7 +130,6 @@ describe('Claude runs', () => {
 		await expect(run({ requiredImages: ['page.jpg'] })).rejects.toThrow('Visual review incomplete');
 	});
 	it('runs without built-in tools, settings or prompts, and returns the structured result', async () => {
-		const progress = vi.fn();
 		sdk.messages.push(
 			{
 				type: 'assistant',
@@ -146,11 +144,9 @@ describe('Claude runs', () => {
 		);
 		const result = await run({
 			modelId: 'haiku',
-			schema: z.object({ title: z.string() }),
-			progress
+			schema: z.object({ title: z.string() })
 		});
 		expect(result).toMatchObject({ text: 'Done.', structured: { title: 'Summary' } });
-		expect(progress.mock.calls).toEqual([['Reading the sources.'], ['Running run_command']]);
 		const { options } = runCall();
 		expect(options).toMatchObject({
 			model: 'haiku',

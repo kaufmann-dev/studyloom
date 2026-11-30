@@ -138,7 +138,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			const failed = await waitFor(jobId, 'failed');
 			expect(failed.error).toBe('ElevenLabs credits are used up.');
 			expect(await (await call(`/api/jobs/${jobId}`)).json()).toMatchObject({
-				job: { canResumeCreation: true }
+				job: {
+					checkpoint: { unit: 'clips', saved: 1, total: 3, next: 2 },
+					limit: { provider: 'ElevenLabs' }
+				}
 			});
 			const voices = [
 				{ speaker: 'tutor', voiceId: 'voice1', voiceName: 'Rachel' },
@@ -614,7 +617,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 
 			const workspace = await (await call(`/api/projects/${project.id}`)).json();
 			expect(workspace.jobs).toContainEqual(
-				expect.objectContaining({ id: jobId, canResumeCreation: true })
+				expect.objectContaining({
+					id: jobId,
+					checkpoint: { unit: 'chapters', saved: 1, total: 2, next: 2 }
+				})
 			);
 
 			// The retry writes only the chapter that is missing.

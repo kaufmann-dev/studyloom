@@ -1,4 +1,4 @@
-import { ClientError } from './config';
+import { ClientError, ProviderQuotaError } from './config';
 import { imageType } from './figures';
 
 // GEMINI_API_KEY stays in this module: never pass it to Claude, commands or the browser.
@@ -22,11 +22,16 @@ export function requireIllustrations() {
 	apiKey();
 }
 /** A safe message for a failed request; never echoes the key or the response body. */
-function failure(status: number) {
-	if (status === 401 || status === 403) return 'Google rejected the API key. Check GEMINI_API_KEY.';
+function failure(response: Response) {
+	const { status } = response;
+	if (status === 401 || status === 403)
+		return new Error('Google rejected the API key. Check GEMINI_API_KEY.');
 	if (status === 429)
-		return 'The Gemini image quota is used up. Images made so far are kept; retry later.';
-	return `Google rejected the image request (${status}).`;
+		return new ProviderQuotaError(
+			'The Gemini image quota is used up. Images made so far are kept; retry later.',
+			response
+		);
+	return new Error(`Google rejected the image request (${status}).`);
 }
 function pause(ms: number, signal: AbortSignal) {
 	return new Promise<void>((resolve, reject) => {
@@ -98,7 +103,7 @@ export async function generateImage(prompt: string, signal: AbortSignal) {
 				await pause(RETRY_DELAYS_MS[attempt], signal);
 				continue;
 			}
-			throw new Error(failure(response.status));
+			throw failure(response);
 		}
 		const encoded = imageData(await response.json().catch(() => undefined));
 		const data = encoded ? Buffer.from(encoded, 'base64') : Buffer.alloc(0);

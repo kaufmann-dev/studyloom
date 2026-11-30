@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { addDays, toWallClock } from '../calendar';
 import type { CalendarEvent, ImportSummary, MoodleCalendar, Task } from '../domain';
 import { db, closeDatabase } from './db';
-import { events, moodleCalendar, tasks } from './db/schema';
+import { calendarFeed, events, moodleCalendar, tasks } from './db/schema';
 import { callApi, useTestDatabase } from './testing';
 import { fetchWebPage } from './web-page';
 
@@ -94,7 +94,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Moodle calendar sync', () => {
 			expect((await list('done')).find((task) => task.id === pair.id)?.opensDate).toBeNull();
 		} finally {
 			await callApi('/api/calendar/moodle', { method: 'DELETE' });
-			await callApi('/api/calendar/feed', { method: 'DELETE' });
+			await db().delete(calendarFeed);
 			vi.unstubAllEnvs();
 			await closeDatabase();
 			await environment.restore();

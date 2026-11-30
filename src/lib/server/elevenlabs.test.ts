@@ -71,10 +71,13 @@ describe('ElevenLabs speech', () => {
 			modelId: 'm',
 			previousRequestIds: []
 		};
-		fetchMock.mockResolvedValueOnce(
-			json({ detail: { status: 'quota_exceeded', message: `key ${KEY} is out` } }, 401)
-		);
-		await expect(speak(request)).rejects.toThrow(/credits are used up/);
+		const quota = json({ detail: { status: 'quota_exceeded', message: `key ${KEY} is out` } }, 401);
+		quota.headers.set('retry-after', 'Mon, 30 Nov 2026 21:20:00 GMT');
+		fetchMock.mockResolvedValueOnce(quota);
+		await expect(speak(request)).rejects.toMatchObject({
+			message: expect.stringMatching(/credits are used up/),
+			resetsAt: new Date('2026-11-30T21:20:00Z')
+		});
 		fetchMock.mockResolvedValueOnce(json({ detail: { message: KEY } }, 401));
 		const message = await speak(request).then(
 			() => '',

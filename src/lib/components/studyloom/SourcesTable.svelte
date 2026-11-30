@@ -14,7 +14,7 @@
 		Search,
 		Trash2
 	} from '@lucide/svelte';
-	import { isActiveJob, type ProjectMaterial } from '#lib/domain.js';
+	import { type ProjectMaterial } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
@@ -22,14 +22,9 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import * as Table from '#lib/components/ui/table/index.js';
 	import { getProject } from '#lib/project.svelte.js';
-	import {
-		STATUS_LABELS,
-		playingTime,
-		processAction,
-		savedProgress,
-		sourceType
-	} from '#lib/sources.js';
+	import { STATUS_LABELS, playingTime, processAction, sourceType } from '#lib/sources.js';
 	import { api, dateLabel, errorText, fileSize, plural } from '#lib/ui.js';
+	import JobProgress from './JobProgress.svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 
 	/** Every source of the open project with what was extracted from it. */
@@ -74,9 +69,6 @@
 				return sort.descending && x !== y ? -order : order;
 			});
 	});
-	const progressOf = (material: ProjectMaterial) =>
-		project.data?.jobs.find((job) => job.materialId === material.id && isActiveJob(job))
-			?.progress ?? '';
 	const detail = (material: ProjectMaterial) =>
 		resolve('/projects/[id]/sources/[materialId]', {
 			id: project.projectId,
@@ -212,10 +204,12 @@
 				<Table.Body>
 					{#each rows as material (material.id)}
 						{@const job = project.ingestJobs.get(material.id)}
-						{@const progress =
-							job?.status !== 'succeeded' && job?.review
-								? savedProgress(job)
-								: progressOf(material)}
+						{@const processing =
+							material.kind === 'recording'
+								? project.data?.jobs.find(
+										(item) => item.kind === 'recover' && item.materialId === material.id
+									)
+								: job}
 						{@const action = processAction(material, project.ingestJobs.get(material.id))}
 						<Table.Row>
 							<Table.Cell>
@@ -261,8 +255,8 @@
 										{statusLabel(material)}
 									</span>
 								</p>
-								{#if progress}
-									<p class="truncate text-xs text-muted-foreground" title={progress}>{progress}</p>
+								{#if processing && processing.status !== 'succeeded'}
+									<JobProgress job={processing} />
 								{/if}
 							</Table.Cell>
 							<Table.Cell class="whitespace-nowrap text-muted-foreground">

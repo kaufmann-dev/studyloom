@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { Pause } from '@lucide/svelte';
 	import ConfirmDialog from './ConfirmDialog.svelte';
-	import { canResumeReview, pauseNotice, savedProgress } from '#lib/sources.js';
+	import { canResumeReview } from '#lib/sources.js';
+	import { jobProgressLines } from '#lib/job-progress.js';
+	import JobProgress from './JobProgress.svelte';
 	import { toast } from 'svelte-sonner';
 	import {
 		interruptedJobs,
@@ -39,6 +41,7 @@
 		voice: 'Lesson voice',
 		grade: 'Grading'
 	};
+	const isCreation = (job: Job) => ['lesson', 'quiz', 'audio', 'session'].includes(job.kind);
 	const nameOf = (job: Job) => materials.find((material) => material.id === job.materialId)?.name;
 	let discarding = $state.raw<Job | null>(null);
 	let busy = $state('');
@@ -87,10 +90,7 @@
 										<span class="font-normal text-muted-foreground">· queued</span>
 									{/if}
 								</p>
-								<p class="truncate text-muted-foreground" title={job.progress}>
-									{[savedProgress(job), job.progress].filter(Boolean).join(' · ') ||
-										'Waiting for processing…'}
-								</p>
+								<JobProgress {job} />
 							</div>
 							<Button
 								variant="ghost"
@@ -112,18 +112,14 @@
 							<Pause class="size-[18px] shrink-0" aria-hidden="true" />
 							<div class="min-w-40 flex-1">
 								<p class="font-medium break-words">{nameOf(job) ?? 'Source'}</p>
-								<p class="text-muted-foreground">{savedProgress(job)}</p>
-								<p class="break-words text-muted-foreground">
-									{job.status === 'paused'
-										? pauseNotice(job)
-										: job.error || 'Processing interrupted.'}
-								</p>
+								<JobProgress {job} />
 							</div>
 							<Button
 								variant="outline"
 								size="sm"
 								disabled={busy === job.id}
-								onclick={() => act(job, 'retry')}>Resume processing</Button
+								onclick={() => act(job, 'retry')}
+								>{jobProgressLines(job).resumable ? 'Resume processing' : 'Retry'}</Button
 							>
 							<Button
 								variant="ghost"
@@ -143,19 +139,21 @@
 				</summary>
 				<ul class="mt-2 divide-y border">
 					{#each interrupted as job (job.id)}
-						<li class="flex items-center gap-3 px-3 py-2 text-xs">
-							<div class="min-w-0 flex-1">
+						<li class="flex flex-wrap items-center gap-3 px-3 py-2 text-xs">
+							<div class="min-w-40 flex-1">
 								<p class="font-medium">{KIND_LABELS[job.kind]}</p>
-								<p class="break-words text-destructive">
-									{job.error || (job.status === 'cancelled' ? 'Cancelled' : 'Failed')}
-								</p>
+								<JobProgress {job} />
 							</div>
 							<Button
 								variant="ghost"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'retry')}
-								>{job.canResumeCreation ? 'Resume creation' : 'Retry'}</Button
+								>{jobProgressLines(job).resumable
+									? isCreation(job)
+										? 'Resume creation'
+										: 'Resume'
+									: 'Retry'}</Button
 							>
 							<Button
 								variant="ghost"

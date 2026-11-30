@@ -327,15 +327,9 @@ export function runFailure(state: RunState): string {
 		return 'Claude could not produce a valid result. Retry this job.';
 	return `Claude could not complete this task.${detail ? ` ${detail.slice(-400)}` : ''} Retry this job.`;
 }
-/** Records what a run's messages say about progress, limits and the final result. */
-function observe(message: SDKMessage, state: RunState, progress: (text: string) => void) {
-	if (message.type === 'assistant') {
-		if (message.error) state.assistantError = message.error;
-		for (const block of message.message.content) {
-			if (block.type === 'text' && block.text.trim()) progress(block.text);
-			if (block.type === 'tool_use') progress(`Running ${block.name.replace(TOOLS, '')}`);
-		}
-	}
+/** Track the result and provider limits. Job stages come from the worker. */
+function observe(message: SDKMessage, state: RunState) {
+	if (message.type === 'assistant' && message.error) state.assistantError = message.error;
 	if (message.type === 'rate_limit_event' && message.rate_limit_info.status === 'rejected')
 		state.limitedUntil = message.rate_limit_info.resetsAt ?? null;
 	if (message.type === 'result') state.result = message;
@@ -353,7 +347,6 @@ export async function claudeRun(input: {
 	schema?: z.ZodType;
 	requiredImages?: string[];
 	signal: AbortSignal;
-	progress: (text: string) => void;
 }): Promise<ClaudeResult> {
 	await validateModel(input.modelId);
 	const files = join(input.workspace, 'files');
@@ -391,7 +384,7 @@ export async function claudeRun(input: {
 				})
 			}
 		});
-		for await (const message of run) observe(message, state, input.progress);
+		for await (const message of run) observe(message, state);
 	} catch (cause) {
 		// A failed run may end its stream with an error after the result; the result explains it.
 		if (input.signal.aborted) throw new Error('The job was cancelled.', { cause });
@@ -474,7 +467,7 @@ export class ClaudeConversation {
 			const next = await this.messages.next();
 			if (next.done) throw new Error('The tutor session closed.');
 			const event = next.value;
-			observe(event, this.state, () => {});
+			observe(event, this.state);
 			if (event.type === 'stream_event' && event.parent_tool_use_id === null) {
 				const stream = event.event;
 				if (stream.type === 'content_block_start' && stream.content_block.type === 'text') {
