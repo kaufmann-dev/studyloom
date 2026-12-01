@@ -5,7 +5,8 @@ import {
 	mp3DurationMs,
 	silenceMp3,
 	stripHeaderFrames,
-	stripId3
+	stripId3,
+	tooMuchSilence
 } from './audio';
 
 function id3(body: Buffer, footer = false) {
@@ -105,5 +106,44 @@ describe('MP3 header frames', () => {
 		expect(stripHeaderFrames(audio)).toBe(audio);
 		const tail = Buffer.concat([Buffer.from('TAG'), headerFrame(mono, 'Info')]);
 		expect(stripHeaderFrames(Buffer.concat([audio, tail]))).toEqual(Buffer.concat([audio, tail]));
+	});
+});
+
+describe('Script pauses', () => {
+	/** A part of one spoken minute: five turns, the last followed by a thinking pause. */
+	const part = (pause: number) =>
+		Array.from({ length: 5 }, (_, i) => ({
+			speaker: 'tutor' as const,
+			text: 'x'.repeat(180),
+			...(i === 4 && { pauseAfterSeconds: pause })
+		}));
+	const script = (parts: number, pause: number) => ({
+		turns: Array.from({ length: parts }, () => part(pause)).flat()
+	});
+
+	it('lets the pauses grow with the length of the script', () => {
+		// 32 one-minute parts, the most turns a script may have: 155 seconds of thinking pauses.
+		expect(tooMuchSilence(script(32, 5))).toBe(false);
+		expect(tooMuchSilence({ turns: part(6).map((t) => ({ ...t, pauseAfterSeconds: 6 })) })).toBe(
+			false
+		);
+	});
+	it('rejects silence out of proportion to the script', () => {
+		const everyTurn = script(32, 6).turns.map((t) => ({ ...t, pauseAfterSeconds: 6 }));
+		expect(tooMuchSilence({ turns: everyTurn })).toBe(true);
+		const short = Array.from({ length: 12 }, () => ({
+			speaker: 'tutor' as const,
+			text: 'Why?',
+			pauseAfterSeconds: 6
+		}));
+		expect(tooMuchSilence({ turns: short })).toBe(true);
+	});
+	it('ignores a pause after the last turn', () => {
+		const turns = Array.from({ length: 11 }, () => ({
+			speaker: 'tutor' as const,
+			text: 'Why?',
+			pauseAfterSeconds: 6
+		}));
+		expect(tooMuchSilence({ turns })).toBe(false);
 	});
 });

@@ -87,7 +87,8 @@ import {
 	concatMp3,
 	firstFrameHeader,
 	mp3DurationMs,
-	silenceMp3
+	silenceMp3,
+	tooMuchSilence
 } from './audio';
 import {
 	studyClips,
@@ -933,7 +934,6 @@ function pauseAfterMs(script: AudioScript, i: number) {
 	if (turn.pauseAfterSeconds !== undefined) return turn.pauseAfterSeconds * 1000;
 	return next.speaker === turn.speaker ? 0 : 250;
 }
-const MAX_PAUSE_MS = 60_000;
 const scriptCharacters = (script: AudioScript) =>
 	script.turns.reduce((sum, turn) => sum + turn.text.length, 0);
 /** The readable transcript: plain paragraphs for a narration, labelled turns for a dialogue. */
@@ -968,8 +968,7 @@ async function createAudio(run: GenerationRun) {
 			throw new Error('Claude wrote a script that is too long. Retry this job.');
 		if (AUDIO_STYLES[style].speakers.some((s) => !script.turns.some((t) => t.speaker === s)))
 			throw new Error('Claude wrote a dialogue with only one speaker. Retry this job.');
-		const pauses = script.turns.reduce((sum, _, i) => sum + pauseAfterMs(script, i), 0);
-		if (pauses > MAX_PAUSE_MS) throw new Error('Claude added too many pauses. Retry this job.');
+		if (tooMuchSilence(script)) throw new Error('Claude added too many pauses. Retry this job.');
 		manifest = { script, requestIds: {} };
 		await mkdir(directory, { recursive: true, mode: 0o700 });
 		await writeManifest(directory, manifest);

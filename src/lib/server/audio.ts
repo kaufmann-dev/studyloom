@@ -1,7 +1,7 @@
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dataDir } from './config';
-import { idSchema } from '../domain';
+import { idSchema, type AudioScript } from '../domain';
 import { writeAtomic } from './voicing';
 /** Every speech request asks for constant-bitrate MP3 at this rate. */
 export const MP3_FORMAT = 'mp3_44100_128';
@@ -71,6 +71,20 @@ export async function repairAudioSummaries() {
 		const repaired = stripHeaderFrames(data);
 		if (repaired !== data) await writeAtomic(file, repaired);
 	}
+}
+/** Spoken characters per minute, roughly: 150 words of six characters. */
+const CHARACTERS_PER_MINUTE = 900;
+/** The prompt asks for about five seconds per part of one to two minutes; twice that is too much. */
+const PAUSE_SECONDS_PER_MINUTE = 10;
+const MIN_PAUSE_LIMIT_SECONDS = 60;
+/**
+ * Whether a script asks for more silence than its length justifies. Only the pauses Claude wrote
+ * count, not the breath added between speakers; silence after the last turn is never voiced.
+ */
+export function tooMuchSilence({ turns }: Pick<AudioScript, 'turns'>) {
+	const pauses = turns.slice(0, -1).reduce((sum, turn) => sum + (turn.pauseAfterSeconds ?? 0), 0);
+	const minutes = turns.reduce((sum, turn) => sum + turn.text.length, 0) / CHARACTERS_PER_MINUTE;
+	return pauses > Math.max(MIN_PAUSE_LIMIT_SECONDS, minutes * PAUSE_SECONDS_PER_MINUTE);
 }
 export const mp3DurationMs = (bytes: number) => Math.round((bytes * 8) / MP3_KBPS);
 /** Average bytes per MPEG-1 Layer III frame at 128 kbps and 44.1 kHz (1152 samples). */
