@@ -9,6 +9,7 @@ import type {
 } from '../domain';
 import { waitForJob } from '../polling';
 import { api, errorText } from '../ui';
+import { OutputKeeper } from './output-keeper';
 
 /** One screen of a lesson: a beat of an explanation or a question, within a section. */
 export interface LessonStep {
@@ -57,6 +58,7 @@ export class LessonSession {
 	#audio?: HTMLAudioElement;
 	/** The clip the player was last asked for; a slower, older request must not start. */
 	#wanted = '';
+	readonly #output = new OutputKeeper();
 	readonly questionCount: number;
 	readonly #lifetime = new AbortController();
 	readonly #storageKey: string;
@@ -154,6 +156,7 @@ export class LessonSession {
 	}
 
 	goToStep(position: number) {
+		this.#keepAwake();
 		this.position = Math.max(0, Math.min(this.steps.length, position));
 		this.error = '';
 		this.#arrive();
@@ -185,6 +188,7 @@ export class LessonSession {
 		return this.answers[questionId]?.values ?? this.drafts[questionId] ?? {};
 	}
 	setDraft(questionId: string, values: Values) {
+		this.#keepAwake();
 		this.drafts = { ...this.drafts, [questionId]: values };
 	}
 	/** What the tutor says about an answer: Claude's words for free text, else the prepared ones. */
@@ -221,6 +225,7 @@ export class LessonSession {
 	/** Sends the answer on the current screen; free text is graded by a job that is waited for. */
 	async submit(question: Question) {
 		if (this.busy) return;
+		this.#keepAwake();
 		this.busy = question.id;
 		this.error = '';
 		try {
@@ -238,7 +243,8 @@ export class LessonSession {
 					return;
 				}
 			}
-			if (this.question?.id === question.id) void this.play();
+			// The lesson may have been left while the answer was on its way.
+			if (!this.#lifetime.signal.aborted && this.question?.id === question.id) void this.play();
 		} catch (cause) {
 			this.error = errorText(cause);
 		} finally {
@@ -253,6 +259,7 @@ export class LessonSession {
 	retry(question: Question) {
 		const previous = this.answers[question.id];
 		if (!previous) return;
+		this.#keepAwake();
 		this.drafts = { ...this.drafts, [question.id]: {} };
 		this.answers = Object.fromEntries(
 			Object.entries(this.answers).filter(([id]) => id !== question.id)
@@ -281,6 +288,10 @@ export class LessonSession {
 	#clipUrl = (key: string) => `/api/outputs/${this.outputId}/clips/${key}`;
 	/** Has the server voice a clip, unless it already exists. */
 	#prepare = (key: string) => api(this.#clipUrl(key), { body: {} });
+	/** A question is answered in silence; the output stays awake so the feedback is heard whole. */
+	#keepAwake() {
+		if (this.voice && typeof AudioContext !== 'undefined') this.#output.touch();
+	}
 	#player() {
 		if (this.#audio) return this.#audio;
 		const audio = new Audio();
@@ -300,6 +311,7 @@ export class LessonSession {
 	async play() {
 		const key = this.clipKey;
 		if (!this.voice || !key || typeof Audio === 'undefined') return;
+		this.#keepAwake();
 		this.#wanted = key;
 		this.audioError = '';
 		this.preparing = true;
@@ -331,6 +343,7 @@ export class LessonSession {
 	}
 	/** Pauses, resumes, or starts the current clip. */
 	toggle() {
+		this.#keepAwake();
 		const audio = this.#audio;
 		if (this.playing) audio?.pause();
 		else if (audio?.src.endsWith(this.#clipUrl(this.clipKey)) && !audio.ended)
@@ -362,6 +375,7 @@ export class LessonSession {
 	setVoice(voice: LessonVoice | null) {
 		this.stop();
 		this.voice = voice;
+		if (!voice) this.#output.release();
 	}
 	#restoreSettings() {
 		try {
@@ -386,5 +400,6 @@ export class LessonSession {
 	destroy() {
 		this.#lifetime.abort();
 		this.stop();
+		this.#output.release();
 	}
 }
