@@ -169,8 +169,8 @@ For every section list the chunks it teaches from as materialId and locator pair
 
 /**
  * At most this many sections, and this many assigned exercises, are written in one call. That
- * keeps each structured answer well below the smallest output limit (32,000 tokens) and each
- * call short; a section with more exercises is written on its own.
+ * keeps each call well inside its time limit, makes a rejected result cheap to write again and
+ * loses little when a call is interrupted; a section with more exercises is written on its own.
  */
 const BATCH_SECTIONS = 6;
 const BATCH_EXERCISES = 12;
