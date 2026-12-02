@@ -6,7 +6,8 @@
 		type FieldValue,
 		type Grade,
 		type Material,
-		type Question
+		type Question,
+		shuffleOptions
 	} from '#lib/domain.js';
 	import { renderMarkdown } from '#lib/markdown.js';
 	import Citations from './Citations.svelte';
@@ -40,6 +41,10 @@
 		onChange?: () => void;
 	} = $props();
 
+	// Options appear in a new order each time a card is created, so the place of the right answer
+	// cannot be learned.
+	const seed = Math.random().toString(36).slice(2);
+	let shown = $derived(shuffleOptions(question, seed));
 	let html = $derived(renderMarkdown(question.body, { outputId }));
 
 	/** A field's name for assistive technology: its table row and column, or its position. */
@@ -63,7 +68,7 @@
 	function fields(rendered: string): Attachment<HTMLElement> {
 		return (node) => {
 			if (!rendered) return;
-			const known = new Map(question.fields.map((field) => [field.id, field]));
+			const known = new Map(shown.fields.map((field) => [field.id, field]));
 			const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
 			const texts: Text[] = [];
 			while (walker.nextNode()) texts.push(walker.currentNode as Text);

@@ -54,6 +54,11 @@ export class LessonSession {
 	rate = $state(1);
 	/** Whether the narration is shown as text while it is spoken. */
 	showText = $state(false);
+	/**
+	 * How often a question was opened again; each time its card is created anew, with its options
+	 * in a new order.
+	 */
+	retries = $state(0);
 	#audio?: HTMLAudioElement;
 	/** The clip the player was last asked for; a slower, older request must not start. */
 	#wanted = '';
@@ -254,6 +259,7 @@ export class LessonSession {
 	retry(question: Question) {
 		const previous = this.answers[question.id];
 		if (!previous) return;
+		this.retries++;
 		// The feedback on the earlier answer no longer applies.
 		this.stop();
 		this.drafts = { ...this.drafts, [question.id]: {} };

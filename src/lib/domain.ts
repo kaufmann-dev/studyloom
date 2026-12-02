@@ -493,6 +493,38 @@ export function questionStyle(question: { fields: QuestionField[] }): QuestionSt
 		? 'choice'
 		: 'embedded';
 }
+/** A whole number from a text: the same for the same text, and rarely shared by different ones. */
+function hashText(text: string) {
+	let a = 0xdeadbeef;
+	let b = 0x41c6ce57;
+	for (let i = 0; i < text.length; i++) {
+		const code = text.charCodeAt(i);
+		a = Math.imul(a ^ code, 2654435761);
+		b = Math.imul(b ^ code, 1597334677);
+	}
+	a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+	b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+	return 4294967296 * (2097151 & b) + (a >>> 0);
+}
+/**
+ * A question with the options of its choice fields in an order drawn from `seed`, so the right
+ * answer's place cannot be learned. Options are placed by their text, so the rows of a matching
+ * table list the same options in the same order. Answers name options by id and are unaffected.
+ */
+export function shuffleOptions<Q extends { fields: QuestionField[] }>(
+	question: Q,
+	seed: string
+): Q {
+	const rank = (text: string) => hashText(`${seed}\n${text}`);
+	return {
+		...question,
+		fields: question.fields.map((field) =>
+			field.type === 'select' || field.type === 'multiselect'
+				? { ...field, options: field.options.toSorted((x, y) => rank(x.text) - rank(y.text)) }
+				: field
+		)
+	};
+}
 /** An image an output shows: copied from a source figure or generated for it. */
 export const outputImageSchema = z.object({
 	id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),

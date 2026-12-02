@@ -330,7 +330,7 @@
 					</div>
 				{/key}
 			{:else if question}
-				{#key question.id}
+				{#key `${question.id}:${session.retries}`}
 					<QuestionCard
 						{question}
 						bind:values={

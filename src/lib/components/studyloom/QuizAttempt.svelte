@@ -60,6 +60,8 @@
 	let currentId = $state('');
 	let partIndex = $state(0);
 	let confirming = $state(false);
+	/** Counts new attempts; each one shows the options in a new order. */
+	let round = $state(0);
 	let current = $derived(attempts.find((attempt) => attempt.id === currentId) ?? null);
 	let locked = $derived(busy || current?.status === 'complete' || current?.status === 'grading');
 	const lifetime = new AbortController();
@@ -127,6 +129,7 @@
 		);
 	}
 	function reset() {
+		round++;
 		currentId = '';
 		error = '';
 		partIndex = 0;
@@ -187,7 +190,7 @@
 			</nav>
 			<h2 class="text-lg font-medium">{partIndex + 1}. {part.title}</h2>
 		{/if}
-		{#key part.id}
+		{#key `${part.id}:${round}`}
 			{#each part.questions as question (question.id)}
 				{@const index = indexOf(question.id)}
 				<div class="border-b pb-7">
