@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { lessonSchema, type LessonAnswer } from '#lib/domain.js';
 import { LessonSession } from './lesson.svelte.js';
 
@@ -85,7 +85,10 @@ describe('Lesson session', () => {
 		expect(session.isDone(two)).toBe(true);
 		expect(session.feedbackOf(one.questions[0])).toBe('It is 25, because…');
 		expect(session.score(lesson.chapters[0].sections)).toEqual({ earned: 0, possible: 1 });
+		const stop = vi.spyOn(session, 'stop');
 		session.retry(one.questions[0]);
+		// Feedback on the earlier answer stops speaking.
+		expect(stop).toHaveBeenCalledOnce();
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
 	});

@@ -254,6 +254,8 @@ export class LessonSession {
 	retry(question: Question) {
 		const previous = this.answers[question.id];
 		if (!previous) return;
+		// The feedback on the earlier answer no longer applies.
+		this.stop();
 		this.drafts = { ...this.drafts, [question.id]: {} };
 		this.answers = Object.fromEntries(
 			Object.entries(this.answers).filter(([id]) => id !== question.id)
