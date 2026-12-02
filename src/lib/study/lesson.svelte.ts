@@ -238,7 +238,8 @@ export class LessonSession {
 					return;
 				}
 			}
-			if (this.question?.id === question.id) void this.play();
+			// The lesson may have been left while the answer was on its way.
+			if (!this.#lifetime.signal.aborted && this.question?.id === question.id) void this.play();
 		} catch (cause) {
 			this.error = errorText(cause);
 		} finally {
