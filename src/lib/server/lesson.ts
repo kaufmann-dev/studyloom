@@ -77,7 +77,7 @@ function chapterTask(
 	illustrated: boolean
 ) {
 	return `Write one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds this chapter: its sections in order, the chunks each section teaches from (locators) and the exercises assigned to it. ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
-Each section explains first, then asks.
+Each section explains first, then asks: its narration teaches everything its questions need, including the exercises assigned to it, and no question needs anything the narration did not teach.
 beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
 		hasFigures
 			? 'Use a figure of the sources where one shows what the narration explains: kind "figure" with an id from the figures of sources.json and a one-sentence caption; the image files are in figures/ under that id, so view a figure before you use it. Otherwise use'
