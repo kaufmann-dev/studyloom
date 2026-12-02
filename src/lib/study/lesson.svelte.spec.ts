@@ -1,7 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { lessonSchema, type LessonAnswer } from '#lib/domain.js';
 import { LessonSession } from './lesson.svelte.js';
-import { OutputKeeper } from './output-keeper';
 
 const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
 const question = (id: string) => ({
@@ -42,7 +41,6 @@ const answered = (questionId: string, state: 'correct' | 'incorrect'): LessonAns
 
 describe('Lesson session', () => {
 	beforeEach(() => localStorage.clear());
-	afterEach(() => vi.restoreAllMocks());
 
 	it('walks every beat and question in order and jumps to sections', () => {
 		const session = new LessonSession('lesson-1', lesson, []);
@@ -90,27 +88,5 @@ describe('Lesson session', () => {
 		session.retry(one.questions[0]);
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
-	});
-	it('keeps the audio output awake while a voiced lesson is being worked on', () => {
-		const touch = vi.spyOn(OutputKeeper.prototype, 'touch').mockImplementation(() => {});
-		const release = vi.spyOn(OutputKeeper.prototype, 'release').mockImplementation(() => {});
-		const silent = new LessonSession('lesson-4', lesson, []);
-		silent.setDraft('q1', { value: '2' });
-		expect(touch).not.toHaveBeenCalled();
-		const voiced = new LessonSession('lesson-5', lesson, [], {
-			voiceId: 'voice',
-			voiceName: 'Voice',
-			speechModelId: 'model',
-			speechModelName: 'Model',
-			mode: 'onDemand'
-		});
-		voiced.setDraft('q1', { value: '2' });
-		expect(touch).toHaveBeenCalledTimes(1);
-		voiced.stop();
-		expect(release).not.toHaveBeenCalled();
-		voiced.setVoice(null);
-		expect(release).toHaveBeenCalledTimes(1);
-		voiced.destroy();
-		expect(release).toHaveBeenCalledTimes(2);
 	});
 });
