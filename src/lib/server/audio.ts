@@ -1,4 +1,5 @@
-import { readdir, readFile, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { open, readdir, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dataDir } from './config';
 import { idSchema, type AudioScript } from '../domain';
@@ -55,8 +56,44 @@ export function stripHeaderFrames(data: Buffer) {
 	kept.push(data.subarray(start));
 	return Buffer.concat(kept);
 }
-/** Constant-bitrate MP3 frames play back to back, so parts join byte for byte. */
-export const concatMp3 = (parts: Buffer[]) => stripHeaderFrames(Buffer.concat(parts.map(stripId3)));
+/** A part's frames without its tag and header frames, ready to follow other parts. */
+export const mp3Body = (part: Buffer) => stripHeaderFrames(stripId3(part));
+/**
+ * Joins MP3 part files into one file: constant-bitrate frames play back to back, so parts join
+ * byte for byte, with silence after a part where `pauseAfterMs` asks for it. Parts are read one
+ * at a time, so a long summary never sits in memory whole, and the file appears only complete.
+ * Returns the byte offset each part starts at and the length of the file.
+ */
+export async function joinMp3(
+	target: string,
+	parts: string[],
+	pauseAfterMs: (index: number) => number
+) {
+	const temporary = `${target}.${randomUUID()}.tmp`;
+	const file = await open(temporary, 'w', 0o600);
+	const starts: number[] = [];
+	let bytes = 0;
+	try {
+		let header: Buffer | undefined;
+		for (const [i, path] of parts.entries()) {
+			const part = await readFile(path);
+			header ??= firstFrameHeader(part);
+			const pause = pauseAfterMs(i);
+			starts.push(bytes);
+			for (const chunk of pause ? [mp3Body(part), silenceMp3(pause, header)] : [mp3Body(part)]) {
+				await file.write(chunk);
+				bytes += chunk.length;
+			}
+		}
+		await file.close();
+	} catch (error) {
+		await file.close().catch(() => {});
+		await rm(temporary, { force: true });
+		throw error;
+	}
+	await rename(temporary, target);
+	return { starts, bytes };
+}
 /**
  * Removes the header frames that summaries joined before `stripHeaderFrames` existed still hold,
  * so iOS shows their whole length. Files without one are left untouched.

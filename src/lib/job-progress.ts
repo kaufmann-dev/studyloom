@@ -1,8 +1,8 @@
 import type { Job, JobCheckpoint, JobKind } from './domain';
 
 const initialStage: Record<JobKind, [stage: string, retry: string]> = {
-	session: ['Writing the session plan', 'Retry starts the session plan again.'],
-	audio: ['Writing the audio script', 'Retry starts the script again.'],
+	session: ['Outlining the session', 'Retry starts the session outline again.'],
+	audio: ['Outlining the audio summary', 'Retry starts the audio outline again.'],
 	lesson: ['Outlining the lesson', 'Retry starts the lesson outline again.'],
 	quiz: ['Outlining the quiz', 'Retry starts the quiz outline again.'],
 	chat: ['Writing the chat reply', 'Retry writes the reply again.'],
@@ -14,8 +14,7 @@ const initialStage: Record<JobKind, [stage: string, retry: string]> = {
 };
 
 const units: Record<JobCheckpoint['unit'], [verb: string, singular: string]> = {
-	chapters: ['Writing', 'chapter'],
-	parts: ['Writing', 'part'],
+	sections: ['Writing', 'section'],
 	clips: ['Voicing', 'clip'],
 	illustrations: ['Creating', 'illustration'],
 	segments: ['Recovering', 'segment'],
@@ -24,16 +23,19 @@ const units: Record<JobCheckpoint['unit'], [verb: string, singular: string]> = {
 	regions: ['Reviewing', 'region']
 };
 
+/** Jobs that outline their sources first, then write a few sections at a time. */
+const STAGED: JobKind[] = ['lesson', 'quiz', 'audio', 'session'];
+
 function savedStage(job: Job) {
 	switch (job.kind) {
 		case 'lesson':
-			return job.checkpoint?.unit === 'illustrations' ? 'All chapters saved' : 'Outline saved';
+			return job.checkpoint?.unit === 'illustrations' ? 'All sections saved' : 'Outline saved';
 		case 'quiz':
 			return 'Outline saved';
 		case 'audio':
-			return 'Script saved';
+			return job.checkpoint?.unit === 'clips' ? 'Script saved' : 'Outline saved';
 		case 'session':
-			return 'Session plan saved';
+			return job.checkpoint?.unit === 'clips' ? 'Session plan saved' : 'Outline saved';
 		default:
 			return '';
 	}
@@ -64,11 +66,8 @@ export function jobProgressLines(job: Job) {
 			: point.next === null
 				? 'Resume to finish the job.'
 				: `${resumable ? 'Resume' : 'Retry'} from ${unit} ${point.next}.`;
-	} else if (job.status === 'running' && (job.kind === 'session' || job.kind === 'audio')) {
-		saved =
-			job.kind === 'session'
-				? 'The plan is saved when complete.'
-				: 'The script is saved when complete.';
+	} else if (job.status === 'running' && STAGED.includes(job.kind)) {
+		saved = 'The outline is saved when complete.';
 	}
 	if (
 		job.kind === 'ingest' &&

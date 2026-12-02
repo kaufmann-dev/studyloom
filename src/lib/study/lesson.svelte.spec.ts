@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { lessonSchema, type LessonAnswer } from '#lib/domain.js';
+import { chapterSections, lessonSchema, type LessonAnswer } from '#lib/domain.js';
 import { LessonSession } from './lesson.svelte.js';
 
 const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
@@ -22,11 +22,37 @@ const section = (id: string, beats: number, questions: string[]) => ({
 	questions: questions.map(question),
 	citations: [citation]
 });
+type Section = ReturnType<typeof section>;
+/** A chapter that is not divided: one part, titled like the chapter. */
+const chapter = (id: string, title: string, sections: Section[]) => ({
+	id,
+	title,
+	parts: [{ id: `${id}p01`, title, sections }]
+});
 const lesson = lessonSchema.parse({
 	title: 'Key figures',
 	chapters: [
-		{ id: 'c01', title: 'One', sections: [section('c01s01', 2, ['q1']), section('c01s02', 1, [])] },
-		{ id: 'c02', title: 'Two', sections: [section('c02s01', 1, ['q2'])] }
+		chapter('c01', 'One', [section('c01s01', 2, ['q1']), section('c01s02', 1, [])]),
+		chapter('c02', 'Two', [section('c02s01', 1, ['q2'])])
+	]
+});
+/** A lesson whose second chapter is divided into two parts. */
+const divided = lessonSchema.parse({
+	title: 'Costs',
+	chapters: [
+		chapter('c01', 'Basics', [section('c01s01', 1, ['q1'])]),
+		{
+			id: 'c02',
+			title: 'Cost accounting',
+			parts: [
+				{
+					id: 'c02p01',
+					title: 'Cost types',
+					sections: [section('c02s01', 1, ['q2']), section('c02s02', 1, [])]
+				},
+				{ id: 'c02p02', title: 'Cost centres', sections: [section('c02s03', 1, ['q3'])] }
+			]
+		}
 	]
 });
 const answered = (questionId: string, state: 'correct' | 'incorrect'): LessonAnswer => ({
@@ -77,19 +103,57 @@ describe('Lesson session', () => {
 	});
 	it('knows what is done and what the tutor says', () => {
 		const session = new LessonSession('lesson-3', lesson, [answered('q1', 'incorrect')]);
-		const [one, two] = lesson.chapters[0].sections;
+		const [one, two] = chapterSections(lesson.chapters[0]);
 		expect(session.isDone(one)).toBe(true);
 		// A section without questions is done once it was opened.
 		expect(session.isDone(two)).toBe(false);
 		session.goTo(0, 1);
 		expect(session.isDone(two)).toBe(true);
 		expect(session.feedbackOf(one.questions[0])).toBe('It is 25, because…');
-		expect(session.score(lesson.chapters[0].sections)).toEqual({ earned: 0, possible: 1 });
+		expect(session.score(chapterSections(lesson.chapters[0]))).toEqual({ earned: 0, possible: 1 });
 		const stop = vi.spyOn(session, 'stop');
 		session.retry(one.questions[0]);
 		// Feedback on the earlier answer stops speaking.
 		expect(stop).toHaveBeenCalledOnce();
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
+	});
+	it('walks across the parts of a divided chapter, numbering sections within the chapter', () => {
+		const session = new LessonSession('lesson-4', divided, []);
+		expect(
+			session.steps.map(
+				({ chapter, part, section, kind }) => `${chapter}.${part}.${section}:${kind}`
+			)
+		).toEqual([
+			'0.0.0:beat',
+			'0.0.0:question',
+			'1.0.0:beat',
+			'1.0.0:question',
+			'1.0.1:beat',
+			'1.1.2:beat',
+			'1.1.2:question'
+		]);
+		expect(session.partCount).toBe(1);
+		expect(session.part.title).toBe('Basics');
+		session.goTo(1, 1);
+		expect(session.section.id).toBe('c02s02');
+		expect(session.part.id).toBe('c02p01');
+		expect(session.partCount).toBe(2);
+		// The next screen is the first of the chapter's second part.
+		session.next();
+		expect(session.step).toMatchObject({ chapter: 1, part: 1, section: 2, kind: 'beat' });
+		expect(session.section.id).toBe('c02s03');
+		expect(session.part.title).toBe('Cost centres');
+		session.next();
+		expect(session.question?.id).toBe('q3');
+		expect(session.sectionSteps.map((item) => item.position)).toEqual([5, 6]);
+		session.previous();
+		session.previous();
+		expect(session.part.id).toBe('c02p01');
+		// A saved place counts sections within the chapter, so it opens the same section again.
+		session.goTo(1, 2);
+		const again = new LessonSession('lesson-4', divided, []);
+		expect(again.section.id).toBe('c02s03');
+		expect(again.score(chapterSections(divided.chapters[1]))).toEqual({ earned: 0, possible: 2 });
 	});
 });

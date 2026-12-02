@@ -1,35 +1,36 @@
 import { describe, it } from 'vitest';
 import { speakStream } from './elevenlabs';
 import { TutorConversation, primerPrompt } from './tutor';
-import { DEFAULT_MODEL, type StudyPlan } from '../domain';
+import { DEFAULT_MODEL, planSittings, type StudyPlan, type StudySegment } from '../domain';
 
 // Opt-in check against the real services: TUTOR_LIVE_TEST=1 with CLAUDE_CODE_OAUTH_TOKEN (and
 // ELEVENLABS_API_KEY plus TUTOR_VOICE_ID for speech). It prints the latencies a learner feels.
 // TUTOR_MODEL picks a model from Claude Code's list; the default is Claude Code's own default.
+const segments: StudySegment[] = [
+	{
+		title: 'Wasser folgt dem Salz',
+		explanation: 'Teil eins.',
+		question: 'Warum schrumpft eine Gurke in Salzwasser?',
+		keyPoints: ['Wasser verlässt die Gurke', 'Außen ist die Salzkonzentration höher'],
+		modelAnswer:
+			'Wasser wandert durch die Membran zur salzigeren Seite, also aus der Gurke heraus.',
+		misconceptions: ['Das Salz dringt ein und drückt die Gurke zusammen.'],
+		citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
+	},
+	{
+		title: 'Zellen in Süßwasser',
+		explanation: 'Teil zwei.',
+		question: 'Was passiert mit einer Zelle in Süßwasser?',
+		keyPoints: ['Sie nimmt Wasser auf und schwillt an'],
+		modelAnswer: 'Sie nimmt Wasser auf und schwillt an.',
+		misconceptions: [],
+		citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
+	}
+];
 const plan: StudyPlan = {
 	title: 'Osmose',
 	intro: 'Zwei Teile folgen.',
-	segments: [
-		{
-			title: 'Wasser folgt dem Salz',
-			explanation: 'Teil eins.',
-			question: 'Warum schrumpft eine Gurke in Salzwasser?',
-			keyPoints: ['Wasser verlässt die Gurke', 'Außen ist die Salzkonzentration höher'],
-			modelAnswer:
-				'Wasser wandert durch die Membran zur salzigeren Seite, also aus der Gurke heraus.',
-			misconceptions: ['Das Salz dringt ein und drückt die Gurke zusammen.'],
-			citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
-		},
-		{
-			title: 'Zellen in Süßwasser',
-			explanation: 'Teil zwei.',
-			question: 'Was passiert mit einer Zelle in Süßwasser?',
-			keyPoints: ['Sie nimmt Wasser auf und schwillt an'],
-			modelAnswer: 'Sie nimmt Wasser auf und schwillt an.',
-			misconceptions: [],
-			citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
-		}
-	]
+	chapters: [{ title: 'Osmose', parts: [{ title: 'Osmose', segments }] }]
 };
 const answers = [
 	'Weil das Wasser aus der Gurke rausgeht, weil draußen mehr Salz ist.',
@@ -48,7 +49,7 @@ describe.skipIf(!process.env.TUTOR_LIVE_TEST || !process.env.CLAUDE_CODE_OAUTH_T
 					400
 				);
 				const tutor = new TutorConversation('live-test', modelId, async () =>
-					primerPrompt(plan, excerpts, [])
+					primerPrompt(plan, planSittings(plan)[0], excerpts, [])
 				);
 				let started = Date.now();
 				await tutor.warm();
@@ -59,7 +60,7 @@ describe.skipIf(!process.env.TUTOR_LIVE_TEST || !process.env.CLAUDE_CODE_OAUTH_T
 					let firstSentence = 0;
 					let text = '';
 					const reply = await tutor.ask(
-						`Segment 1 of 2 ("Wasser folgt dem Salz"), attempt 1 of 2.\nQuestion asked: ${plan.segments[0].question}\nLearner answer (transcript): <answer>${answer}</answer>`,
+						`Segment 1 of 2 ("Wasser folgt dem Salz"), attempt 1 of 2.\nQuestion asked: ${segments[0].question}\nLearner answer (transcript): <answer>${answer}</answer>`,
 						(delta) => {
 							firstDelta ||= Date.now() - started;
 							text += delta;

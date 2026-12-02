@@ -341,43 +341,6 @@ export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 	comprehensive:
 		'Comprehensive coverage: every concept, definition, formula and worked example of the sources, in the detail an exam demands.'
 };
-type Sized = 'audio' | 'session' | 'quiz' | 'lesson';
-/** Per kind and coverage: one unit per this many source characters, and the least and most units. */
-const SIZES: Record<Sized, Record<Coverage, [per: number, least: number, most: number]>> = {
-	// words
-	audio: { light: [400, 300, 900], standard: [150, 600, 2500], comprehensive: [60, 1000, 6000] },
-	// segments
-	session: { light: [15000, 3, 5], standard: [8000, 4, 9], comprehensive: [4000, 6, 16] },
-	// questions
-	quiz: { light: [6000, 5, 15], standard: [3000, 8, 40], comprehensive: [1500, 12, 120] },
-	// sections
-	lesson: { light: [8000, 3, 12], standard: [4000, 5, 40], comprehensive: [2000, 8, 120] }
-};
-export interface SourceStats {
-	/** Characters of extracted text in the selected sources. */
-	characters: number;
-	/** Exercises the sources themselves contain. */
-	exercises: number;
-}
-export function sourceStats(snapshot: Snapshot): SourceStats {
-	const chunks = snapshot.flatMap((source) => source.chunks);
-	return {
-		characters: chunks.reduce((sum, chunk) => sum + chunk.text.length, 0),
-		exercises: chunks.filter((chunk) => chunk.kind === 'exercise').length
-	};
-}
-/**
- * The size a study tool should have: it grows with the sources and with the coverage. A
- * comprehensive quiz is never smaller than the number of exercises the sources contain.
- */
-export function coverageBudget(kind: Sized, coverage: Coverage, stats: SourceStats) {
-	const [per, least, most] = SIZES[kind][coverage];
-	const sized = Math.min(most, Math.max(least, Math.round(stats.characters / per)));
-	const target =
-		kind === 'quiz' && coverage === 'comprehensive' ? Math.max(sized, stats.exercises) : sized;
-	return { target, max: Math.ceil(target * 1.5) };
-}
-
 /** Field and option ids are written by the model and used as keys, so they stay simple. */
 const fieldId = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/, 'Use a short lowercase id.');
 const points = z.number().min(0.5).max(10).default(1);
@@ -535,26 +498,42 @@ export const outputImageSchema = z.object({
 	locator: z.string().max(300).optional()
 });
 export type OutputImage = z.infer<typeof outputImageSchema>;
+/**
+ * Generated study tools follow one structure: chapters (the sources' own chapters, or topics),
+ * each divided into parts only when it is much larger than the others. A part is what a learner
+ * takes on in one sitting; a chapter that is not divided has one part with the chapter's title.
+ */
+const chaptersOf = <T extends z.ZodType>(part: T) =>
+	z
+		.array(
+			z.object({
+				id: z.string().min(1).max(40),
+				title: z.string().min(1).max(200),
+				parts: z.array(part).min(1).max(20)
+			})
+		)
+		.min(1)
+		.max(200);
+export const quizPartSchema = z.object({
+	id: z.string().min(1).max(40),
+	title: z.string().min(1).max(200),
+	questions: z.array(questionSchema).min(1).max(1000)
+});
 export const quizSchema = z
 	.object({
 		title: z.string().min(1).max(200),
-		parts: z
-			.array(
-				z.object({
-					id: z.string().min(1).max(40),
-					title: z.string().min(1).max(200),
-					questions: z.array(questionSchema).min(1).max(200)
-				})
-			)
-			.min(1)
-			.max(60),
-		images: z.array(outputImageSchema).max(500).default([])
+		chapters: chaptersOf(quizPartSchema),
+		images: z.array(outputImageSchema).max(5000).default([])
 	})
 	.superRefine((v, ctx) => {
-		const ids = v.parts.flatMap((part) => part.questions.map((question) => question.id));
+		const ids = quizQuestions(v).map((question) => question.id);
 		if (new Set(ids).size !== ids.length)
 			ctx.addIssue({ code: 'custom', message: 'Question IDs must be unique.' });
+		const parts = quizParts(v).map((part) => part.id);
+		if (new Set(parts).size !== parts.length)
+			ctx.addIssue({ code: 'custom', message: 'Part IDs must be unique.' });
 	});
+export type QuizPart = z.infer<typeof quizPartSchema>;
 /** What the learner looks at during one step of an explanation. */
 export const slideSchema = z.discriminatedUnion('kind', [
 	/** One of the lesson's images, with a line saying what it shows. */
@@ -582,23 +561,19 @@ export const lessonSectionSchema = z.object({
 	questions: z.array(questionSchema).max(12),
 	citations: z.array(citationSchema).min(1).max(20)
 });
+export const lessonPartSchema = z.object({
+	id: z.string().min(1).max(40),
+	title: z.string().min(1).max(200),
+	sections: z.array(lessonSectionSchema).min(1).max(200)
+});
 export const lessonSchema = z
 	.object({
 		title: z.string().min(1).max(200),
-		chapters: z
-			.array(
-				z.object({
-					id: z.string().min(1).max(40),
-					title: z.string().min(1).max(200),
-					sections: z.array(lessonSectionSchema).min(1).max(30)
-				})
-			)
-			.min(1)
-			.max(60),
-		images: z.array(outputImageSchema).max(1000).default([])
+		chapters: chaptersOf(lessonPartSchema),
+		images: z.array(outputImageSchema).max(5000).default([])
 	})
 	.superRefine((lesson, ctx) => {
-		const sections = lesson.chapters.flatMap((chapter) => chapter.sections);
+		const sections = lessonSections(lesson);
 		const ids = [
 			...sections.flatMap((section) => section.questions.map((question) => question.id)),
 			...sections.flatMap((section) => section.beats.map((beat) => beat.id))
@@ -607,13 +582,23 @@ export const lessonSchema = z
 			ctx.addIssue({ code: 'custom', message: 'Beat and question ids must be unique.' });
 	});
 export type Lesson = z.infer<typeof lessonSchema>;
+export type LessonChapter = Lesson['chapters'][number];
 export type LessonSection = z.infer<typeof lessonSectionSchema>;
+/** A chapter's sections in order, across its parts; section indices count within the chapter. */
+export const chapterSections = (chapter: { parts: { sections: LessonSection[] }[] }) =>
+	chapter.parts.flatMap((part) => part.sections);
+/** All sections of a lesson, in order. */
+export const lessonSections = (lesson: { chapters: LessonChapter[] }) =>
+	lesson.chapters.flatMap(chapterSections);
 /** All questions of a lesson, in order. */
-export const lessonQuestions = (lesson: Lesson) =>
-	lesson.chapters.flatMap((chapter) => chapter.sections.flatMap((section) => section.questions));
+export const lessonQuestions = (lesson: { chapters: LessonChapter[] }) =>
+	lessonSections(lesson).flatMap((section) => section.questions);
+/** All parts of a quiz, in order. */
+export const quizParts = (quiz: { chapters: { parts: QuizPart[] }[] }) =>
+	quiz.chapters.flatMap((chapter) => chapter.parts);
 /** All questions of a quiz, in order. */
-export const quizQuestions = (quiz: z.infer<typeof quizSchema>) =>
-	quiz.parts.flatMap((part) => part.questions);
+export const quizQuestions = (quiz: { chapters: { parts: QuizPart[] }[] }) =>
+	quizParts(quiz).flatMap((part) => part.questions);
 /** How an audio summary is spoken: one narrator, or a tutor explaining to a learner. */
 export const AUDIO_STYLES = {
 	narration: { label: 'Narration', speakers: ['narrator'] },
@@ -677,6 +662,10 @@ export const questionAnswerSchema = z.object({
 });
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
 export const answersSchema = z.object({ answers: z.array(questionAnswerSchema).max(5000) });
+/** One quiz part handed in: its answers, graded on their own. */
+export const attemptInput = answersSchema.extend({ partId: z.string().min(1).max(40) });
+/** Starts or resumes a study session's run through one sitting, by its index in `planSittings`. */
+export const studyRunInput = z.object({ part: z.number().int().min(0).max(4000) });
 /** What a piece of extracted text is: teaching text, a task for the learner, or its answer key. */
 export const CHUNK_KINDS = ['text', 'exercise', 'solution'] as const;
 export type ChunkKind = (typeof CHUNK_KINDS)[number];
@@ -725,22 +714,40 @@ export const citedTextSchema = z.object({
 	content: z.string().min(1).max(200000),
 	citations: z.array(citationSchema).min(1).max(500)
 });
-/** The script Claude writes for an audio summary, one spoken turn per speech request. */
+const audioTurnSchema = (style: AudioStyle) =>
+	z.object({
+		speaker: z.enum(AUDIO_STYLES[style].speakers),
+		text: z.string().trim().min(1).max(1500),
+		/** Silence after the turn, giving the listener time to think. */
+		pauseAfterSeconds: z.number().min(0).max(6).optional()
+	});
+/** What Claude writes for a few sections of an audio summary in one call. */
+export const audioBatchSchema = (style: AudioStyle) =>
+	z.object({
+		turns: z.array(audioTurnSchema(style)).min(1).max(200),
+		citations: z.array(citationSchema).min(1).max(100)
+	});
+/**
+ * The whole script of an audio summary, one spoken turn per speech request, with the turn each
+ * chapter and part starts at. Its length follows the outline, so the limits only reject garbage.
+ */
 export const audioScriptSchema = (style: AudioStyle) =>
 	z.object({
 		title: z.string().min(1).max(200),
-		turns: z
+		turns: z.array(audioTurnSchema(style)).min(1).max(20000),
+		citations: z.array(citationSchema).min(1).max(20000),
+		chapters: z
 			.array(
 				z.object({
-					speaker: z.enum(AUDIO_STYLES[style].speakers),
-					text: z.string().trim().min(1).max(1500),
-					/** Silence after the turn, giving the listener time to think. */
-					pauseAfterSeconds: z.number().min(0).max(6).optional()
+					title: z.string().min(1).max(200),
+					parts: z
+						.array(z.object({ title: z.string().min(1).max(200), turn: z.number().int().min(0) }))
+						.min(1)
+						.max(20)
 				})
 			)
 			.min(1)
-			.max(160),
-		citations: z.array(citationSchema).min(1).max(100)
+			.max(200)
 	});
 export type AudioScript = z.infer<ReturnType<typeof audioScriptSchema>>;
 /** One part of a spoken study session: an explanation, then a question the learner answers aloud. */
@@ -753,12 +760,68 @@ export const studySegmentSchema = z.object({
 	misconceptions: z.array(z.string().min(1).max(300)).max(3).default([]),
 	citations: z.array(citationSchema).min(1).max(10)
 });
+export type StudySegment = z.infer<typeof studySegmentSchema>;
+/**
+ * A spoken study session: an intro, then chapters of parts, each part one sitting of segments.
+ * Segments are numbered across the whole plan; clips and answers use that number.
+ */
 export const studyPlanSchema = z.object({
 	title: z.string().min(1).max(200),
 	intro: z.string().trim().min(1).max(800),
-	segments: z.array(studySegmentSchema).min(2).max(24)
+	chapters: z
+		.array(
+			z.object({
+				title: z.string().min(1).max(200),
+				parts: z
+					.array(
+						z.object({
+							title: z.string().min(1).max(200),
+							segments: z.array(studySegmentSchema).min(1).max(200)
+						})
+					)
+					.min(1)
+					.max(20)
+			})
+		)
+		.min(1)
+		.max(200)
 });
 export type StudyPlan = z.infer<typeof studyPlanSchema>;
+/** Every segment of a plan in order; a segment's index here is its number in clips and answers. */
+export const planSegments = (plan: Pick<StudyPlan, 'chapters'>) =>
+	plan.chapters.flatMap((chapter) => chapter.parts.flatMap((part) => part.segments));
+/** One sitting of a session: a part of a chapter, as the range of segments it holds. */
+export interface Sitting {
+	chapter: number;
+	part: number;
+	chapterTitle: string;
+	title: string;
+	/** Whether its chapter is divided into more than one part. */
+	divided: boolean;
+	/** The first segment and one past the last, numbered across the plan. */
+	first: number;
+	end: number;
+}
+/** The sittings of a plan in order; a run belongs to one of them by its index here. */
+export function planSittings(plan: Pick<StudyPlan, 'chapters'>): Sitting[] {
+	const sittings: Sitting[] = [];
+	let first = 0;
+	for (const [c, chapter] of plan.chapters.entries())
+		for (const [p, part] of chapter.parts.entries()) {
+			const end = first + part.segments.length;
+			sittings.push({
+				chapter: c,
+				part: p,
+				chapterTitle: chapter.title,
+				title: part.title,
+				divided: chapter.parts.length > 1,
+				first,
+				end
+			});
+			first = end;
+		}
+	return sittings;
+}
 export const STUDY_VERDICTS = ['correct', 'partial', 'incorrect', 'none'] as const;
 export type StudyVerdict = (typeof STUDY_VERDICTS)[number];
 export const STUDY_VERDICT_LABELS: Record<StudyVerdict, string> = {
@@ -949,6 +1012,13 @@ export interface AudioInfo {
 	speechModelName: string;
 	durationMs: number;
 	characters: number;
+	/** Where each chapter and part starts; empty for summaries made before chapters were marked. */
+	chapters?: AudioChapter[];
+}
+export interface AudioChapter {
+	title: string;
+	startMs: number;
+	parts: { title: string; startMs: number }[];
 }
 export interface StudyInfo {
 	plan: StudyPlan;
@@ -974,6 +1044,8 @@ export interface StudyRun {
 	id: string;
 	outputId: string;
 	status: 'active' | 'complete';
+	/** The sitting it belongs to: its index in planSittings(plan). */
+	partIndex: number;
 	segmentIndex: number;
 	attempt: number;
 	answers: StudyAnswer[];
@@ -1059,7 +1131,7 @@ export interface QuizAttempt {
 	createdAt: string;
 }
 export interface JobCheckpoint {
-	unit: 'chapters' | 'parts' | 'clips' | 'illustrations' | 'segments' | ReviewProgress['unit'];
+	unit: 'sections' | 'clips' | 'illustrations' | 'segments' | ReviewProgress['unit'];
 	saved: number;
 	total: number;
 	/** One-based index of the first missing unit in processing order. */

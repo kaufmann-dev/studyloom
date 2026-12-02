@@ -33,7 +33,7 @@ import {
 	primerPrompt
 } from '../lib/server/tutor';
 import { clipPath } from '../lib/server/voicing';
-import type { StudyAnswer, StudyInfo } from '../lib/domain';
+import { planSegments, planSittings, type StudyAnswer, type StudyInfo } from '../lib/domain';
 import { send, watchSession } from './socket';
 
 /** PCM frames sent to the browser: 0.2 s at 24 kHz, 16-bit mono. */
@@ -125,13 +125,17 @@ export async function studySession(
 		const { voices } = await speechCatalog();
 		if (!voices.some((voice) => voice.voiceId === study.voiceId))
 			throw new Error('The session voice is no longer available in ElevenLabs.');
+		// A run covers one sitting: a part of a chapter, a range of the plan's segments.
+		const sitting = planSittings(plan)[run.partIndex];
+		if (!sitting) throw new Error('This part of the session no longer exists.');
+		const segments = planSegments(plan);
 		let answers: StudyAnswer[] = (await studyRuns(outputId)).find((r) => r.id === runId)!.answers;
 		const excerpts = citedExcerpts(
-			plan.segments.flatMap((segment) => segment.citations),
+			segments.slice(sitting.first, sitting.end).flatMap((segment) => segment.citations),
 			output.sourceSnapshot as Snapshot
 		);
 		conversation = new TutorConversation(runId, modelId, async () =>
-			primerPrompt(plan, excerpts, answers)
+			primerPrompt(plan, sitting, excerpts, answers)
 		);
 		// The tutor session starts while the first part plays.
 		const warming = conversation.warm();
@@ -142,10 +146,11 @@ export async function studySession(
 			send(client, {
 				type: 'state',
 				phase,
-				segment: Math.min(position.segmentIndex, plan.segments.length - 1),
-				segments: plan.segments.length,
+				segment: Math.min(position.segmentIndex, sitting.end - 1) - sitting.first,
+				segments: sitting.end - sitting.first,
 				attempt: position.attempt,
-				title: plan.segments[position.segmentIndex]?.title ?? output.title
+				part: sitting.divided ? `${sitting.chapterTitle} · ${sitting.title}` : sitting.chapterTitle,
+				title: segments[position.segmentIndex]?.title ?? output.title
 			});
 		const live = () => {
 			if (closed) throw new Error('The study session was stopped.');
@@ -360,9 +365,9 @@ export async function studySession(
 		const session = (async () => {
 			// Set once the follow-up question has just been spoken in this connection.
 			let followUpSpoken = false;
-			while (position.segmentIndex < plan.segments.length) {
+			while (position.segmentIndex < sitting.end) {
 				const step = resumeStep(position, answers);
-				const segment = plan.segments[position.segmentIndex];
+				const segment = segments[position.segmentIndex];
 				if (step.kind === 'replay') {
 					state('feedback');
 					await sayAgain(step.answer.feedback);
@@ -391,7 +396,7 @@ export async function studySession(
 				const answer = await listen();
 				state('thinking');
 				const { header, spoken } = await speakReply(
-					answerPrompt(plan, position.segmentIndex, position.attempt, answer),
+					answerPrompt(plan, sitting, position.segmentIndex, position.attempt, answer),
 					'feedback',
 					true
 				);

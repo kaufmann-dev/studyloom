@@ -44,7 +44,18 @@ export default defineConfig({
 					name: 'server',
 					environment: 'node',
 					include: ['src/**/*.{test,spec}.{js,ts}'],
-					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}']
+					exclude: ['src/**/*.svelte.{test,spec}.{js,ts}', 'src/**/*.db.test.ts']
+				}
+			},
+			{
+				extends: './vite.config.ts',
+				test: {
+					// These share TEST_DATABASE_URL, and job workers of one file would claim the jobs of
+					// another, so they run one file at a time.
+					name: 'server-db',
+					environment: 'node',
+					include: ['src/**/*.db.test.ts'],
+					fileParallelism: false
 				}
 			}
 		]

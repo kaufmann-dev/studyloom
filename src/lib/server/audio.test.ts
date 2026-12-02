@@ -1,7 +1,11 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-	concatMp3,
 	firstFrameHeader,
+	joinMp3,
+	mp3Body,
 	mp3DurationMs,
 	silenceMp3,
 	stripHeaderFrames,
@@ -29,13 +33,9 @@ describe('MP3 assembly', () => {
 		expect(stripId3(frames(0xff))).toEqual(frames(0xff));
 		expect(stripId3(Buffer.from('ID3'))).toEqual(Buffer.from('ID3'));
 	});
-	it('joins parts in order without their tags', () => {
-		const joined = concatMp3([
-			Buffer.concat([id3(Buffer.alloc(5)), frames(1)]),
-			frames(2),
-			Buffer.concat([id3(Buffer.alloc(1)), frames(3)])
-		]);
-		expect(joined).toEqual(Buffer.concat([frames(1), frames(2), frames(3)]));
+	it('takes a part without its tag', () => {
+		expect(mp3Body(Buffer.concat([id3(Buffer.alloc(5)), frames(1)]))).toEqual(frames(1));
+		expect(mp3Body(frames(2))).toEqual(frames(2));
 	});
 	it('derives the duration from the constant 128 kbps bitrate', () => {
 		expect(mp3DurationMs(16_000)).toBe(1000);
@@ -86,14 +86,30 @@ describe('MP3 header frames', () => {
 		return frame;
 	}
 
-	it('drops the Info frame of every joined part', () => {
-		const audio = silenceMp3(500, mono);
-		const joined = concatMp3([
-			Buffer.concat([headerFrame(mono, 'Info'), audio]),
-			silenceMp3(250, mono),
-			Buffer.concat([headerFrame(mono, 'Info'), audio])
-		]);
-		expect(joined).toEqual(Buffer.concat([audio, silenceMp3(250, mono), audio]));
+	it('joins part files without their tags and Info frames, with pauses where asked', async () => {
+		const directory = await mkdtemp(join(tmpdir(), 'studyloom-mp3-'));
+		try {
+			const audio = silenceMp3(500, mono);
+			const between = silenceMp3(250, mono);
+			const parts = [
+				Buffer.concat([id3(Buffer.alloc(5)), headerFrame(mono, 'Info'), audio]),
+				between,
+				Buffer.concat([headerFrame(mono, 'Info'), audio])
+			];
+			const paths = parts.map((_, i) => join(directory, `${i}.mp3`));
+			await Promise.all(parts.map((part, i) => writeFile(paths[i], part)));
+			const target = join(directory, 'summary.mp3');
+			const { starts, bytes } = await joinMp3(target, paths, (i) => (i === 0 ? 1000 : 0));
+			const pause = silenceMp3(1000, mono);
+			const joined = Buffer.concat([audio, pause, between, audio]);
+			expect(await readFile(target)).toEqual(joined);
+			expect(starts).toEqual([0, audio.length + pause.length, joined.length - audio.length]);
+			expect(bytes).toBe(joined.length);
+			// The file appears whole; nothing temporary is left behind.
+			expect((await readdir(directory)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
+		} finally {
+			await rm(directory, { recursive: true, force: true });
+		}
 	});
 	it('recognises Xing and VBRI headers in either channel mode', () => {
 		const audio = silenceMp3(100, stereo);
@@ -122,7 +138,7 @@ describe('Script pauses', () => {
 	});
 
 	it('lets the pauses grow with the length of the script', () => {
-		// 32 one-minute parts, the most turns a script may have: 155 seconds of thinking pauses.
+		// A script of 32 one-minute parts: 155 seconds of thinking pauses.
 		expect(tooMuchSilence(script(32, 5))).toBe(false);
 		expect(tooMuchSilence({ turns: part(6).map((t) => ({ ...t, pauseAfterSeconds: 6 })) })).toBe(
 			false

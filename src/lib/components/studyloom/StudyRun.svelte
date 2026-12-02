@@ -1,5 +1,7 @@
 <script lang="ts">
 	import {
+		planSegments,
+		planSittings,
 		STUDY_VERDICT_LABELS,
 		type Material,
 		type StudyPlan,
@@ -15,13 +17,22 @@
 		projectId,
 		materials
 	}: { run: StudyRun; plan: StudyPlan; projectId: string; materials: Material[] } = $props();
-	let review = $derived(run.answers.filter((answer) => answer.gap));
+	/** Segments are numbered across the plan; a run covers the range of its sitting. */
+	let segments = $derived(planSegments(plan));
+	let range = $derived(planSittings(plan)[run.partIndex] ?? { first: 0, end: segments.length });
+	let answers = $derived(
+		run.answers.filter(
+			(answer) => answer.segmentIndex >= range.first && answer.segmentIndex < range.end
+		)
+	);
+	let review = $derived(answers.filter((answer) => answer.gap));
 	let parts = $derived(
-		plan.segments
-			.map((segment, index) => ({
+		segments
+			.slice(range.first, range.end)
+			.map((segment, offset) => ({
 				segment,
-				index,
-				answers: run.answers.filter((answer) => answer.segmentIndex === index)
+				index: range.first + offset,
+				answers: answers.filter((answer) => answer.segmentIndex === range.first + offset)
 			}))
 			.filter((part) => part.answers.length)
 	);
@@ -30,7 +41,7 @@
 <details class="border p-4">
 	<summary class="cursor-pointer text-sm font-medium">
 		{dateLabel(run.createdAt)} · {run.status === 'complete' ? 'Finished' : 'In progress'} · {parts.length
-			? `${run.answers.filter((answer) => answer.verdict === 'correct').length} of ${parts.length} parts correct`
+			? `${answers.filter((answer) => answer.verdict === 'correct').length} of ${parts.length} parts correct`
 			: 'No answers yet'}
 	</summary>
 	<div class="mt-4 space-y-5">
@@ -39,7 +50,7 @@
 				<h4 class="text-sm font-semibold">Review these</h4>
 				<ul class="mt-2 list-disc space-y-1 pl-5 text-sm">
 					{#each review as answer (answer.id)}
-						<li>{plan.segments[answer.segmentIndex]?.title}: {answer.gap}</li>
+						<li>{segments[answer.segmentIndex]?.title}: {answer.gap}</li>
 					{/each}
 				</ul>
 			</div>
@@ -47,7 +58,7 @@
 		{#each parts as part (part.index)}
 			{@const last = part.answers[part.answers.length - 1]}
 			<div class="space-y-2 border-t pt-4">
-				<p class="text-sm font-medium">{part.index + 1}. {part.segment.question}</p>
+				<p class="text-sm font-medium">{part.index - range.first + 1}. {part.segment.question}</p>
 				{#each part.answers as answer (answer.id)}
 					<div class="space-y-1 text-sm">
 						<p>

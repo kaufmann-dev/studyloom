@@ -5,7 +5,6 @@ import {
 	COVERAGE_BRIEFS,
 	QUESTION_STYLES,
 	idSchema,
-	questionSchema,
 	questionStyle,
 	type Coverage,
 	type OutputImage,
@@ -18,9 +17,10 @@ import { dataDir, safeError } from './config';
 import { scopedFile } from './storage';
 import { isMissingFile, writeAtomic } from './voicing';
 
-// Quizzes and lessons can be far larger than one model answer, so they are made in stages:
-// an outline of parts, then one call per part. Each finished stage is saved in a plan outside
-// the job workspace, so a retried job continues where it stopped and pays for nothing twice.
+// Study tools grow with their sources and can be far larger than one model answer, so they are
+// made in stages: an outline of chapters, parts and sections, then one call per batch of
+// sections. Each finished stage is saved in a plan outside the job workspace, so a retried job
+// continues where it stopped and pays for nothing twice.
 
 /** Everything an output keeps on disk: its plan while it is made, then its images and clips. */
 export const outputDir = (id: string) => join(dataDir(), 'outputs', idSchema.parse(id));
@@ -39,41 +39,53 @@ export const sectionOutlineSchema = z.object({
 	/** The source exercises asked in this section. */
 	exercises: z.array(sourceRef).max(600).default([])
 });
+export type SectionOutline = z.infer<typeof sectionOutlineSchema>;
+/**
+ * Chapters, each divided into parts, each a run of sections. Its size follows the sources and
+ * the coverage, so the limits only reject garbage.
+ */
 export const outlineSchema = z.object({
 	title: z.string().min(1).max(200),
-	parts: z
+	chapters: z
 		.array(
 			z.object({
 				title: z.string().min(1).max(200),
-				sections: z.array(sectionOutlineSchema).min(1).max(30)
+				parts: z
+					.array(
+						z.object({
+							title: z.string().min(1).max(200),
+							sections: z.array(sectionOutlineSchema).min(1).max(200)
+						})
+					)
+					.min(1)
+					.max(20)
 			})
 		)
 		.min(1)
-		.max(60)
+		.max(200)
 });
 export type Outline = z.infer<typeof outlineSchema>;
-export type OutlinePart = Outline['parts'][number];
+export type OutlineChapter = Outline['chapters'][number];
+export type OutlinePart = OutlineChapter['parts'][number];
+
+/** Every section of an outline, in order. */
+export const outlineSections = (outline: Outline) =>
+	outline.chapters.flatMap((chapter) => chapter.parts.flatMap((part) => part.sections));
+/** Questions a section asks of its own, beyond the source exercises assigned to it. */
+export const QUESTIONS_PER_SECTION: Record<Coverage, number> = {
+	light: 1,
+	standard: 2,
+	comprehensive: 3
+};
 
 const key = (ref: SourceRef) => `${ref.materialId} ${ref.locator}`;
-const chunksOfKind = (snapshot: Snapshot, kind: 'text' | 'exercise' | 'solution') =>
+/** The exercises the selected sources contain. */
+export const sourceExercises = (snapshot: Snapshot) =>
 	snapshot.flatMap((source) =>
 		source.chunks
-			.filter((chunk) => chunk.kind === kind)
+			.filter((chunk) => chunk.kind === 'exercise')
 			.map((chunk) => ({ materialId: source.id, locator: chunk.locator }))
 	);
-/** The exercises the selected sources contain. */
-export const sourceExercises = (snapshot: Snapshot) => chunksOfKind(snapshot, 'exercise');
-/** How many characters of source text a part teaches from, to share out a size budget. */
-export function partCharacters(part: OutlinePart, snapshot: Snapshot) {
-	const wanted = new Set(part.sections.flatMap((section) => section.locators).map(key));
-	return snapshot
-		.flatMap((source) =>
-			source.chunks.filter((chunk) =>
-				wanted.has(key({ materialId: source.id, locator: chunk.locator }))
-			)
-		)
-		.reduce((sum, chunk) => sum + chunk.text.length, 0);
-}
 
 /**
  * Rejects an outline that names chunks the sources do not have or that mishandles exercises:
@@ -85,7 +97,7 @@ export function validateOutline(outline: Outline, snapshot: Snapshot, coverage: 
 			source.chunks.map((chunk) => key({ materialId: source.id, locator: chunk.locator }))
 		)
 	);
-	const sections = outline.parts.flatMap((part) => part.sections);
+	const sections = outlineSections(outline);
 	const unknown = sections
 		.flatMap((section) => section.locators)
 		.find((ref) => !known.has(key(ref)));
@@ -103,28 +115,6 @@ export function validateOutline(outline: Outline, snapshot: Snapshot, coverage: 
 			`The outline leaves out ${missing.length} of ${exercises.size} exercises, for example ${missing[0].split(' ')[1]}. Assign every exercise chunk to a section.`
 		);
 	}
-}
-
-/** One part that covers everything: enough for sources small enough for a single call. */
-export function wholeOutline(snapshot: Snapshot): Outline {
-	return {
-		title: snapshot
-			.map((source) => source.name)
-			.join(', ')
-			.slice(0, 200),
-		parts: [
-			{
-				title: 'Questions',
-				sections: [
-					{
-						title: 'All sources',
-						locators: [...chunksOfKind(snapshot, 'text'), ...chunksOfKind(snapshot, 'solution')],
-						exercises: sourceExercises(snapshot)
-					}
-				]
-			}
-		]
-	};
 }
 
 /** Asks Claude for a result validated against a schema. */
@@ -148,51 +138,100 @@ export async function checked<T>(
 	}
 }
 
-/** Has Claude divide the sources into parts and sections along their own structure. */
+/**
+ * Has Claude divide the sources into chapters, parts and sections for understanding. No size is
+ * given: the coverage decides what the sections hold, and so how many there are.
+ */
 export function planOutline(
 	ask: Ask,
 	snapshot: Snapshot,
-	options: { purpose: string; coverage: Coverage; sections: { target: number; max: number } }
+	options: { purpose: string; coverage: Coverage }
 ) {
 	const exercises = sourceExercises(snapshot).length;
-	const task = `Outline ${options.purpose} over all selected sources.json. ${COVERAGE_BRIEFS[options.coverage]} Follow the sources' own structure: one part per chapter or main topic, each with sections in teaching order. About ${options.sections.target} sections in total and never more than ${options.sections.max}. For every section list the chunks it teaches from as materialId and locator pairs (chunks of kind text and solution; a chunk may serve several sections). ${
+	const task = `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
+Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter, in their order and with their titles, so the learner can match them to the lectures. When the sources have no usable chapters, group the content into chapters by topic yourself.
+Sections: within a chapter, divide the content for understanding, not along the sources' subchapters. Each section is one idea or a few closely linked ideas that can be taught in a few minutes, and the sections are ordered so that each builds only on earlier ones. Split long passages into several sections and merge passages that only make sense together. The coverage decides what the sections include and how deep they go, and so how many there are.
+Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each a stretch that makes sense on its own, with its own title. Every other chapter has exactly one part, titled like the chapter.
+For every section list the chunks it teaches from as materialId and locator pairs (chunks of kind text and solution; a chunk may serve several sections). ${
 		exercises
 			? `The sources contain ${exercises} chunks of kind exercise. ${
 					options.coverage === 'comprehensive'
 						? 'Assign every one of them to exactly one section'
 						: 'Assign the most instructive ones, each to exactly one section'
-				}: the section that teaches what the exercise asks, or a closing review section of its part when it spans the part.`
+				}: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
 			: 'Leave exercises empty: the sources contain no exercise chunks.'
 	} Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
 	return checked(
 		(feedback) => ask(task + feedback, outlineSchema),
-		(outline) => {
-			validateOutline(outline, snapshot, options.coverage);
-			const sections = outline.parts.reduce((sum, part) => sum + part.sections.length, 0);
-			if (sections > options.sections.max)
-				throw new Error(
-					`The outline has ${sections} sections; the limit is ${options.sections.max}.`
-				);
-		}
+		(outline) => validateOutline(outline, snapshot, options.coverage)
 	);
 }
 
+/**
+ * At most this many sections, and this many assigned exercises, are written in one call. That
+ * keeps each structured answer well below the smallest output limit (32,000 tokens) and each
+ * call short; a section with more exercises is written on its own.
+ */
+const BATCH_SECTIONS = 6;
+const BATCH_EXERCISES = 12;
+/** A run of consecutive sections of one part, written in one call. */
+export interface SectionBatch {
+	chapter: number;
+	part: number;
+	sections: {
+		/** Its index within the chapter, across the chapter's parts. */
+		index: number;
+		/** Its number across the whole outline, from one. */
+		number: number;
+		section: SectionOutline;
+	}[];
+}
+/** The calls an outline is written in, in order; a batch never crosses the end of a part. */
+export function sectionBatches(outline: Outline): SectionBatch[] {
+	const batches: SectionBatch[] = [];
+	let number = 0;
+	for (const [c, chapter] of outline.chapters.entries()) {
+		let index = 0;
+		for (const [p, part] of chapter.parts.entries()) {
+			let batch: SectionBatch | undefined;
+			let exercises = 0;
+			for (const section of part.sections) {
+				const full =
+					batch &&
+					(batch.sections.length >= BATCH_SECTIONS ||
+						exercises + section.exercises.length > BATCH_EXERCISES);
+				if (!batch || full) {
+					batch = { chapter: c, part: p, sections: [] };
+					batches.push(batch);
+					exercises = 0;
+				}
+				batch.sections.push({ index: index++, number: ++number, section });
+				exercises += section.exercises.length;
+			}
+		}
+	}
+	return batches;
+}
+/** How many sections the first `count` batches hold: the saved work of a plan. */
+export const sectionsIn = (batches: SectionBatch[], count: number) =>
+	batches.slice(0, count).reduce((sum, batch) => sum + batch.sections.length, 0);
+
 export const planPath = (id: string) => join(outputDir(id), 'plan.json');
-/** The stages of a job that are already paid for. `parts` holds finished parts in order. */
+/** The stages of a job that are already paid for. `batches` holds finished batches in order. */
 export interface Plan<T> {
 	outline?: Outline;
-	parts: T[];
+	batches: T[];
 }
 export async function readPlan<S extends z.ZodType>(
 	id: string,
-	part: S
+	batch: S
 ): Promise<Plan<z.infer<S>>> {
 	try {
 		return z
-			.object({ outline: outlineSchema.optional(), parts: z.array(part) })
+			.object({ outline: outlineSchema.optional(), batches: z.array(batch) })
 			.parse(JSON.parse(await readFile(planPath(id), 'utf8')));
 	} catch (error) {
-		if (isMissingFile(error)) return { parts: [] };
+		if (isMissingFile(error)) return { batches: [] };
 		throw error;
 	}
 }
@@ -201,6 +240,90 @@ export async function writePlan(id: string, plan: Plan<unknown>) {
 	await writeAtomic(planPath(id), JSON.stringify(plan));
 }
 export const removePlan = (id: string) => rm(planPath(id), { force: true });
+
+/** What a staged job needs to write its outline and batches. */
+export interface StagedRun {
+	jobId: string;
+	signal: AbortSignal;
+	progress: (text: string) => void;
+	ask: Ask;
+	/** Puts a JSON file into the job workspace for Claude to read. */
+	writeData: (name: string, value: unknown) => Promise<void>;
+}
+/**
+ * Outlines the sources unless the plan already holds an outline, then has Claude write every
+ * batch that is still missing. The plan is saved after each stage, so a retry pays for nothing
+ * twice. Each call reads part.json: its sections and where they stand in their chapter.
+ */
+export async function writeOutlined<S extends z.ZodType>(
+	run: StagedRun,
+	snapshot: Snapshot,
+	options: {
+		purpose: string;
+		coverage: Coverage;
+		schema: S;
+		task: (batch: SectionBatch, position: { first: boolean; last: boolean }) => string;
+		check: (value: z.infer<S>, batch: SectionBatch) => void;
+	}
+): Promise<{ outline: Outline; batches: SectionBatch[]; written: z.infer<S>[] }> {
+	const plan = await readPlan(run.jobId, options.schema);
+	if (!plan.outline) {
+		run.progress('Outlining');
+		plan.outline = await planOutline(run.ask, snapshot, options);
+		await writePlan(run.jobId, plan);
+	}
+	const { outline } = plan;
+	const batches = sectionBatches(outline);
+	const total = outlineSections(outline).length;
+	for (const [i, batch] of batches.entries()) {
+		if (plan.batches[i]) continue;
+		run.signal.throwIfAborted();
+		const first = batch.sections[0].number;
+		run.progress(`Writing sections ${first} to ${first + batch.sections.length - 1} of ${total}`);
+		await run.writeData('part.json', batchData(outline, batch));
+		plan.batches[i] = await checked(
+			(feedback) =>
+				run.ask(
+					options.task(batch, { first: i === 0, last: i === batches.length - 1 }) + feedback,
+					options.schema
+				),
+			(value) => options.check(value, batch)
+		);
+		await writePlan(run.jobId, plan);
+	}
+	return { outline, batches, written: plan.batches };
+}
+/** What Claude reads about one batch: its sections and where they stand. */
+function batchData(outline: Outline, batch: SectionBatch) {
+	const chapter = outline.chapters[batch.chapter];
+	const titles = chapter.parts.flatMap((part) => part.sections.map((section) => section.title));
+	const first = batch.sections[0].index;
+	const end = first + batch.sections.length;
+	return {
+		chapters: outline.chapters.map((item) => item.title),
+		chapter: {
+			number: batch.chapter + 1,
+			of: outline.chapters.length,
+			title: chapter.title,
+			sections: titles.length
+		},
+		part:
+			chapter.parts.length > 1
+				? {
+						number: batch.part + 1,
+						of: chapter.parts.length,
+						title: chapter.parts[batch.part].title
+					}
+				: null,
+		sectionsBefore: titles.slice(0, first),
+		sections: batch.sections.map(({ index, section }) => ({ number: index + 1, ...section })),
+		sectionsAfter: titles.slice(end)
+	};
+}
+
+/** What the written batches of one part hold, in order. */
+export const partBatches = <T>(batches: SectionBatch[], written: T[], c: number, p: number) =>
+	written.filter((_, i) => batches[i].chapter === c && batches[i].part === p);
 
 /** How questions are written, for every job that generates them. */
 export function questionRules(styles: QuestionStyle[], hasFigures: boolean) {
@@ -317,9 +440,3 @@ export async function storeSourceImages(
 	}
 	return images;
 }
-
-/** What one part of a quiz or lesson asks: the questions Claude wrote for it. */
-export const partQuestionsSchema = z.object({
-	title: z.string().min(1).max(200),
-	questions: z.array(questionSchema).min(1).max(200)
-});

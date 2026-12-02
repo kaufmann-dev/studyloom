@@ -1,12 +1,13 @@
 import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { asc, eq, inArray, and, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { audioScriptSchema, studyPlanSchema, type AudioStyle, type JobCheckpoint } from '../domain';
 import { db } from './db';
 import * as t from './db/schema';
 import { audioDir } from './audio';
-import { chapterDraftSchema, wantedIllustrations } from './lesson';
-import { outputDir, partQuestionsSchema, planPath, readPlan } from './outline';
+import { lessonBatchSchema, wantedIllustrations } from './lesson';
+import { outputDir, planPath, readPlan, sectionBatches, sectionsIn, type Plan } from './outline';
 import { audioTurnKey, isMissingFile, manifestPath, readManifest, studyClips } from './voicing';
 
 type Job = Pick<
@@ -68,24 +69,33 @@ async function fileCounts(summary: FileSummary | undefined) {
 	);
 }
 
+/** The sections a staged job has written so far, by its plan. */
+function writtenSections({ outline, batches }: Plan<unknown>) {
+	if (!outline) return;
+	const all = sectionBatches(outline);
+	return ordered('sections', sectionsIn(all, batches.length), sectionsIn(all, all.length));
+}
+const outlined = (job: Job) =>
+	cachedSummary(planPath(job.id), async () => writtenSections(await readPlan(job.id, z.unknown())));
 async function creationFiles(job: Job): Promise<FileSummary | undefined> {
-	if (job.kind === 'lesson' || job.kind === 'quiz') {
+	if (job.kind === 'quiz') return outlined(job);
+	if (job.kind === 'lesson') {
 		return cachedSummary(planPath(job.id), async () => {
-			if (job.kind === 'quiz') {
-				const plan = await readPlan(job.id, partQuestionsSchema);
-				if (plan.outline) return ordered('parts', plan.parts.length, plan.outline.parts.length);
-				return;
-			}
-			const plan = await readPlan(job.id, chapterDraftSchema);
-			if (!plan.outline) return;
-			const chapters = ordered('chapters', plan.parts.length, plan.outline.parts.length);
-			if (chapters.next !== null) return chapters;
-			const names = wantedIllustrations(plan.parts).map((image) => image.id);
-			if (!names.length) return chapters;
+			const plan = await readPlan(job.id, lessonBatchSchema);
+			const sections = writtenSections(plan);
+			if (!plan.outline || sections?.next !== null) return sections;
+			const names = wantedIllustrations(plan.outline, plan.batches).map((image) => image.id);
+			if (!names.length) return sections;
 			return { unit: 'illustrations', directory: join(outputDir(job.id), 'images'), names };
 		});
 	}
+	// Audio summaries and study sessions are outlined and written first, then voiced.
 	const directory = audioDir(job.id);
+	const voicing = await stat(manifestPath(directory)).then(
+		() => true,
+		() => false
+	);
+	if (!voicing) return outlined(job);
 	return cachedSummary(manifestPath(directory), async () => {
 		let keys: string[];
 		let requestIds: Record<string, string>;
@@ -146,7 +156,7 @@ export async function jobCheckpoint(job: Job): Promise<JobCheckpoint | undefined
 				.select({
 					keys: sql<
 						string[]
-					>`jsonb_path_query_array(${t.outputs.lesson}, '$.lesson.chapters[*].sections[*].beats[*].id')`
+					>`jsonb_path_query_array(${t.outputs.lesson}, '$.lesson.chapters[*].parts[*].sections[*].beats[*].id')`
 				})
 				.from(t.outputs)
 				.where(eq(t.outputs.id, job.outputId));

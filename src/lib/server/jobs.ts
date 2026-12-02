@@ -13,8 +13,10 @@ import {
 	COVERAGE_BRIEFS,
 	DEFAULT_MODEL,
 	SPEAKER_LABELS,
-	coverageBudget,
-	sourceStats,
+	audioBatchSchema,
+	planSegments,
+	questionSchema,
+	studySegmentSchema,
 	type Coverage,
 	type ReviewProgress,
 	audioScriptSchema,
@@ -44,23 +46,17 @@ import { generateImage } from './gemini';
 import { finishLesson, writeLesson } from './lesson';
 import { beatKeys, ensureClip } from './lesson-voice';
 import {
-	checked,
+	QUESTIONS_PER_SECTION,
 	checkQuestions,
 	figureFile,
 	figuresIn,
-	partCharacters,
-	partQuestionsSchema,
-	planOutline,
+	partBatches,
 	questionRules,
-	readPlan,
 	removePlan,
 	storeSourceImages,
 	useOutputImages,
-	wholeOutline,
-	writePlan,
-	type Ask,
-	type Outline,
-	type OutlinePart
+	writeOutlined,
+	type StagedRun
 } from './outline';
 import {
 	pageReviewSchema,
@@ -80,24 +76,15 @@ import { sniffFile } from './extract';
 import { claudeRun, ClaudeUsageLimit, type ClaudeResult } from './claude';
 import { transcribeFile } from './elevenlabs';
 import { prepareSource, transcriptChunk, type Ingestion, type Prepared } from './extract';
+import { MP3_FORMAT, audioDir, audioFile, joinMp3, mp3DurationMs, tooMuchSilence } from './audio';
 import {
-	MP3_FORMAT,
-	audioDir,
-	audioFile,
-	concatMp3,
-	firstFrameHeader,
-	mp3DurationMs,
-	silenceMp3,
-	tooMuchSilence
-} from './audio';
-import {
+	clipPath,
 	studyClips,
 	audioTurnKey,
 	isMissingFile,
 	manifestPath,
 	readManifest,
 	voiceClips,
-	writeAtomic,
 	writeManifest
 } from './voicing';
 type Job = typeof t.jobs.$inferSelect;
@@ -508,7 +495,6 @@ async function saveIngestion(
 	await Promise.allSettled(replaced.map((asset) => rm(asset.path, { force: true })));
 }
 
-type Budget = ReturnType<typeof coverageBudget>;
 /** The coverage a generation job was queued with. */
 function questionStylesOf(job: Job) {
 	const styles = z.array(z.enum(QUESTION_STYLE_NAMES)).min(1).safeParse(job.payload.questionStyles);
@@ -731,83 +717,68 @@ async function saveOutput(
 		job.id
 	);
 }
-/** Sources below this size, with few exercises, become a quiz in one call without an outline. */
-const SMALL_SOURCE = { characters: 60_000, exercises: 20 };
-/** The size budget of one part: its share of the whole by source text, at least its exercises. */
-export function partBudget(part: OutlinePart, outline: Outline, total: Budget, snapshot: Snapshot) {
-	const all = outline.parts.reduce((sum, item) => sum + partCharacters(item, snapshot), 0);
-	const share = all ? partCharacters(part, snapshot) / all : 1 / outline.parts.length;
-	const exercises = part.sections.reduce((sum, section) => sum + section.exercises.length, 0);
-	const target = Math.max(1, exercises, Math.round(total.target * share));
-	return { target, max: Math.max(exercises, Math.ceil(target * 1.5)) + 2 };
-}
+/** What a staged study tool needs from its job: Claude calls and the job workspace. */
+const stagedRun = (run: GenerationRun): StagedRun => ({
+	jobId: run.job.id,
+	signal: run.signal,
+	progress: run.progress,
+	ask: (task, schema) => claudeResult(run, task, schema),
+	writeData: (name, value) => writeData(run.workspace, name, value)
+});
+const quizBatchSchema = z.object({ questions: z.array(questionSchema).min(1).max(200) });
+const twoDigits = (value: number) => String(value + 1).padStart(2, '0');
 /**
- * A quiz is written part by part along an outline of the sources. The outline and every finished
- * part are kept in the output's plan, so a retry never writes a part twice.
+ * A quiz is written a few sections at a time along an outline of the sources, and handed in part
+ * by part. The outline and every finished batch are kept in the output's plan, so a retry never
+ * writes a batch twice.
  */
 async function createQuiz(run: GenerationRun) {
 	const { job, snapshot } = run;
 	const coverage = coverageOf(job);
 	const styles = questionStylesOf(job);
-	const stats = sourceStats(snapshot);
-	const budget = coverageBudget('quiz', coverage, stats);
-	const ask: Ask = (task, schema) => claudeResult(run, task, schema);
-	const plan = await readPlan(job.id, partQuestionsSchema);
-	const small =
-		stats.characters < SMALL_SOURCE.characters && stats.exercises < SMALL_SOURCE.exercises;
-	if (!plan.outline) {
-		run.progress('Outlining the quiz');
-		plan.outline = small
-			? wholeOutline(snapshot)
-			: await planOutline(ask, snapshot, {
-					purpose: 'a quiz',
-					coverage,
-					sections: coverageBudget('lesson', coverage, stats)
-				});
-		await writePlan(job.id, plan);
-	}
-	const { outline } = plan;
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
-	for (const [i, part] of outline.parts.entries()) {
-		if (plan.parts[i]) continue;
-		run.signal.throwIfAborted();
-		run.progress(`Writing questions for part ${i + 1} of ${outline.parts.length}`);
-		const questions = partBudget(part, outline, budget, snapshot);
-		const exercises = part.sections.flatMap((section) => section.exercises);
-		await writeData(run.workspace, 'part.json', part);
-		const task = `Write the questions of one part of a quiz on the selected sources.json. part.json holds this part: its sections, the chunks each section draws on (locators) and the exercises assigned to it. ${COVERAGE_BRIEFS[coverage]} Write about ${questions.target} questions and never more than ${questions.max}, spread over the sections, in the language of the sources. title: a short title for this part.
+	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.
 ${questionRules(styles, hasFigures)}`;
-		plan.parts[i] = await checked(
-			(feedback) => ask(task + feedback, partQuestionsSchema),
-			(result) =>
-				checkQuestions(result.questions, {
-					snapshot,
-					styles,
-					exercises,
-					complete: coverage === 'comprehensive',
-					max: questions.max
-				})
-		);
-		await writePlan(job.id, plan);
-	}
-	const parts = outline.parts.map((part, i) => ({
-		id: `p${String(i + 1).padStart(2, '0')}`,
-		title: small ? plan.parts[i].title : part.title,
-		questions: plan.parts[i].questions.map((question, n) => ({
-			...question,
-			id: `p${String(i + 1).padStart(2, '0')}q${String(n + 1).padStart(2, '0')}`,
-			body: useOutputImages(question.body),
-			explanation: useOutputImages(question.explanation)
-		}))
-	}));
-	const shown = plan.parts.flatMap((part) =>
-		part.questions.flatMap((question) =>
+	const { outline, batches, written } = await writeOutlined(stagedRun(run), snapshot, {
+		purpose: 'a quiz',
+		coverage,
+		schema: quizBatchSchema,
+		task: () => task,
+		check: (result, batch) =>
+			checkQuestions(result.questions, {
+				snapshot,
+				styles,
+				exercises: batch.sections.flatMap(({ section }) => section.exercises),
+				complete: coverage === 'comprehensive',
+				max: batch.sections.length * 12
+			})
+	});
+	const shown = written.flatMap((batch) =>
+		batch.questions.flatMap((question) =>
 			figuresIn(`${question.body}\n${question.explanation}`, snapshot)
 		)
 	);
 	const quiz = quizSchema.parse({
-		title: small && plan.parts.length === 1 ? plan.parts[0].title : outline.title,
-		parts,
+		title: outline.title,
+		chapters: outline.chapters.map((chapter, c) => ({
+			id: `c${twoDigits(c)}`,
+			title: chapter.title,
+			parts: chapter.parts.map((part, p) => {
+				const id = `c${twoDigits(c)}p${twoDigits(p)}`;
+				return {
+					id,
+					title: part.title,
+					questions: partBatches(batches, written, c, p)
+						.flatMap((batch) => batch.questions)
+						.map((question, n) => ({
+							...question,
+							id: `${id}q${twoDigits(n)}`,
+							body: useOutputImages(question.body),
+							explanation: useOutputImages(question.explanation)
+						}))
+				};
+			})
+		})),
 		images: await storeSourceImages(job.id, run.workspace, snapshot, shown)
 	});
 	await saveOutput(run, {
@@ -833,7 +804,7 @@ async function voiceLesson(job: Job, signal: AbortSignal, progress: Progress) {
 	await completeJob(job, async () => {});
 }
 /**
- * Claude writes the lesson chapter by chapter. The voice is optional: with it, clips are made
+ * Claude writes the lesson a few sections at a time. The voice is optional: with it, clips are made
  * when the learner first plays them, or all in advance by a voice job queued with the lesson.
  */
 async function createLesson(run: GenerationRun) {
@@ -853,16 +824,11 @@ async function createLesson(run: GenerationRun) {
 				}
 			: null;
 	const { lesson, content, citations } = await writeLesson({
-		jobId: job.id,
+		...stagedRun(run),
 		workspace: run.workspace,
 		snapshot,
 		coverage,
 		styles,
-		sections: coverageBudget('lesson', coverage, sourceStats(snapshot)),
-		signal: run.signal,
-		progress: run.progress,
-		ask: (task, schema) => claudeResult(run, task, schema),
-		writeData: (name, value) => writeData(run.workspace, name, value),
 		...(illustrations && { illustrate: generateImage })
 	});
 	await saveOutput(
@@ -897,32 +863,43 @@ async function createSummary(run: GenerationRun) {
 	validateCitations(result.citations, run.snapshot);
 	await saveOutput(run, { kind: 'summary', ...result });
 }
-/** The script prompt for an audio summary, by style; the listener may have ADHD. */
-function audioPrompt(style: AudioStyle, coverage: Coverage, words: Budget) {
-	const size = `${COVERAGE_BRIEFS[coverage]} Aim for about ${words.target} words and never more than ${words.max}.`;
+/**
+ * The prompt for a few sections of an audio summary, by style; the listener may have ADHD. The
+ * first call opens the summary and the last one closes it.
+ */
+function audioPrompt(
+	style: AudioStyle,
+	coverage: Coverage,
+	position: { first: boolean; last: boolean }
+) {
+	const staged = `The summary is scripted a few sections at a time: part.json holds the sections to script now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are scripted separately. Continue seamlessly from the sections before and do not repeat them. ${COVERAGE_BRIEFS[coverage]}`;
+	const chapter =
+		'When sectionsBefore in part.json is empty, open the chapter with a signpost giving its number, the number of chapters and its title, for example "Chapter two of five: how markets work."';
 	const parts =
-		'As many parts as the content needs, each about one to two minutes spoken; number them and say how many there are.';
+		'Each section of part.json is one part of about one to two minutes spoken. Open it with a signpost giving its number within the chapter, the chapter\'s number of sections and its title, for example "Part two of six: why the needle turns."';
+	const close = position.last
+		? 'This is the end of the summary: after the last part, close it as the structure says.'
+		: 'More sections follow: do not close the summary.';
 	const spoken =
 		'Plain spoken text only: no Markdown, headings, lists, tables, URLs, emoji, citations or locators in the turns; spell out symbols, numbers, units and abbreviations as a speaker would say them. Mention gaps or contradictions in the sources where they matter.';
 	if (style === 'dialogue')
-		return `Write the script for an audio summary of all selected sources.json as a conversation between a tutor and a learner, for a listener who learns by overhearing them. ${size} The listener may have ADHD: hold attention through structure, concrete examples, short turns and real questions, never through banter. Write in the language of the sources.
+		return `Write part of the script for an audio summary of all selected sources.json as a conversation between a tutor and a learner, for a listener who learns by overhearing them. ${staged} The listener may have ADHD: hold attention through structure, concrete examples, short turns and real questions, never through banter. Write in the language of the sources.
 Roles: The tutor knows the material and explains it. The learner is a fellow student one step ahead of the listener. The learner asks the questions the listener would ask (why, how, what would happen if, how is this different from), and in each part states one typical misconception as something they honestly believe. The tutor corrects it directly, says why it is tempting, and gives the correct idea with an example. Nobody uses names, greetings, small talk, jokes or empty reactions such as "Wow", "Great question" or "Interesting". Every learner turn is a question, an attempt at an answer, a misconception or a short paraphrase that moves the explanation forward.
 Structure:
-1. Hook: the learner opens with a concrete question or puzzle from the sources; the tutor says how many parts follow and names them.
-2. ${parts} The tutor opens each with a signpost such as "Part two of three: why the needle turns." Concrete example or case first, then the general idea.
+${position.first ? '1. Hook: the learner opens with a concrete question or puzzle from the sources; the tutor says how many chapters follow and names them.' : '1. No hook: the summary has already begun.'}
+2. ${chapter} ${parts} Concrete example or case first, then the general idea.
 3. Retrieval in each part: the tutor asks a question to the learner and to you, the listener, in a turn that starts with "Pause and think:" (or the natural equivalent in the script's language) with pauseAfterSeconds 4. Then the learner answers in their own words, sometimes incompletely, and the tutor confirms or completes the answer.
 4. Mini recap: the learner paraphrases the part's key point in one or two sentences; the tutor corrects anything imprecise.
-5. Final recap: the tutor sums up three to five key points and links back to the hook.
+5. ${position.last ? 'Final recap: the tutor sums up three to five key points of the whole summary and links back to the hook.' : 'No final recap yet.'} ${close}
 Turns: tutor turns two to five sentences, learner turns one or two sentences, most sentences under twenty words. Define each technical term when it first appears. ${spoken}
-Speakers are "tutor" and "learner"; both must speak. Use pauseAfterSeconds only after retrieval prompts. Put the evidence in citations only.`;
-	return `Write the script for an audio summary of all selected sources.json, read aloud by one narrator to one listener. ${size} The listener may have ADHD: hold attention through clear structure, concrete examples and short segments, never through hype. Write in the language of the sources.
+Speakers are "tutor" and "learner"; both speak in every part. Use pauseAfterSeconds only after retrieval prompts. Put the evidence in citations only.`;
+	return `Write part of the script for an audio summary of all selected sources.json, read aloud by one narrator to one listener. ${staged} The listener may have ADHD: hold attention through clear structure, concrete examples and short segments, never through hype. Write in the language of the sources.
 Structure:
-1. Hook: open with a concrete question, scenario or surprising fact from the sources that the summary will resolve.
-2. Map: say how many parts follow and name each in a few words.
-3. ${parts} Start each part with a signpost giving its number and topic, for example "Part two of three: why the needle turns." Within a part give a concrete example or case first, then the general idea, then why it matters.
-4. Retrieval: near the end of each part, add one turn that starts with "Pause and think:" (or the natural equivalent in the script's language) and asks one open question about that part; give it pauseAfterSeconds 4. The next turn begins with the answer in one to three sentences.
-5. Mini recap: end each part with a one-sentence recap; you may give it pauseAfterSeconds 1.
-6. Final recap: three to five key points in plain sentences, then one sentence that links back to the hook.
+${position.first ? '1. Hook: open with a concrete question, scenario or surprising fact from the sources that the summary will resolve. Then a map: say how many chapters follow and name each in a few words.' : '1. No hook: the summary has already begun.'}
+2. ${chapter} ${parts} Within a part give a concrete example or case first, then the general idea, then why it matters.
+3. Retrieval: near the end of each part, add one turn that starts with "Pause and think:" (or the natural equivalent in the script's language) and asks one open question about that part; give it pauseAfterSeconds 4. The next turn begins with the answer in one to three sentences.
+4. Mini recap: end each part with a one-sentence recap; you may give it pauseAfterSeconds 1.
+5. ${position.last ? 'Final recap: three to five key points of the whole summary in plain sentences, then one sentence that links back to the hook.' : 'No final recap yet.'} ${close}
 Style: address the listener as "you". One idea per turn, two to five sentences per turn, most sentences under twenty words. Define each technical term when it first appears. No filler, no exaggerated praise, no "welcome to this episode". ${spoken}
 Every turn has speaker "narrator". Use pauseAfterSeconds only as described. Put the evidence in citations only.`;
 }
@@ -936,42 +913,79 @@ function pauseAfterMs(script: AudioScript, i: number) {
 }
 const scriptCharacters = (script: AudioScript) =>
 	script.turns.reduce((sum, turn) => sum + turn.text.length, 0);
+/** A chapter's heading, and a part's when its chapter is divided, by the turn they start at. */
+function chapterHeadings(chapters: AudioScript['chapters']) {
+	const headings = new Map<number, string>();
+	for (const [c, chapter] of chapters.entries())
+		for (const [p, part] of chapter.parts.entries()) {
+			const lines = [
+				...(p === 0 ? [`## ${c + 1}. ${chapter.title}`] : []),
+				...(chapter.parts.length > 1 ? [`### Part ${p + 1}: ${part.title}`] : [])
+			];
+			headings.set(part.turn, lines.join('\n\n'));
+		}
+	return headings;
+}
 /** The readable transcript: plain paragraphs for a narration, labelled turns for a dialogue. */
 function audioTranscript(style: AudioStyle, script: AudioScript) {
+	const headings = chapterHeadings(script.chapters);
 	return script.turns
-		.map((turn) =>
+		.flatMap((turn, i) => [
+			...(headings.has(i) ? [headings.get(i)!] : []),
 			style === 'dialogue' ? `**${SPEAKER_LABELS[turn.speaker]}:** ${turn.text}` : turn.text
-		)
+		])
 		.join('\n\n');
 }
 /**
- * Claude writes the script, then ElevenLabs voices it turn by turn, each speaker in their own
- * voice. The script and every voiced turn are kept under DATA_DIR/audio until the output is
- * saved, so a retry resumes where it stopped instead of paying for the same speech twice.
+ * Claude writes the script a few sections at a time along an outline, then ElevenLabs voices it
+ * turn by turn, each speaker in their own voice. The outline and finished batches are kept in the
+ * output's plan, and the script and every voiced turn under DATA_DIR/audio until the output is
+ * saved, so a retry resumes where it stopped instead of paying for the same work twice.
  */
 async function createAudio(run: GenerationRun) {
-	const { job, signal } = run;
+	const { job, signal, snapshot } = run;
 	const speechModelId = String(job.payload.speechModelId);
 	const style = job.payload.audioStyle as AudioStyle;
 	const voices = job.payload.voices as AudioVoice[];
 	const coverage = coverageOf(job);
-	const words = coverageBudget('audio', coverage, sourceStats(run.snapshot));
 	if (!AUDIO_STYLES[style] || !Array.isArray(voices))
 		throw new Error('Choose a style and voices for this audio summary.');
 	const schema = audioScriptSchema(style);
 	const directory = audioDir(job.id);
 	let manifest = await readManifest(directory, schema);
 	if (!manifest) {
-		const script = await claudeResult(run, audioPrompt(style, coverage, words), schema);
-		validateCitations(script.citations, run.snapshot);
-		if (scriptCharacters(script) > words.max * 7)
-			throw new Error('Claude wrote a script that is too long. Retry this job.');
-		if (AUDIO_STYLES[style].speakers.some((s) => !script.turns.some((t) => t.speaker === s)))
-			throw new Error('Claude wrote a dialogue with only one speaker. Retry this job.');
-		if (tooMuchSilence(script)) throw new Error('Claude added too many pauses. Retry this job.');
+		const { outline, batches, written } = await writeOutlined(stagedRun(run), snapshot, {
+			purpose: 'an audio summary that a listener follows chapter by chapter',
+			coverage,
+			schema: audioBatchSchema(style),
+			task: (_, position) => audioPrompt(style, coverage, position),
+			check: (part) => {
+				validateCitations(part.citations, snapshot);
+				if (AUDIO_STYLES[style].speakers.some((s) => !part.turns.some((t) => t.speaker === s)))
+					throw new Error('Both speakers must speak.');
+				if (tooMuchSilence(part)) throw new Error('There are too many pauses.');
+			}
+		});
+		// Each chapter and part starts with the first turn of its first batch.
+		const firstTurns = written.map((_, i) =>
+			written.slice(0, i).reduce((sum, batch) => sum + batch.turns.length, 0)
+		);
+		const script = schema.parse({
+			title: outline.title,
+			turns: written.flatMap((batch) => batch.turns),
+			citations: written.flatMap((batch) => batch.citations),
+			chapters: outline.chapters.map((chapter, c) => ({
+				title: chapter.title,
+				parts: chapter.parts.map((part, p) => ({
+					title: part.title,
+					turn: firstTurns[batches.findIndex((b) => b.chapter === c && b.part === p)]
+				}))
+			}))
+		});
 		manifest = { script, requestIds: {} };
 		await mkdir(directory, { recursive: true, mode: 0o700 });
 		await writeManifest(directory, manifest);
+		await removePlan(job.id);
 	}
 	const script = manifest.script;
 	const voiceOf = (speaker: string) => {
@@ -979,29 +993,23 @@ async function createAudio(run: GenerationRun) {
 		if (!voice) throw new Error('Choose a voice for every speaker.');
 		return voice.voiceId;
 	};
-	const parts = await voiceClips(
-		directory,
-		manifest,
-		script.turns.map((turn, i) => ({
-			key: audioTurnKey(i),
-			voiceId: voiceOf(turn.speaker),
-			text: turn.text
-		})),
-		{
-			modelId: speechModelId,
-			format: MP3_FORMAT,
-			signal,
-			progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`)
-		}
+	const clips = script.turns.map((turn, i) => ({
+		key: audioTurnKey(i),
+		voiceId: voiceOf(turn.speaker),
+		text: turn.text
+	}));
+	await voiceClips(directory, manifest, clips, {
+		modelId: speechModelId,
+		format: MP3_FORMAT,
+		signal,
+		progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`)
+	});
+	const { starts, bytes } = await joinMp3(
+		audioFile(job.id),
+		clips.map((clip) => clipPath(directory, clip.key, MP3_FORMAT)),
+		(i) => pauseAfterMs(script, i)
 	);
-	const header = firstFrameHeader(parts[0]);
-	const joined = concatMp3(
-		parts.flatMap((part, i) => {
-			const pause = pauseAfterMs(script, i);
-			return pause ? [part, silenceMp3(pause, header)] : [part];
-		})
-	);
-	await writeAtomic(audioFile(job.id), joined);
+	const startMs = (turn: number) => mp3DurationMs(starts[turn]);
 	await saveOutput(run, {
 		kind: 'audio',
 		title: script.title,
@@ -1013,8 +1021,13 @@ async function createAudio(run: GenerationRun) {
 			voices,
 			speechModelId,
 			speechModelName: String(job.payload.speechModelName || speechModelId),
-			durationMs: mp3DurationMs(joined.length),
-			characters: scriptCharacters(script)
+			durationMs: mp3DurationMs(bytes),
+			characters: scriptCharacters(script),
+			chapters: script.chapters.map((chapter) => ({
+				title: chapter.title,
+				startMs: startMs(chapter.parts[0].turn),
+				parts: chapter.parts.map((part) => ({ title: part.title, startMs: startMs(part.turn) }))
+			}))
 		}
 	});
 	await Promise.allSettled([
@@ -1022,12 +1035,22 @@ async function createAudio(run: GenerationRun) {
 		rm(manifestPath(directory), { force: true })
 	]);
 }
-function studyPlanPrompt(coverage: Coverage, segments: Budget) {
-	return `Plan an interactive spoken study session on all selected sources.json. A voice tutor will read each segment's explanation and question aloud, listen to the learner's spoken answer, and give spoken feedback. The learner may have ADHD: short segments, concrete examples, one idea at a time. Write in the language of the sources.
-intro: at most 60 words of spoken text: what the learner will be able to do afterwards; how many parts follow, naming each in a few words; and one sentence explaining that after each part they answer a question out loud and may take their time to think.
-${COVERAGE_BRIEFS[coverage]} About ${segments.target} segments and never more than ${segments.max}, ordered so later ones build on earlier ones. For each segment:
+/** What Claude plans for a few sections of a spoken study session in one call. */
+const studyBatchSchema = z.object({
+	intro: z.string().trim().min(1).max(800).optional(),
+	segments: z.array(studySegmentSchema).min(1).max(60)
+});
+function studyPlanPrompt(coverage: Coverage, first: boolean) {
+	return `Plan part of an interactive spoken study session on all selected sources.json. A voice tutor will read each segment's explanation and question aloud, listen to the learner's spoken answer, and give spoken feedback. The learner may have ADHD: short segments, concrete examples, one idea at a time. Write in the language of the sources.
+The session is planned a few sections at a time: part.json holds the sections to plan now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are planned separately. The learner takes the session one part of a chapter at a time.
+${
+	first
+		? 'intro: at most 60 words of spoken text that opens the whole session: what the learner will be able to do afterwards; that it goes chapter by chapter, one part at a time, and how many chapters there are; and one sentence explaining that after each segment they answer a question out loud and may take their time to think.'
+		: 'Leave intro out: the session has already been introduced.'
+}
+${COVERAGE_BRIEFS[coverage]} segments: one to three for each section of part.json, as its content needs at this coverage, in the order of the sections, so later ones build on earlier ones. For each segment:
 - title: three to eight words.
-- explanation: 80 to 150 words of spoken text. Begin with a signpost giving the part's number, the number of parts and its title, such as "Part two of six: title." Give a concrete example or case first, then the general idea. Address the learner as "you", define new terms, and end with a one-sentence recap.
+- explanation: 80 to 150 words of spoken text. Begin with a short signpost naming its title, such as "Next: why the needle turns." Give a concrete example or case first, then the general idea. Address the learner as "you", define new terms, and end with a one-sentence recap.
 - question: one open retrieval question answerable aloud in one to three sentences. Ask the learner to explain, compare, predict or apply. Never yes/no, never a list of more than three items, never recall of exact wording. It must be answerable from this and earlier segments.
 - keyPoints: two to four short statements a good answer contains; they are the grading standard.
 - modelAnswer: a complete spoken answer in one to three sentences.
@@ -1035,49 +1058,71 @@ ${COVERAGE_BRIEFS[coverage]} About ${segments.target} segments and never more th
 - citations: the evidence for the explanation and model answer.
 intro, explanation and question are spoken text only: no Markdown, lists, URLs, emoji, citations or locators; spell out symbols, numbers, units and abbreviations as a speaker would say them; most sentences under twenty words.`;
 }
-/** A readable copy of the plan: each part's question with what a good answer contains. */
+/** A readable copy of the plan: each segment's question with what a good answer contains. */
 function planMarkdown(plan: StudyPlan) {
+	let number = 0;
 	return [
 		plan.intro,
-		...plan.segments.map((segment, i) =>
-			[
-				`## ${i + 1}. ${segment.title}`,
-				segment.explanation,
-				`**Question:** ${segment.question}`,
-				`**A good answer covers:**\n${segment.keyPoints.map((point) => `- ${point}`).join('\n')}`,
-				`**Model answer:** ${segment.modelAnswer}`
-			].join('\n\n')
-		)
+		...plan.chapters.flatMap((chapter, c) => [
+			`## ${c + 1}. ${chapter.title}`,
+			...chapter.parts.flatMap((part, p) => [
+				...(chapter.parts.length > 1 ? [`### Part ${p + 1}: ${part.title}`] : []),
+				...part.segments.map((segment) =>
+					[
+						`${chapter.parts.length > 1 ? '####' : '###'} ${++number}. ${segment.title}`,
+						segment.explanation,
+						`**Question:** ${segment.question}`,
+						`**A good answer covers:**\n${segment.keyPoints.map((point) => `- ${point}`).join('\n')}`,
+						`**Model answer:** ${segment.modelAnswer}`
+					].join('\n\n')
+				)
+			])
+		])
 	].join('\n\n');
 }
 /**
- * Claude plans the session, then ElevenLabs voices the intro and every explanation and question
- * as 24 kHz PCM. The clips stay under DATA_DIR/audio/<jobId>/parts for the live sessions; only
- * live feedback is voiced while the learner studies.
+ * Claude plans the session a few sections at a time along an outline, then ElevenLabs voices the
+ * intro and every explanation and question as 24 kHz PCM. The clips stay under
+ * DATA_DIR/audio/<jobId>/parts for the live sessions; only live feedback is voiced while the
+ * learner studies.
  */
 async function createStudySession(run: GenerationRun) {
-	const { job, signal } = run;
+	const { job, signal, snapshot } = run;
 	const coverage = coverageOf(job);
-	const segments = coverageBudget('session', coverage, sourceStats(run.snapshot));
 	const [voice] = job.payload.voices as AudioVoice[];
 	if (!voice) throw new Error('Choose a voice.');
 	const speechModelId = String(job.payload.speechModelId);
 	const directory = audioDir(job.id);
 	let manifest = await readManifest(directory, studyPlanSchema);
 	if (!manifest) {
-		const plan = await claudeResult(run, studyPlanPrompt(coverage, segments), studyPlanSchema);
-		if (plan.segments.length > segments.max)
-			throw new Error('Claude planned too many parts. Retry this job.');
-		validateCitations(
-			plan.segments.flatMap((segment) => segment.citations),
-			run.snapshot
-		);
-		const characters = studyClips(plan, voice.voiceId).reduce((n, c) => n + c.text.length, 0);
-		if (characters > plan.segments.length * 1300)
-			throw new Error('Claude wrote a session that is too long. Retry this job.');
+		const { outline, batches, written } = await writeOutlined(stagedRun(run), snapshot, {
+			purpose: 'an interactive spoken study session that a learner takes chapter by chapter',
+			coverage,
+			schema: studyBatchSchema,
+			task: (_, position) => studyPlanPrompt(coverage, position.first),
+			check: (part, batch) => {
+				if (batch.sections[0].number === 1 && !part.intro) throw new Error('Write the intro.');
+				validateCitations(
+					part.segments.flatMap((segment) => segment.citations),
+					snapshot
+				);
+			}
+		});
+		const plan = studyPlanSchema.parse({
+			title: outline.title,
+			intro: written[0].intro,
+			chapters: outline.chapters.map((chapter, c) => ({
+				title: chapter.title,
+				parts: chapter.parts.map((part, p) => ({
+					title: part.title,
+					segments: partBatches(batches, written, c, p).flatMap((batch) => batch.segments)
+				}))
+			}))
+		});
 		manifest = { script: plan, requestIds: {} };
 		await mkdir(directory, { recursive: true, mode: 0o700 });
 		await writeManifest(directory, manifest);
+		await removePlan(job.id);
 	}
 	const plan = manifest.script;
 	const clips = studyClips(plan, voice.voiceId);
@@ -1091,7 +1136,7 @@ async function createStudySession(run: GenerationRun) {
 		kind: 'session',
 		title: plan.title,
 		content: planMarkdown(plan),
-		citations: plan.segments.flatMap((segment) => segment.citations),
+		citations: planSegments(plan).flatMap((segment) => segment.citations),
 		options: { coverage },
 		study: {
 			plan,

@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Snapshot } from '../domain';
 import {
 	figuresIn,
-	partCharacters,
+	sectionBatches,
+	sectionsIn,
 	useOutputImages,
 	validateOutline,
-	wholeOutline
+	type Outline,
+	type SectionOutline
 } from './outline';
 
 const materialId = '00000000-0000-4000-8000-000000000001';
@@ -27,13 +29,22 @@ const snapshot: Snapshot = [
 const ref = (locator: string) => ({ materialId, locator });
 const outline = (exercises: string[], locators = ['page:1', 'page:2']) => ({
 	title: 'Script',
-	parts: [
+	chapters: [
+		{ title: 'Markets', parts: [{ title: 'Markets', sections: [section('Basics', 0, locators)] }] },
 		{
-			title: 'Markets',
-			sections: [{ title: 'Basics', locators: locators.map(ref), exercises: exercises.map(ref) }]
+			title: 'Partners',
+			parts: [{ title: 'Partners', sections: [section('Review', 0, ['page:2'], exercises)] }]
 		}
 	]
 });
+function section(
+	title: string,
+	exerciseCount = 0,
+	locators = ['page:1'],
+	exercises = Array.from({ length: exerciseCount }, (_, i) => `page:3#${i + 1}`)
+): SectionOutline {
+	return { title, locators: locators.map(ref), exercises: exercises.map(ref) };
+}
 
 describe('outlines', () => {
 	it('accept only chunks of the sources and never ask an exercise twice', () => {
@@ -51,12 +62,47 @@ describe('outlines', () => {
 		expect(() =>
 			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'comprehensive')
 		).not.toThrow();
-		// The outline made without Claude for small sources passes its own rules.
-		const whole = wholeOutline(snapshot);
-		expect(() => validateOutline(whole, snapshot, 'comprehensive')).not.toThrow();
-		expect(partCharacters(whole.parts[0], snapshot)).toBe(
-			'Markets.'.length + 'Companies and their partners.'.length + '1. - [x] Sales market'.length
-		);
+	});
+});
+
+describe('section batches', () => {
+	const titles = (count: number, prefix: string, exercises = 0) =>
+		Array.from({ length: count }, (_, i) => section(`${prefix}${i + 1}`, exercises));
+	const large: Outline = {
+		title: 'Script',
+		chapters: [
+			{
+				title: 'One',
+				parts: [
+					{ title: 'One A', sections: titles(8, 'a') },
+					{ title: 'One B', sections: titles(3, 'b') }
+				]
+			},
+			{
+				title: 'Two',
+				parts: [{ title: 'Two', sections: [...titles(2, 'c', 5), section('d', 13)] }]
+			}
+		]
+	};
+	it('hold at most six sections and twelve exercises and never cross a part', () => {
+		const batches = sectionBatches(large);
+		expect(batches.map((batch) => [batch.chapter, batch.part, batch.sections.length])).toEqual([
+			[0, 0, 6],
+			[0, 0, 2],
+			[0, 1, 3],
+			// Two sections of five exercises fit together; one of thirteen is written alone.
+			[1, 0, 2],
+			[1, 0, 1]
+		]);
+		// Sections count within their chapter, across its parts, and across the whole outline.
+		expect(batches[2].sections.map(({ index, number }) => [index, number])).toEqual([
+			[8, 9],
+			[9, 10],
+			[10, 11]
+		]);
+		expect(batches[3].sections[0]).toMatchObject({ index: 0, number: 12 });
+		expect(sectionsIn(batches, 2)).toBe(8);
+		expect(sectionsIn(batches, batches.length)).toBe(14);
 	});
 });
 

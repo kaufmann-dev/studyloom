@@ -5,6 +5,7 @@ import {
 	COVERAGE_BRIEFS,
 	citationSchema,
 	lessonSchema,
+	lessonSections,
 	questionSchema,
 	type Citation,
 	type Coverage,
@@ -17,25 +18,26 @@ import {
 import { validateCitations } from './citations';
 import { imageType } from './figures';
 import {
-	checked,
+	QUESTIONS_PER_SECTION,
 	checkQuestions,
 	figuresIn,
 	outputDir,
 	outputImagePath,
-	planOutline,
 	questionRules,
-	readPlan,
 	removePlan,
+	sectionBatches,
 	storeSourceImages,
 	useOutputImages,
-	writePlan,
-	type Ask,
-	type OutlinePart
+	writeOutlined,
+	type Outline,
+	type SectionBatch,
+	type StagedRun
 } from './outline';
 import { writeAtomic } from './voicing';
 
-// A lesson explains its sources chapter by chapter: each section is a few beats (a slide and
-// what the tutor says about it) followed by questions the learner answers by typing and clicking.
+// A lesson explains its sources chapter by chapter and part by part: each section is a few beats
+// (a slide and what the tutor says about it) followed by questions the learner answers by typing
+// and clicking.
 
 /** A slide as Claude writes it: a figure of the sources by its id, or Markdown content. */
 const slideDraftSchema = z.discriminatedUnion('kind', [
@@ -61,22 +63,20 @@ const sectionDraftSchema = z.object({
 	questions: z.array(questionSchema).max(12),
 	citations: z.array(citationSchema).min(1).max(20)
 });
-/** One chapter as Claude writes it: one section per section of the outline, in order. */
-export const chapterDraftSchema = z.object({
+/** A few sections as Claude writes them in one call: one per section of the batch, in order. */
+export const lessonBatchSchema = z.object({
 	sections: z.array(sectionDraftSchema).min(1).max(30)
 });
-type ChapterDraft = z.infer<typeof chapterDraftSchema>;
+type LessonBatch = z.infer<typeof lessonBatchSchema>;
+type SectionDraft = LessonBatch['sections'][number];
 
-/** Questions a section asks beyond the exercises assigned to it. */
-const OWN_QUESTIONS: Record<Coverage, number> = { light: 1, standard: 2, comprehensive: 3 };
-
-function chapterTask(
+function batchTask(
 	coverage: Coverage,
 	styles: QuestionStyle[],
 	hasFigures: boolean,
 	illustrated: boolean
 ) {
-	return `Write one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds this chapter: its sections in order, the chunks each section teaches from (locators) and the exercises assigned to it. ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
+	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
 Each section explains first, then asks: its narration teaches everything its questions need, including the exercises assigned to it, and no question needs anything the narration did not teach.
 beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
 		hasFigures
@@ -87,15 +87,15 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 			? ' Where a picture would explain an idea better than text and no figure of the sources shows it, use kind "illustration": prompt describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. Use at most one illustration per section.'
 			: ''
 	}
-questions: about ${OWN_QUESTIONS[coverage]} questions that check what this section taught, plus every exercise assigned to the section. A section that only introduces the chapter may ask nothing.
+questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section. A section that only introduces the chapter may ask nothing.
 citations: the evidence for the section's explanation.
 ${questionRules(styles, hasFigures)}`;
 }
 
-/** The figures of the sources a chapter shows on slides and in its questions. */
-function chapterFigures(chapter: ChapterDraft, snapshot: Snapshot) {
+/** The figures of the sources some sections show on slides and in their questions. */
+function sectionFigures(sections: SectionDraft[], snapshot: Snapshot) {
 	const known = new Set(snapshot.flatMap((source) => source.figures.map((figure) => figure.id)));
-	return chapter.sections.flatMap((section) => [
+	return sections.flatMap((section) => [
 		...section.beats.flatMap(({ slide }) => {
 			if (slide.kind === 'content') return figuresIn(slide.markdown, snapshot);
 			if (slide.kind === 'illustration') return [];
@@ -109,31 +109,31 @@ function chapterFigures(chapter: ChapterDraft, snapshot: Snapshot) {
 	]);
 }
 
-/** Rejects a chapter that does not follow its outline or breaks the rules for questions. */
-export function checkChapter(
-	chapter: ChapterDraft,
-	part: OutlinePart,
+/** Rejects sections that do not follow their batch or break the rules for questions. */
+export function checkBatch(
+	draft: LessonBatch,
+	batch: SectionBatch,
 	context: { snapshot: Snapshot; styles: QuestionStyle[]; coverage: Coverage; illustrated: boolean }
 ) {
-	const illustrations = chapter.sections.map(
+	const illustrations = draft.sections.map(
 		(section) => section.beats.filter((beat) => beat.slide.kind === 'illustration').length
 	);
 	if (!context.illustrated && illustrations.some(Boolean))
 		throw new Error('Illustrations are switched off; use a figure of the sources or content.');
 	if (illustrations.some((count) => count > 1))
 		throw new Error('Use at most one illustration per section.');
-	if (chapter.sections.length !== part.sections.length)
+	if (draft.sections.length !== batch.sections.length)
 		throw new Error(
-			`part.json has ${part.sections.length} sections; you returned ${chapter.sections.length}.`
+			`part.json has ${batch.sections.length} sections; you returned ${draft.sections.length}.`
 		);
-	chapterFigures(chapter, context.snapshot);
-	for (const [i, section] of chapter.sections.entries()) {
+	sectionFigures(draft.sections, context.snapshot);
+	for (const [i, section] of draft.sections.entries()) {
 		try {
 			validateCitations(section.citations, context.snapshot);
 			checkQuestions(section.questions, {
 				snapshot: context.snapshot,
 				styles: context.styles,
-				exercises: part.sections[i].exercises,
+				exercises: batch.sections[i].section.exercises,
 				complete: context.coverage === 'comprehensive',
 				max: 12
 			});
@@ -149,35 +149,43 @@ const number = (value: number) => String(value + 1).padStart(2, '0');
 /** The outline as readable Markdown: the lesson's table of contents. */
 const contents = (lesson: Lesson) =>
 	lesson.chapters
-		.map(
-			(chapter, i) =>
-				`## ${i + 1}. ${chapter.title}\n\n${chapter.sections.map((section) => `- ${section.title}`).join('\n')}`
+		.map((chapter, i) =>
+			[
+				`## ${i + 1}. ${chapter.title}`,
+				...chapter.parts.map((part, p) => {
+					const sections = part.sections.map((section) => `- ${section.title}`).join('\n');
+					return chapter.parts.length > 1
+						? `### Part ${p + 1}: ${part.title}\n\n${sections}`
+						: sections;
+				})
+			].join('\n\n')
 		)
 		.join('\n\n');
 
-export interface LessonRun {
-	jobId: string;
+export interface LessonRun extends StagedRun {
 	workspace: string;
 	snapshot: Snapshot;
 	coverage: Coverage;
 	styles: QuestionStyle[];
-	/** How many sections the lesson should have. */
-	sections: { target: number; max: number };
-	signal: AbortSignal;
-	progress: (text: string) => void;
-	ask: Ask;
-	/** Puts a JSON file into the job workspace for Claude to read. */
-	writeData: (name: string, value: unknown) => Promise<void>;
 	/** Generates a picture from a prompt; absent when illustrations are switched off. */
 	illustrate?: (prompt: string, signal: AbortSignal) => Promise<{ data: Buffer; mimeType: string }>;
 }
+/** A generated slide's id, by chapter, section within the chapter, and beat. */
 const generatedId = (c: number, s: number, b: number) => `gen-c${number(c)}s${number(s)}b${b + 1}`;
-export function wantedIllustrations(chapters: ChapterDraft[]) {
-	return chapters.flatMap((chapter, c) =>
-		chapter.sections.flatMap((section, s) =>
+/** The pictures the written sections ask to be generated, in order. */
+export function wantedIllustrations(outline: Outline, written: LessonBatch[]) {
+	const batches = sectionBatches(outline);
+	return written.flatMap((draft, i) =>
+		draft.sections.flatMap((section, k) =>
 			section.beats.flatMap((beat, b) =>
 				beat.slide.kind === 'illustration'
-					? [{ id: generatedId(c, s, b), prompt: beat.slide.prompt, label: beat.slide.caption }]
+					? [
+							{
+								id: generatedId(batches[i].chapter, batches[i].sections[k].index, b),
+								prompt: beat.slide.prompt,
+								label: beat.slide.caption
+							}
+						]
 					: []
 			)
 		)
@@ -188,8 +196,12 @@ const GENERATED_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
  * Generates the illustrations the chapters ask for into the output's image store. A picture that
  * is already there is kept, so a retried job pays for no image twice.
  */
-async function illustrate(run: LessonRun, chapters: ChapterDraft[]): Promise<OutputImage[]> {
-	const wanted = wantedIllustrations(chapters);
+async function illustrate(
+	run: LessonRun,
+	outline: Outline,
+	written: LessonBatch[]
+): Promise<OutputImage[]> {
+	const wanted = wantedIllustrations(outline, written);
 	if (!wanted.length) return [];
 	if (!run.illustrate) throw new Error('Illustrations are switched off.');
 	await mkdir(join(outputDir(run.jobId), 'images'), { recursive: true, mode: 0o700 });
@@ -215,86 +227,84 @@ async function illustrate(run: LessonRun, chapters: ChapterDraft[]): Promise<Out
 }
 
 /**
- * Writes a lesson: an outline along the sources' own structure, then one chapter per call. The
- * outline and every finished chapter are kept in the output's plan, so a retry continues with
- * the first chapter that is missing.
+ * Writes a lesson: an outline of chapters, parts and sections, then a few sections per call. The
+ * outline and every finished batch are kept in the output's plan, so a retry continues with the
+ * first batch that is missing.
  */
 export async function writeLesson(run: LessonRun) {
 	const { snapshot, coverage, styles } = run;
-	const plan = await readPlan(run.jobId, chapterDraftSchema);
-	if (!plan.outline) {
-		run.progress('Outlining the lesson');
-		plan.outline = await planOutline(run.ask, snapshot, {
-			purpose: 'an illustrated lesson that explains the sources step by step',
-			coverage,
-			sections: run.sections
-		});
-		await writePlan(run.jobId, plan);
-	}
-	const { outline } = plan;
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
 	const illustrated = Boolean(run.illustrate);
-	const task = chapterTask(coverage, styles, hasFigures, illustrated);
-	for (const [i, part] of outline.parts.entries()) {
-		if (plan.parts[i]) continue;
-		run.signal.throwIfAborted();
-		run.progress(`Writing chapter ${i + 1} of ${outline.parts.length}: ${part.title}`);
-		await run.writeData('part.json', part);
-		plan.parts[i] = await checked(
-			(feedback) => run.ask(task + feedback, chapterDraftSchema),
-			(chapter) => checkChapter(chapter, part, { snapshot, styles, coverage, illustrated })
-		);
-		await writePlan(run.jobId, plan);
-	}
+	const task = batchTask(coverage, styles, hasFigures, illustrated);
+	const { outline, batches, written } = await writeOutlined(run, snapshot, {
+		purpose: 'an illustrated lesson that explains the sources step by step',
+		coverage,
+		schema: lessonBatchSchema,
+		task: () => task,
+		check: (draft, batch) => checkBatch(draft, batch, { snapshot, styles, coverage, illustrated })
+	});
 	const images = [
 		...(await storeSourceImages(
 			run.jobId,
 			run.workspace,
 			snapshot,
-			plan.parts.flatMap((chapter) => chapterFigures(chapter, snapshot))
+			sectionFigures(
+				written.flatMap((draft) => draft.sections),
+				snapshot
+			)
 		)),
-		...(await illustrate(run, plan.parts))
+		...(await illustrate(run, outline, written))
 	];
+	const section = (c: number, s: number, title: string, draft: SectionDraft) => {
+		const id = `c${number(c)}s${number(s)}`;
+		return {
+			id,
+			title,
+			citations: draft.citations,
+			beats: draft.beats.map((beat, b) => ({
+				id: `${id}b${b + 1}`,
+				narration: beat.narration,
+				slide: ((): Slide => {
+					const { slide } = beat;
+					if (slide.kind === 'content')
+						return { kind: 'content', markdown: useOutputImages(slide.markdown) };
+					return {
+						kind: 'image',
+						image: slide.kind === 'figure' ? slide.figure : generatedId(c, s, b),
+						caption: slide.caption
+					};
+				})()
+			})),
+			questions: draft.questions.map((question, q) => ({
+				...question,
+				id: `${id}q${q + 1}`,
+				body: useOutputImages(question.body),
+				explanation: useOutputImages(question.explanation)
+			}))
+		};
+	};
 	const lesson = lessonSchema.parse({
 		title: outline.title,
 		images,
-		chapters: outline.parts.map((part, c) => ({
+		chapters: outline.chapters.map((chapter, c) => ({
 			id: `c${number(c)}`,
-			title: part.title,
-			sections: plan.parts[c].sections.map((section, s) => {
-				const id = `c${number(c)}s${number(s)}`;
-				return {
-					id,
-					title: part.sections[s].title,
-					citations: section.citations,
-					beats: section.beats.map((beat, b) => ({
-						id: `${id}b${b + 1}`,
-						narration: beat.narration,
-						slide: ((): Slide => {
-							const { slide } = beat;
-							if (slide.kind === 'content')
-								return { kind: 'content', markdown: useOutputImages(slide.markdown) };
-							return {
-								kind: 'image',
-								image: slide.kind === 'figure' ? slide.figure : generatedId(c, s, b),
-								caption: slide.caption
-							};
-						})()
-					})),
-					questions: section.questions.map((question, q) => ({
-						...question,
-						id: `${id}q${q + 1}`,
-						body: useOutputImages(question.body),
-						explanation: useOutputImages(question.explanation)
-					}))
-				};
-			})
+			title: chapter.title,
+			parts: chapter.parts.map((part, p) => ({
+				id: `c${number(c)}p${number(p)}`,
+				title: part.title,
+				sections: batches.flatMap((batch, i) =>
+					batch.chapter === c && batch.part === p
+						? batch.sections.map((entry, k) =>
+								section(c, entry.index, entry.section.title, written[i].sections[k])
+							)
+						: []
+				)
+			}))
 		}))
 	});
-	const sections = lesson.chapters.flatMap((chapter) => chapter.sections);
-	const citations: Citation[] = sections.flatMap((section) => [
-		...section.citations,
-		...section.questions.flatMap((question) => question.citations)
+	const citations: Citation[] = lessonSections(lesson).flatMap((item) => [
+		...item.citations,
+		...item.questions.flatMap((question) => question.citations)
 	]);
 	return { lesson, content: contents(lesson), citations };
 }

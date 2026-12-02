@@ -32,9 +32,12 @@
 
 <section class="space-y-5 border p-5" aria-live="polite">
 	<div class="flex flex-wrap items-baseline justify-between gap-2">
-		<p class="text-sm font-medium">
-			{#if tutor.segments}Part {tutor.segment + 1} of {tutor.segments} · {tutor.title}{/if}
-		</p>
+		<div class="min-w-0">
+			{#if tutor.part}<p class="text-xs text-muted-foreground">{tutor.part}</p>{/if}
+			<p class="text-sm font-medium">
+				{#if tutor.segments}Step {tutor.segment + 1} of {tutor.segments} · {tutor.title}{/if}
+			</p>
+		</div>
 		<p class="text-xs text-muted-foreground">
 			<Headphones class="inline size-3.5" /> Headphones recommended
 		</p>

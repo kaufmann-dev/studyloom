@@ -21,20 +21,30 @@ const snapshot: Snapshot = [
 		figures: []
 	}
 ];
+const section = (title: string, locator: string) => ({
+	title,
+	locators: [ref(locator)],
+	exercises: []
+});
+/** A chapter divided into two parts, then an undivided one. */
 const outline = {
 	title: 'Key figures',
-	parts: [
+	chapters: [
 		{
 			title: 'Rentability',
-			sections: [{ title: 'Profit and capital', locators: [ref('page:1')], exercises: [] }]
+			parts: [
+				{ title: 'Profit', sections: [section('Profit and capital', 'page:1')] },
+				{ title: 'Margins', sections: [section('Margins', 'page:1')] }
+			]
 		},
 		{
 			title: 'Liquidity',
-			sections: [{ title: 'Able to pay', locators: [ref('page:2')], exercises: [] }]
+			parts: [{ title: 'Liquidity', sections: [section('Able to pay', 'page:2')] }]
 		}
 	]
 };
-const chapter = (title: string, locator: string) => ({
+/** One written section per call, as the batches of this outline hold one section each. */
+const batch = (title: string, locator: string) => ({
 	sections: [
 		{
 			title,
@@ -71,7 +81,6 @@ describe('lesson writing', () => {
 		snapshot,
 		coverage: 'standard',
 		styles: ['choice', 'embedded', 'written'],
-		sections: { target: 2, max: 4 },
 		signal: AbortSignal.timeout(10_000),
 		progress: () => {},
 		ask,
@@ -79,7 +88,7 @@ describe('lesson writing', () => {
 		illustrate
 	});
 
-	it('pays for no chapter and no illustration twice when a run is repeated', async () => {
+	it('pays for no section and no illustration twice when a run is repeated', async () => {
 		const job = {
 			id: jobId,
 			kind: 'lesson',
@@ -90,66 +99,90 @@ describe('lesson writing', () => {
 			review: null
 		} as const;
 		expect(await jobCheckpoint(job)).toBeUndefined();
-		const answers = [
+		const answers: unknown[] = [
 			outline,
-			chapter('Profit and capital', 'page:1'),
-			chapter('Able to pay', 'page:2')
+			batch('Profit and capital', 'page:1'),
+			new Error('Your Claude usage limit is reached.'),
+			batch('Margins', 'page:1'),
+			batch('Able to pay', 'page:2')
 		];
-		const ask = vi.fn(async () => answers.shift()) as unknown as LessonRun['ask'];
+		const ask = vi.fn(async () => {
+			const next = answers.shift();
+			if (next instanceof Error) throw next;
+			return next;
+		}) as unknown as LessonRun['ask'];
 		const illustrate = vi
 			.fn<NonNullable<LessonRun['illustrate']>>()
 			.mockResolvedValueOnce({ data: png, mimeType: 'image/png' })
 			.mockRejectedValueOnce(new Error('The Gemini image quota is used up.'));
-		await expect(writeLesson(run(ask, illustrate))).rejects.toThrow('quota');
+		await expect(writeLesson(run(ask, illustrate))).rejects.toThrow('usage limit');
 		expect(ask).toHaveBeenCalledTimes(3);
+		expect(await jobCheckpoint(job)).toEqual({ unit: 'sections', saved: 1, total: 3, next: 2 });
+
+		// The second run writes the missing sections, then stops at the second picture.
+		await expect(writeLesson(run(ask, illustrate))).rejects.toThrow('quota');
+		expect(ask).toHaveBeenCalledTimes(5);
+		expect(vi.mocked(ask).mock.calls[3][0]).toContain('one chapter of an illustrated lesson');
 		expect(await jobCheckpoint(job)).toEqual({
 			unit: 'illustrations',
 			saved: 1,
-			total: 2,
+			total: 3,
 			next: 2
 		});
 		expect(await readFile(outputImagePath(jobId, 'gen-c01s01b1'))).toEqual(png);
 
-		// The second run finds the outline, both chapters and the first picture already there.
-		illustrate.mockResolvedValueOnce({ data: png, mimeType: 'image/png' });
+		// The third run finds the outline, every section and the first picture already there.
+		illustrate.mockResolvedValue({ data: png, mimeType: 'image/png' });
 		const { lesson, content } = await writeLesson(run(ask, illustrate));
-		expect(ask).toHaveBeenCalledTimes(3);
-		expect(illustrate).toHaveBeenCalledTimes(3);
+		expect(ask).toHaveBeenCalledTimes(5);
+		expect(illustrate).toHaveBeenCalledTimes(4);
 		expect(await jobCheckpoint(job)).toEqual({
 			unit: 'illustrations',
-			saved: 2,
-			total: 2,
+			saved: 3,
+			total: 3,
 			next: null
 		});
-		expect(illustrate.mock.calls[2][0]).toBe('A diagram of Able to pay');
-		expect(lesson.images).toEqual([
-			{
-				id: 'gen-c01s01b1',
-				origin: 'generated',
-				label: 'Profit and capital',
-				mimeType: 'image/png'
-			},
-			{ id: 'gen-c02s01b1', origin: 'generated', label: 'Able to pay', mimeType: 'image/png' }
+		expect(illustrate.mock.calls[2][0]).toBe('A diagram of Margins');
+		// Sections are numbered within their chapter, across its parts.
+		expect(lesson.images.map((image) => image.id)).toEqual([
+			'gen-c01s01b1',
+			'gen-c01s02b1',
+			'gen-c02s01b1'
 		]);
-		expect(lesson.chapters[1].sections[0].beats[0].slide).toEqual({
+		const [rentability, liquidity] = lesson.chapters;
+		expect(rentability.parts.map((part) => [part.id, part.title])).toEqual([
+			['c01p01', 'Profit'],
+			['c01p02', 'Margins']
+		]);
+		expect(rentability.parts[1].sections[0].id).toBe('c01s02');
+		expect(rentability.parts[1].sections[0].beats.map((beat) => beat.id)).toEqual([
+			'c01s02b1',
+			'c01s02b2'
+		]);
+		expect(liquidity.parts[0].sections[0].beats[0].slide).toEqual({
 			kind: 'image',
 			image: 'gen-c02s01b1',
 			caption: 'Able to pay'
 		});
 		expect(content).toContain('## 1. Rentability');
+		expect(content).toContain('### Part 2: Margins');
+		expect(content).not.toContain('Part 1: Liquidity');
 		expect(outputDir(jobId)).toContain(data);
 	});
 	it('sends an illustration back when illustrations are switched off', async () => {
 		const plain = {
 			sections: [
 				{
-					...chapter('Profit and capital', 'page:1').sections[0],
+					...batch('Profit and capital', 'page:1').sections[0],
 					beats: [{ narration: 'In words.', slide: { kind: 'content', markdown: '- Point' } }]
 				}
 			]
 		};
-		const single = { ...outline, parts: [outline.parts[0]] };
-		const answers = [single, chapter('Profit and capital', 'page:1'), plain];
+		const single = {
+			...outline,
+			chapters: [{ title: 'Rentability', parts: [outline.chapters[0].parts[0]] }]
+		};
+		const answers = [single, batch('Profit and capital', 'page:1'), plain];
 		const ask = vi.fn(async () => answers.shift()) as unknown as LessonRun['ask'];
 		const { lesson } = await writeLesson(run(ask));
 		expect(ask).toHaveBeenCalledTimes(3);

@@ -33,11 +33,17 @@ const clips = [
 	{ key: '004', voiceId: 'learner', text: 'e' }
 ];
 
+/** What the clip files hold, in order. */
+const voiced = () =>
+	Promise.all(
+		clips.map((clip) => readFile(clipPath(directory, clip.key, 'mp3_44100_128'), 'utf8'))
+	);
+
 describe('Voicing clips', () => {
 	it('stitches each clip to earlier clips in the same voice only', async () => {
 		const manifest: Manifest<unknown> = { script: {}, requestIds: {} };
-		const audio = await voiceClips(directory, manifest, clips, options());
-		expect(audio.map(String)).toEqual(['a', 'b', 'c', 'd', 'e']);
+		await voiceClips(directory, manifest, clips, options());
+		expect(await voiced()).toEqual(['a', 'b', 'c', 'd', 'e']);
 		const calls = vi.mocked(speak).mock.calls.map(([input]) => input);
 		expect(calls.map((c) => c.previousRequestIds)).toEqual([
 			[],
@@ -64,8 +70,8 @@ describe('Voicing clips', () => {
 		expect(resumed).toEqual({ script: { title: 'T' }, requestIds: { '000': 'r0' } });
 		vi.mocked(speak).mockClear();
 		const progress = vi.fn();
-		const audio = await voiceClips(directory, resumed!, clips, options(progress));
-		expect(audio.map(String)).toEqual(['a', 'b', 'c', 'd', 'e']);
+		await voiceClips(directory, resumed!, clips, options(progress));
+		expect(await voiced()).toEqual(['a', 'b', 'c', 'd', 'e']);
 		expect(vi.mocked(speak)).toHaveBeenCalledTimes(4);
 		expect(vi.mocked(speak).mock.calls[0][0].previousRequestIds).toEqual(['r0']);
 		expect(progress).toHaveBeenNthCalledWith(1, 1, 5);

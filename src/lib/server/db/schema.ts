@@ -473,7 +473,10 @@ export const lessonAnswers = pgTable(
 	},
 	(t) => [index('lesson_answers_question_idx').on(t.outputId, t.questionId, t.createdAt)]
 );
-/** One spoken pass through a study session; its position survives disconnects. */
+/**
+ * One spoken pass through a sitting (a part of a chapter) of a study session; its position, a
+ * segment index across the whole plan, survives disconnects.
+ */
 export const studyRuns = pgTable(
 	'study_runs',
 	{
@@ -481,6 +484,7 @@ export const studyRuns = pgTable(
 		outputId: uuid('output_id')
 			.notNull()
 			.references(() => outputs.id, { onDelete: 'cascade' }),
+		partIndex: integer('part_index').notNull().default(0),
 		status: text('status').$type<'active' | 'complete'>().notNull().default('active'),
 		segmentIndex: integer('segment_index').notNull().default(0),
 		attempt: integer('attempt').notNull().default(1),
@@ -488,7 +492,7 @@ export const studyRuns = pgTable(
 		updatedAt: time('updated_at'),
 		completedAt: timestamp('completed_at', { withTimezone: true })
 	},
-	(t) => [index('study_runs_output_idx').on(t.outputId)]
+	(t) => [index('study_runs_output_idx').on(t.outputId, t.partIndex)]
 );
 /** A spoken answer's transcript and the tutor's graded feedback; answer audio is never kept. */
 export const studyAnswers = pgTable(

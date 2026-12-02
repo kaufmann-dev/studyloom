@@ -1,6 +1,6 @@
-import type { StudyPlan } from '../domain';
+import { planSegments, type StudyPlan } from '../domain';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { speak, type SpeechFormat } from './elevenlabs';
@@ -58,7 +58,7 @@ export const clipPath = (directory: string, key: string, format: SpeechFormat) =
 	join(directory, 'parts', `${key}.${extension(format)}`);
 
 /**
- * Voices every clip in order and returns the audio. Saved clips are reused, so a retry never
+ * Voices every clip in order into its file under parts/. Saved clips are reused, so a retry never
  * pays twice. Each request is conditioned on the last clips in the same voice, and on the next
  * clip's text when that voice speaks again straight away.
  */
@@ -69,19 +69,18 @@ export async function voiceClips(
 	options: VoicingOptions
 ) {
 	await mkdir(join(directory, 'parts'), { recursive: true, mode: 0o700 });
-	const audio: Buffer[] = [];
 	for (const [i, clip] of clips.entries()) {
 		options.signal.throwIfAborted();
 		const path = clipPath(directory, clip.key, options.format);
 		if (manifest.requestIds[clip.key] !== undefined) {
-			const saved = await readFile(path).catch((error) => {
-				if (isMissingFile(error)) return undefined;
-				throw error;
-			});
-			if (saved) {
-				audio.push(saved);
-				continue;
-			}
+			const saved = await stat(path).then(
+				() => true,
+				(error) => {
+					if (isMissingFile(error)) return false;
+					throw error;
+				}
+			);
+			if (saved) continue;
 		}
 		options.progress(i, clips.length);
 		const previousRequestIds = clips
@@ -103,17 +102,15 @@ export async function voiceClips(
 		await writeAtomic(path, result.audio);
 		manifest.requestIds = { ...manifest.requestIds, [clip.key]: result.requestId };
 		await writeManifest(directory, manifest);
-		audio.push(result.audio);
 	}
-	return audio;
 }
 
 export const audioTurnKey = (index: number) => String(index).padStart(3, '0');
-/** The pre-voiced clips of a study session, in playing order. */
+/** The pre-voiced clips of a study session, in playing order; segments count across the plan. */
 export function studyClips(plan: StudyPlan, voiceId: string) {
 	return [
 		{ key: 'intro', voiceId, text: plan.intro },
-		...plan.segments.flatMap((segment, i) => [
+		...planSegments(plan).flatMap((segment, i) => [
 			{ key: studyClipKey(i, 'explanation'), voiceId, text: segment.explanation },
 			{ key: studyClipKey(i, 'question'), voiceId, text: segment.question }
 		])

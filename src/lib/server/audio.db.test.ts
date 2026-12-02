@@ -35,6 +35,7 @@ vi.mock('./elevenlabs', () => ({
 // Audio summaries and study sessions share this file: their job workers must never run at the
 // same time, or one test's worker would claim the other's job.
 
+/** Two chapters of one section each, scripted in two calls; both speakers speak in each. */
 const turns = [
 	{ speaker: 'learner', text: 'How does a compass find north?' },
 	{
@@ -42,8 +43,24 @@ const turns = [
 		text: 'A magnetised needle lines up with the field of the Earth. Pause and think: why?',
 		pauseAfterSeconds: 2
 	},
-	{ speaker: 'tutor', text: 'In short, the needle points north because the Earth is a magnet.' }
+	{ speaker: 'tutor', text: 'In short, the needle points north because the Earth is a magnet.' },
+	{ speaker: 'learner', text: 'So the needle follows the field of the Earth.' }
 ];
+/** Claude's structured result for one call. */
+const result = (structured: unknown) => ({ text: 'done', stderr: '', structured });
+/** An outline of one-section chapters, all drawing on the same chunk. */
+const chapters = (materialId: string, titles: string[]) => ({
+	title: 'How a compass works',
+	chapters: titles.map((title) => ({
+		title,
+		parts: [
+			{
+				title,
+				sections: [{ title, locators: [{ materialId, locator: 'page:1' }], exercises: [] }]
+			}
+		]
+	}))
+});
 // Parts start with a real frame header, because silence is written in the parts' own format.
 const HEADER = Buffer.from([0xff, 0xfb, 0x90, 0xc4]);
 const part = (tag: string) => Buffer.concat([HEADER, Buffer.from(tag)]);
@@ -90,17 +107,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 					{ modelId: 'eleven_v4', name: 'Eleven v4', costMultiplier: 1, maxCharacters: 10000 }
 				]
 			});
-			vi.mocked(claudeRun).mockImplementation(async () => ({
-				text: 'done',
-				stderr: '',
-				structured: {
-					title: 'How a compass works',
-					turns,
-					citations: [
-						{ materialId: material.id, locator: 'page:1', quote: 'the Earth acts like a magnet' }
-					]
-				}
-			}));
+			const citations = [
+				{ materialId: material.id, locator: 'page:1', quote: 'the Earth acts like a magnet' }
+			];
+			vi.mocked(claudeRun)
+				.mockReset()
+				.mockResolvedValueOnce(result(chapters(material.id, ['The needle', 'The Earth'])))
+				.mockResolvedValueOnce(result({ turns: turns.slice(0, 2), citations }))
+				.mockResolvedValueOnce(result({ turns: turns.slice(2), citations }));
 			vi.mocked(speak)
 				.mockResolvedValueOnce({ audio: part('one'), requestId: 'req-1' })
 				.mockRejectedValueOnce(new Error('ElevenLabs credits are used up.'));
@@ -139,7 +153,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			expect(failed.error).toBe('ElevenLabs credits are used up.');
 			expect(await (await call(`/api/jobs/${jobId}`)).json()).toMatchObject({
 				job: {
-					checkpoint: { unit: 'clips', saved: 1, total: 3, next: 2 },
+					checkpoint: { unit: 'clips', saved: 1, total: 4, next: 2 },
 					limit: { provider: 'ElevenLabs' }
 				}
 			});
@@ -149,14 +163,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			];
 			expect(failed.payload).toMatchObject({ voices, speechModelName: 'Eleven v4' });
 
+			// The script is written along an outline: the first call opens it, the last one closes it.
+			const prompts = vi.mocked(claudeRun).mock.calls.map(([run]) => run.prompt);
+			expect(prompts[0]).toContain('Outline an audio summary');
+			expect(prompts[1]).toContain('1. Hook');
+			expect(prompts[1]).toContain('do not close the summary');
+			expect(prompts[2]).toContain('No hook');
+			expect(prompts[2]).toContain('Final recap');
+			// The plan is gone once the script is saved for voicing.
+			await expect(access(join(outputDir(jobId), 'plan.json'))).rejects.toThrow();
+
 			// The retry keeps the script and the first turn's audio.
 			vi.mocked(speak)
 				.mockResolvedValueOnce({ audio: part('two'), requestId: 'req-2' })
-				.mockResolvedValueOnce({ audio: part('three'), requestId: 'req-3' });
+				.mockResolvedValueOnce({ audio: part('three'), requestId: 'req-3' })
+				.mockResolvedValueOnce({ audio: part('four'), requestId: 'req-4' });
 			expect((await call(`/api/jobs/${jobId}/retry`, { body: {} })).status).toBe(202);
 			const done = await waitFor(jobId, 'succeeded');
-			expect(claudeRun).toHaveBeenCalledTimes(1);
-			expect(speak).toHaveBeenCalledTimes(4);
+			expect(claudeRun).toHaveBeenCalledTimes(3);
+			expect(speak).toHaveBeenCalledTimes(5);
 			// Each voice is stitched only to its own earlier requests.
 			expect(vi.mocked(speak).mock.calls[2][0]).toMatchObject({
 				text: turns[1].text,
@@ -169,13 +194,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 				voiceId: 'voice1',
 				previousRequestIds: ['req-2']
 			});
+			expect(vi.mocked(speak).mock.calls[4][0]).toMatchObject({
+				voiceId: 'voice2',
+				previousRequestIds: ['req-1']
+			});
 
-			const expected = Buffer.concat([
+			const secondChapter = Buffer.concat([
 				part('one'),
 				silenceMp3(250, HEADER),
 				part('two'),
-				silenceMp3(2000, HEADER),
-				part('three')
+				silenceMp3(2000, HEADER)
+			]);
+			const expected = Buffer.concat([
+				secondChapter,
+				part('three'),
+				silenceMp3(250, HEADER),
+				part('four')
 			]);
 			const [output] = await db().select().from(outputs).where(eq(outputs.id, done.outputId!));
 			expect(output).toMatchObject({
@@ -183,9 +217,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 				title: 'How a compass works',
 				options: { coverage: 'light' },
 				content: [
+					'## 1. The needle',
 					`**Learner:** ${turns[0].text}`,
 					`**Tutor:** ${turns[1].text}`,
-					`**Tutor:** ${turns[2].text}`
+					'## 2. The Earth',
+					`**Tutor:** ${turns[2].text}`,
+					`**Learner:** ${turns[3].text}`
 				].join('\n\n'),
 				audio: {
 					style: 'dialogue',
@@ -193,7 +230,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 					speechModelId: 'eleven_v4',
 					speechModelName: 'Eleven v4',
 					durationMs: Math.round(expected.length / 16),
-					characters: turns.map((turn) => turn.text).join('').length
+					characters: turns.map((turn) => turn.text).join('').length,
+					// Each chapter starts where its first turn starts in the joined file.
+					chapters: [
+						{ title: 'The needle', startMs: 0, parts: [{ title: 'The needle', startMs: 0 }] },
+						{
+							title: 'The Earth',
+							startMs: Math.round(secondChapter.length / 16),
+							parts: [{ title: 'The Earth', startMs: Math.round(secondChapter.length / 16) }]
+						}
+					]
 				}
 			});
 			const details = await (await call(`/api/outputs/${output.id}`)).json();
@@ -271,15 +317,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 				modelAnswer: 'Water moves towards the salt.',
 				citations
 			});
-			vi.mocked(claudeRun).mockImplementation(async () => ({
-				text: 'done',
-				stderr: '',
-				structured: {
-					title: 'Osmosis out loud',
-					intro: 'Four parts follow.',
-					segments: [1, 2, 3, 4].map(segment)
-				}
-			}));
+			// One chapter in two parts, one section each, planned in two calls.
+			const section = (title: string) => ({ title, locators: citations, exercises: [] });
+			vi.mocked(claudeRun)
+				.mockReset()
+				.mockResolvedValueOnce(
+					result({
+						title: 'Osmosis out loud',
+						chapters: [
+							{
+								title: 'Water',
+								parts: [
+									{ title: 'Salt', sections: [section('Salt')] },
+									{ title: 'Cells', sections: [section('Cells')] }
+								]
+							}
+						]
+					})
+				)
+				.mockResolvedValueOnce(
+					result({ intro: 'Four parts follow.', segments: [segment(1), segment(2)] })
+				)
+				.mockResolvedValueOnce(result({ segments: [segment(3), segment(4)] }));
 			vi.mocked(speak).mockImplementation(async ({ text, format }) => {
 				expect(format).toBe('pcm_24000');
 				return { audio: Buffer.from(text), requestId: `req-${text.length}` };
@@ -295,6 +354,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 			});
 			const { jobId } = await response.json();
 			const done = await waitFor(jobId, 'succeeded');
+			const prompts = vi.mocked(claudeRun).mock.calls.map(([run]) => run.prompt);
+			expect(prompts[1]).toContain('intro: at most 60 words');
+			expect(prompts[2]).toContain('Leave intro out');
 			expect(speak).toHaveBeenCalledTimes(9);
 			const [output] = await db().select().from(outputs).where(eq(outputs.id, done.outputId!));
 			expect(output).toMatchObject({
@@ -309,15 +371,23 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 				}
 			});
 			expect(output.content).toContain('**Question:** Question 2?');
+			expect(output.content).toContain('### Part 2: Cells');
 			const parts = join(data, 'audio', output.id, 'parts');
 			expect(await readFile(join(parts, 'intro.pcm'), 'utf8')).toBe('Four parts follow.');
 			expect(await readFile(join(parts, '003-question.pcm'), 'utf8')).toBe('Question 4?');
 			await expect(access(join(data, 'audio', output.id, 'manifest.json'))).rejects.toThrow();
 
-			// Starting twice continues the same open run.
-			const first = await (await call(`/api/outputs/${output.id}/runs`, {})).json();
-			const again = await (await call(`/api/outputs/${output.id}/runs`, {})).json();
+			// Starting a part twice continues its open run; each part has a run of its own.
+			const start = async (part: number) =>
+				(await call(`/api/outputs/${output.id}/runs`, { part })).json();
+			const first = await start(0);
+			const again = await start(0);
 			expect(again.runId).toBe(first.runId);
+			const cells = await start(1);
+			expect(cells.runId).not.toBe(first.runId);
+			expect(
+				await call(`/api/outputs/${output.id}/runs`, { part: 2 }).catch((cause) => cause)
+			).toMatchObject({ status: 404 });
 			await db().insert(studyAnswers).values({
 				runId: first.runId,
 				segmentIndex: 0,
@@ -339,16 +409,27 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 				})
 			).rejects.toThrow();
 			const details = await (await call(`/api/outputs/${output.id}`)).json();
-			expect(details.output.study.plan.segments).toHaveLength(4);
-			expect(details.runs).toEqual([
-				expect.objectContaining({
-					id: first.runId,
-					status: 'active',
-					answers: [
-						expect.objectContaining({ answer: 'Water goes to the salt.', verdict: 'correct' })
-					]
-				})
-			]);
+			expect(
+				details.output.study.plan.chapters[0].parts.map(
+					(part: { segments: unknown[] }) => part.segments.length
+				)
+			).toEqual([2, 2]);
+			// The second part's run starts at its first segment.
+			expect(details.runs).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({
+						id: first.runId,
+						partIndex: 0,
+						segmentIndex: 0,
+						status: 'active',
+						answers: [
+							expect.objectContaining({ answer: 'Water goes to the salt.', verdict: 'correct' })
+						]
+					}),
+					expect.objectContaining({ id: cells.runId, partIndex: 1, segmentIndex: 2, answers: [] })
+				])
+			);
+			expect(details.runs).toHaveLength(2);
 			expect(JSON.stringify(details)).not.toContain(data);
 		} finally {
 			await stop();
@@ -432,13 +513,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				sourceExercise: { materialId: material.id, locator: 'page:2#1' },
 				citations: [citation]
 			};
-			const answers = (questions: unknown[]) => ({
-				text: 'done',
-				stderr: '',
-				structured: { title: 'Rentability', questions }
+			const answers = (questions: unknown[]) => result({ questions });
+			// Two chapters: the definition, then the exercise assigned to a section of its own.
+			const chapter = (title: string, exercises: unknown[]) => ({
+				title,
+				parts: [{ title, sections: [{ title, locators: [citation], exercises }] }]
 			});
 			vi.mocked(claudeRun)
 				.mockReset()
+				.mockResolvedValueOnce(
+					result({
+						title: 'Rentability',
+						chapters: [
+							chapter('Definition', []),
+							chapter('Exercise', [{ materialId: material.id, locator: 'page:2#1' }])
+						]
+					})
+				)
+				.mockResolvedValueOnce(answers([own]))
 				// The first result leaves the source exercise out and is sent back.
 				.mockResolvedValueOnce(answers([own]))
 				.mockResolvedValueOnce(answers([own, exercise]));
@@ -454,8 +546,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			});
 			const { jobId } = await response.json();
 			await waitFor(jobId, 'succeeded');
-			expect(claudeRun).toHaveBeenCalledTimes(2);
-			expect(vi.mocked(claudeRun).mock.calls[1][0].prompt).toContain('page:2#1');
+			expect(claudeRun).toHaveBeenCalledTimes(4);
+			expect(vi.mocked(claudeRun).mock.calls[3][0].prompt).toContain('page:2#1');
 			// The plan is gone once the quiz is saved.
 			await expect(access(join(outputDir(jobId), 'plan.json'))).rejects.toThrow();
 
@@ -464,30 +556,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				coverage: 'comprehensive',
 				questionStyles: ['choice']
 			});
-			const [part] = details.output.quiz.parts;
+			const { quiz } = details.output;
+			expect(quiz.title).toBe('Rentability');
+			expect(
+				quiz.chapters.map((chapter: { id: string; parts: { id: string }[] }) => [
+					chapter.id,
+					chapter.parts.map((part) => part.id)
+				])
+			).toEqual([
+				['c01', ['c01p01']],
+				['c02', ['c02p01']]
+			]);
+			const [part] = quiz.chapters[1].parts;
 			expect(part.questions.map((question: { id: string }) => question.id)).toEqual([
-				'p01q01',
-				'p01q02'
+				'c02p01q01',
+				'c02p01q02'
 			]);
 			// The exercise keeps its own format although only multiple choice was asked for.
 			expect(part.questions[1].sourceExercise.locator).toBe('page:2#1');
 
-			// A German decimal comma is read; the question left open scores nothing.
+			// A part is handed in on its own. A German decimal comma is read; the question left open
+			// scores nothing, and the other chapter's question is not part of this attempt.
 			const attempt = await call(`/api/outputs/${jobId}/attempts`, {
-				body: { answers: [{ questionId: 'p01q02', values: { value: '25,0 %' } }] }
+				body: {
+					partId: 'c02p01',
+					answers: [{ questionId: 'c02p01q02', values: { value: '25,0 %' } }]
+				}
 			});
 			const { attemptId, jobId: gradeJob } = await attempt.json();
 			expect(gradeJob).toBeUndefined();
 			const [graded] = await db().select().from(attempts).where(eq(attempts.id, attemptId));
 			expect(graded).toMatchObject({ status: 'complete', score: 1, maxScore: 2 });
 			expect(graded.grades).toMatchObject([
-				{ questionId: 'p01q01', state: 'incorrect' },
-				{ questionId: 'p01q02', state: 'correct' }
+				{ questionId: 'c02p01q01', state: 'incorrect' },
+				{ questionId: 'c02p01q02', state: 'correct' }
 			]);
-			const unknown = await call(`/api/outputs/${jobId}/attempts`, {
-				body: { answers: [{ questionId: 'nope', values: {} }] }
+			const otherPart = await call(`/api/outputs/${jobId}/attempts`, {
+				body: { partId: 'c02p01', answers: [{ questionId: 'c01p01q01', values: {} }] }
 			}).catch((cause) => cause);
-			expect(unknown).toMatchObject({ status: 400 });
+			expect(otherPart).toMatchObject({ status: 400 });
+			const unknown = await call(`/api/outputs/${jobId}/attempts`, {
+				body: { partId: 'nope', answers: [] }
+			}).catch((cause) => cause);
+			expect(unknown).toMatchObject({ status: 404 });
 		} finally {
 			await stop();
 			await db().delete(projects).where(eq(projects.id, project.id));
@@ -498,7 +609,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 });
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
-	it('writes chapter by chapter, resumes at the missing chapter and grades answers', async () => {
+	it('writes a few sections at a time, resumes at the missing section and grades answers', async () => {
 		const environment = await useTestDatabase('lesson');
 		const [project] = await db().insert(projects).values({ name: 'Economics' }).returning();
 		const call = callApi;
@@ -547,20 +658,30 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			});
 			const outline = {
 				title: 'Key figures',
-				parts: [
+				chapters: [
 					{
 						title: 'Rentability',
-						sections: [
+						parts: [
 							{
-								title: 'Profit and capital',
-								locators: [ref('page:1')],
-								exercises: [ref('page:2#1')]
+								title: 'Rentability',
+								sections: [
+									{
+										title: 'Profit and capital',
+										locators: [ref('page:1')],
+										exercises: [ref('page:2#1')]
+									}
+								]
 							}
 						]
 					},
 					{
 						title: 'Liquidity',
-						sections: [{ title: 'Able to pay', locators: [ref('page:3')], exercises: [] }]
+						parts: [
+							{
+								title: 'Liquidity',
+								sections: [{ title: 'Able to pay', locators: [ref('page:3')], exercises: [] }]
+							}
+						]
 					}
 				]
 			};
@@ -613,7 +734,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					}
 				]
 			};
-			const result = (structured: unknown) => ({ text: 'done', stderr: '', structured });
 			vi.mocked(claudeRun)
 				.mockReset()
 				.mockResolvedValueOnce(result(outline))
@@ -635,11 +755,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			expect(workspace.jobs).toContainEqual(
 				expect.objectContaining({
 					id: jobId,
-					checkpoint: { unit: 'chapters', saved: 1, total: 2, next: 2 }
+					checkpoint: { unit: 'sections', saved: 1, total: 2, next: 2 }
 				})
 			);
 
-			// The retry writes only the chapter that is missing.
+			// The retry writes only the section that is missing.
 			vi.mocked(claudeRun).mockResolvedValueOnce(result(second));
 			await call(`/api/jobs/${jobId}/retry`, { body: {} });
 			await waitFor(jobId, 'succeeded');
@@ -653,10 +773,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			});
 			const { lesson } = details.output.lesson;
 			expect(lesson.chapters.map((chapter: { id: string }) => chapter.id)).toEqual(['c01', 'c02']);
-			const [exercise] = lesson.chapters[0].sections[0].questions;
-			const [written] = lesson.chapters[1].sections[0].questions;
+			const [exercise] = lesson.chapters[0].parts[0].sections[0].questions;
+			const [liquidity] = lesson.chapters[1].parts;
+			const [written] = liquidity.sections[0].questions;
 			expect(exercise.id).toBe('c01s01q1');
-			expect(lesson.chapters[1].sections[0].beats.map((item: { id: string }) => item.id)).toEqual([
+			expect(liquidity.id).toBe('c02p01');
+			expect(liquidity.sections[0].beats.map((item: { id: string }) => item.id)).toEqual([
 				'c02s01b1',
 				'c02s01b2'
 			]);

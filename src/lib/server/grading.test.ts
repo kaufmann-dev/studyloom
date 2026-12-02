@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { questionSchema, questionStyle, coverageBudget, type QuestionField } from '../domain';
+import { questionSchema, questionStyle, type QuestionField } from '../domain';
 import { gradeField, gradeQuestion, parseNumber } from './grading';
 
 const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
@@ -139,32 +139,5 @@ describe('questions', () => {
 				{ id: 'f1', type: 'select', display: 'dropdown', options, correct: 'b' }
 			])
 		).toBe('embedded');
-	});
-});
-
-describe('coverage budgets', () => {
-	const kinds = ['audio', 'session', 'quiz', 'lesson'] as const;
-	it('grow with the sources and with the coverage, within their limits', () => {
-		for (const kind of kinds) {
-			const at = (coverage: 'light' | 'standard' | 'comprehensive', characters: number) =>
-				coverageBudget(kind, coverage, { characters, exercises: 0 }).target;
-			for (const size of [1000, 50_000, 600_000]) {
-				expect(at('light', size)).toBeLessThanOrEqual(at('standard', size));
-				expect(at('standard', size)).toBeLessThanOrEqual(at('comprehensive', size));
-			}
-			for (const coverage of ['light', 'standard', 'comprehensive'] as const) {
-				expect(at(coverage, 1000)).toBeLessThanOrEqual(at(coverage, 50_000));
-				expect(at(coverage, 50_000)).toBeLessThanOrEqual(at(coverage, 600_000));
-				expect(at(coverage, 1000)).toBeGreaterThan(0);
-			}
-		}
-	});
-	it('makes a comprehensive quiz at least as long as the sources have exercises', () => {
-		const budget = coverageBudget('quiz', 'comprehensive', { characters: 20_000, exercises: 101 });
-		expect(budget.target).toBe(101);
-		expect(budget.max).toBeGreaterThan(101);
-		expect(coverageBudget('quiz', 'standard', { characters: 20_000, exercises: 101 }).target).toBe(
-			8
-		);
 	});
 });

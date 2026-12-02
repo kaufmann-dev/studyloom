@@ -38,9 +38,11 @@ const oldQuiz = {
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Question field migration', () => {
 	it('converts stored quizzes, attempts and waiting jobs, and can run twice', async () => {
 		const environment = await useTestDatabase('questions');
-		const statements = (await readFile('drizzle/0017_question_fields.sql', 'utf8')).split(
-			'--> statement-breakpoint'
-		);
+		// The quiz then reaches today's shape through the later migration into chapters.
+		const files = ['drizzle/0017_question_fields.sql', 'drizzle/0024_sittings.sql'];
+		const statements = (await Promise.all(files.map((file) => readFile(file, 'utf8'))))
+			.join('--> statement-breakpoint')
+			.split('--> statement-breakpoint');
 		const migrate = async () => {
 			for (const statement of statements) await db().execute(sql.raw(statement));
 		};
@@ -129,7 +131,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Question field migration', () =
 			const [converted] = await db().select().from(outputs).where(eq(outputs.id, output.id));
 			const quiz = quizSchema.parse(converted.quiz);
 			const [choice, written] = quizQuestions(quiz);
-			expect(quiz.parts).toHaveLength(1);
+			expect(quiz.chapters.map((chapter) => chapter.parts.map((part) => part.id))).toEqual([
+				['p01']
+			]);
 			expect(choice).toMatchObject({
 				id: 'q1',
 				body: 'What follows salt?\n\n{{answer}}',

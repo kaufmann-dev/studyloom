@@ -1,7 +1,7 @@
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { lessonQuestions, type LessonInfo } from '../domain';
+import { lessonQuestions, lessonSections, type LessonInfo } from '../domain';
 import { MP3_FORMAT } from './audio';
 import { ClientError } from './config';
 import { db } from './db';
@@ -23,17 +23,16 @@ export const removeClips = (outputId: string) =>
 
 /** The keys of every explanation clip of a lesson, in teaching order. */
 export const beatKeys = (info: LessonInfo) =>
-	info.lesson.chapters.flatMap((chapter) =>
-		chapter.sections.flatMap((section) => section.beats.map((beat) => beat.id))
-	);
+	lessonSections(info.lesson).flatMap((section) => section.beats.map((beat) => beat.id));
 
 /**
  * What a clip says: a beat's narration, a question's prepared feedback (`<question>-correct`,
  * `<question>-incorrect`) or Claude's feedback on a written answer (`answer-<id>`).
  */
 async function clipText(outputId: string, info: LessonInfo, key: string) {
-	const sections = info.lesson.chapters.flatMap((chapter) => chapter.sections);
-	const beat = sections.flatMap((section) => section.beats).find((item) => item.id === key);
+	const beat = lessonSections(info.lesson)
+		.flatMap((section) => section.beats)
+		.find((item) => item.id === key);
 	if (beat) return beat.narration;
 	const feedback = /^(.+)-(correct|incorrect)$/.exec(key);
 	if (feedback) {

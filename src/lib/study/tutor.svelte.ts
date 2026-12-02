@@ -1,4 +1,5 @@
 import type { StudyVerdict } from '#lib/domain.js';
+import { api } from '#lib/ui.js';
 import { PcmPlayer } from './pcm-player.js';
 
 export type StudyPhase =
@@ -13,6 +14,9 @@ const BEEP_MS = 200;
  */
 export class TutorSession {
 	phase = $state<StudyPhase>('connecting');
+	/** The chapter, or chapter and part, of the sitting being studied. */
+	part = $state('');
+	/** The segment within the sitting, and how many it has. */
 	segment = $state(0);
 	segments = $state(0);
 	attempt = $state(1);
@@ -35,10 +39,10 @@ export class TutorSession {
 	constructor(private readonly onClosed: () => void = () => {}) {}
 
 	/**
-	 * Must run inside the click that starts the session, so the browser allows audio; `openRun`
-	 * creates or continues the run once audio is unlocked.
+	 * Must run inside the click that starts the session, so the browser allows audio; the run of
+	 * the sitting (its index in `planSittings`) is created or continued once audio is unlocked.
 	 */
-	async start(outputId: string, openRun: () => Promise<string>) {
+	async start(outputId: string, part: number) {
 		this.error = '';
 		this.phase = 'connecting';
 		try {
@@ -65,7 +69,10 @@ export class TutorSession {
 				this.speaking = false;
 				this.sendJson({ type: 'played', clip });
 			});
-			this.connect(outputId, await openRun());
+			const { runId } = await api<{ runId: string }>(`/api/outputs/${outputId}/runs`, {
+				body: { part }
+			});
+			this.connect(outputId, runId);
 		} catch (cause) {
 			this.error =
 				cause instanceof DOMException && cause.name === 'NotAllowedError'
@@ -125,6 +132,7 @@ export class TutorSession {
 				this.segment = Number(event.segment);
 				this.segments = Number(event.segments);
 				this.attempt = Number(event.attempt);
+				this.part = String(event.part ?? '');
 				this.title = String(event.title ?? '');
 				this.phase = event.phase as StudyPhase;
 				if (this.phase === 'presenting') this.verdict = null;

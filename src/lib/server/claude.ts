@@ -39,7 +39,9 @@ export function claudeEnvironment(): Record<string, string> {
 		LANG: 'C.UTF-8',
 		HOME: join(root(), 'home'),
 		CLAUDE_CONFIG_DIR: join(root(), 'config'),
-		CLAUDE_AGENT_SDK_CLIENT_APP: 'studyloom'
+		CLAUDE_AGENT_SDK_CLIENT_APP: 'studyloom',
+		// Structured study tools can be long answers; Claude Code caps this at the model's maximum.
+		CLAUDE_CODE_MAX_OUTPUT_TOKENS: '128000'
 	};
 	for (const key of [TOKEN, 'SSL_CERT_FILE', 'SSL_CERT_DIR']) {
 		const value = process.env[key];
@@ -321,6 +323,8 @@ export function runFailure(state: RunState): string {
 		return 'Claude rejected the login token. Create a new one with `claude setup-token` and update CLAUDE_CODE_OAUTH_TOKEN.';
 	if (assistantError === 'billing_error' || assistantError === 'account_on_hold')
 		return 'Claude refused the request because of the account’s plan or billing. Check your Claude subscription.';
+	if (assistantError === 'max_output_tokens')
+		return 'Claude’s answer was longer than one reply allows. Retry this job.';
 	if (result?.subtype === 'error_max_turns')
 		return 'Claude used all its steps without finishing. Retry this job.';
 	if (result?.subtype === 'error_max_structured_output_retries')

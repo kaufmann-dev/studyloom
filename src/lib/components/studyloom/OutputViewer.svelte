@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import type { Attachment } from 'svelte/attachments';
 	import { Copy, Download } from '@lucide/svelte';
 	import type {
 		ClaudeModel,
@@ -42,9 +43,23 @@
 	};
 	let data = $state.raw<OutputData | null>(null);
 	let error = $state('');
+	/** The audio summary's player, while it is on the page. */
+	let player: HTMLAudioElement | undefined;
+	const keepPlayer: Attachment<HTMLAudioElement> = (node) => {
+		player = node;
+		return () => {
+			player = undefined;
+		};
+	};
 	function duration(ms: number) {
 		const seconds = Math.round(ms / 1000);
 		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+	}
+	/** Plays an audio summary from where a chapter or part starts. */
+	function playFrom(ms: number) {
+		if (!player) return;
+		player.currentTime = ms / 1000;
+		void player.play().catch(() => {});
 	}
 	let exported = $derived.by(() => {
 		if (!data) return '';
@@ -101,7 +116,46 @@
 			</dl>
 		</div>
 		{#if output.audio}
-			<audio controls preload="metadata" src={audioUrl} class="w-full"></audio>
+			{@const chapters = output.audio.chapters ?? []}
+			<audio {@attach keepPlayer} controls preload="metadata" src={audioUrl} class="w-full"></audio>
+			{#if chapters.length > 1}
+				<nav aria-label="Audio chapters">
+					<ol class="divide-y border text-sm">
+						{#each chapters as chapter, c (chapter.startMs)}
+							<li>
+								<button
+									type="button"
+									class="w-full px-3 py-1.5 text-left hover:bg-muted/50"
+									onclick={() => playFrom(chapter.startMs)}
+								>
+									{c + 1}. {chapter.title} ·
+									<span class="text-muted-foreground tabular-nums">
+										{duration(chapter.startMs)}
+									</span>
+								</button>
+								{#if chapter.parts.length > 1}
+									<ol class="pb-1 pl-6">
+										{#each chapter.parts as part (part.startMs)}
+											<li>
+												<button
+													type="button"
+													class="w-full px-3 py-1 text-left text-xs hover:bg-muted/50"
+													onclick={() => playFrom(part.startMs)}
+												>
+													{part.title} ·
+													<span class="text-muted-foreground tabular-nums">
+														{duration(part.startMs)}
+													</span>
+												</button>
+											</li>
+										{/each}
+									</ol>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+				</nav>
+			{/if}
 		{/if}
 		<div class="flex flex-wrap gap-2">
 			{#if output.audio}

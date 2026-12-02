@@ -84,6 +84,7 @@ describe('authentication boundaries', () => {
 			expect(Object.keys(env).sort()).toEqual(
 				[
 					'CLAUDE_AGENT_SDK_CLIENT_APP',
+					'CLAUDE_CODE_MAX_OUTPUT_TOKENS',
 					'CLAUDE_CODE_OAUTH_TOKEN',
 					'CLAUDE_CONFIG_DIR',
 					'HOME',
@@ -217,19 +218,21 @@ describe('source and tool boundaries', () => {
 		expect(findInvalidCitation([citation], snapshot)).toBeUndefined();
 	});
 	it('rejects ambiguous quiz options and scores choices on the server', () => {
-		const part = (questions: unknown[]) => ({ id: 'p01', title: 'Part', questions });
-		const quiz = quizSchema.parse({ title: 'Quiz', parts: [part([question])] });
-		const [parsed] = quiz.parts[0].questions;
+		const part = (questions: unknown[]) => [
+			{ id: 'c01', title: 'Chapter', parts: [{ id: 'c01p01', title: 'Part', questions }] }
+		];
+		const quiz = quizSchema.parse({ title: 'Quiz', chapters: part([question]) });
+		const [parsed] = quiz.chapters[0].parts[0].questions;
 		expect(gradeQuestion(parsed, { answer: 'a' }).score).toBe(1);
 		expect(gradeQuestion(parsed, { answer: 'b' }).score).toBe(0);
 		const doubled = [...question.fields[0].options, { id: 'a', text: 'Again' }];
 		expect(() =>
 			quizSchema.parse({
 				title: 'Quiz',
-				parts: [part([{ ...question, fields: [{ ...question.fields[0], options: doubled }] }])]
+				chapters: part([{ ...question, fields: [{ ...question.fields[0], options: doubled }] }])
 			})
 		).toThrow();
-		expect(() => quizSchema.parse({ title: 'Quiz', parts: [part([question, question])] })).toThrow(
+		expect(() => quizSchema.parse({ title: 'Quiz', chapters: part([question, question]) })).toThrow(
 			'unique'
 		);
 	});

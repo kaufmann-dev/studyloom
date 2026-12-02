@@ -5,15 +5,18 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import * as t from '../db/schema';
 import {
-	answersSchema,
+	attemptInput,
 	idSchema,
 	lessonQuestions,
 	lessonSchema,
 	lessonVoiceInput,
 	outputPatchInput,
+	planSittings,
 	questionAnswerSchema,
-	quizQuestions,
+	quizParts,
 	quizSchema,
+	studyPlanSchema,
+	studyRunInput,
 	type LessonAnswer,
 	type LessonVoice,
 	type StudyAnswer,
@@ -166,6 +169,7 @@ export async function studyRuns(outputId: string): Promise<StudyRun[]> {
 	return runs.map((run) => ({
 		id: run.id,
 		outputId: run.outputId,
+		partIndex: run.partIndex,
 		status: run.status,
 		segmentIndex: run.segmentIndex,
 		attempt: run.attempt,
@@ -233,19 +237,28 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 		return download(event, audioFile(output.id), 'audio/mpeg', `${output.title}.mp3`);
 	}
 	if (action === 'runs' && method === 'POST') {
-		if (output.kind !== 'session') error(404, 'This output is not a study session.');
-		// Resuming continues the open run, so its position and answers carry over.
+		if (!output.study) error(404, 'This output is not a study session.');
+		const { part } = studyRunInput.parse(await readJson(event));
+		const sitting = planSittings(studyPlanSchema.parse(output.study.plan))[part];
+		if (!sitting) error(404, 'This part of the session was not found.');
+		// Resuming continues the sitting's open run, so its position and answers carry over.
 		const run = await db().transaction(async (tx) => {
 			await lockProject(tx, output.projectId);
 			const [active] = await tx
 				.select({ id: t.studyRuns.id })
 				.from(t.studyRuns)
-				.where(and(eq(t.studyRuns.outputId, output.id), eq(t.studyRuns.status, 'active')))
+				.where(
+					and(
+						eq(t.studyRuns.outputId, output.id),
+						eq(t.studyRuns.partIndex, part),
+						eq(t.studyRuns.status, 'active')
+					)
+				)
 				.limit(1);
 			if (active) return active;
 			const [created] = await tx
 				.insert(t.studyRuns)
-				.values({ outputId: output.id })
+				.values({ outputId: output.id, partIndex: part, segmentIndex: sitting.first })
 				.returning({ id: t.studyRuns.id });
 			return created;
 		});
@@ -382,15 +395,17 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 		return accepted({ answer: publicLessonAnswer(saved.row), jobId: saved.job?.id });
 	}
 	if (action === 'attempts' && method === 'POST') {
-		const { answers } = answersSchema.parse(await readJson(event));
+		const { partId, answers } = attemptInput.parse(await readJson(event));
 		const quiz = quizSchema.parse(output.quiz);
-		const questions = quizQuestions(quiz);
+		// A quiz is handed in part by part: an attempt grades the questions of one part only.
+		const questions = quizParts(quiz).find((part) => part.id === partId)?.questions;
+		if (!questions) error(404, 'This part of the quiz was not found.');
 		const given = new Map(answers.map((answer) => [answer.questionId, answer.values]));
 		if (
 			given.size !== answers.length ||
 			answers.some((a) => !questions.some((q) => q.id === a.questionId))
 		)
-			error(400, 'Answer each question at most once.');
+			error(400, 'Answer each question of this part at most once.');
 		// Everything but free text is graded here; a question left open scores nothing.
 		const grades = questions.map((question) => gradeQuestion(question, given.get(question.id)));
 		const written = grades.some((grade) => grade.state === 'pending');

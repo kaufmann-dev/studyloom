@@ -65,22 +65,30 @@ vi.mock('../lib/server/tutor', async (importOriginal) => {
 });
 const { studySession } = await import('./study-socket');
 
+const segment = (n: number) => ({
+	title: `Part ${n}`,
+	explanation: `Explanation ${n}.`,
+	question: `Question ${n}?`,
+	keyPoints: ['Water moves to the salt'],
+	modelAnswer: 'Water moves towards the salt.',
+	misconceptions: [],
+	citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
+});
+/** Two sittings: a chapter of two segments, then a chapter of one. */
 const plan: StudyPlan = {
 	title: 'Osmosis',
-	intro: 'Two parts follow.',
-	segments: [1, 2].map((n) => ({
-		title: `Part ${n}`,
-		explanation: `Explanation ${n}.`,
-		question: `Question ${n}?`,
-		keyPoints: ['Water moves to the salt'],
-		modelAnswer: 'Water moves towards the salt.',
-		misconceptions: [],
-		citations: [{ materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' }]
-	}))
+	intro: 'Two chapters follow.',
+	chapters: [
+		{ title: 'Osmosis', parts: [{ title: 'Osmosis', segments: [segment(1), segment(2)] }] },
+		{ title: 'Plants', parts: [{ title: 'Plants', segments: [segment(3)] }] }
+	]
 };
 
-/** Runs a test against a fresh two-part session with its clips on disk. */
-async function withSession(test: (outputId: string, runId: string) => Promise<void>) {
+/** Runs a test against a fresh session with its clips on disk, in a run of the given sitting. */
+async function withSession(
+	test: (outputId: string, runId: string) => Promise<void>,
+	sitting: { partIndex: number; segmentIndex: number } = { partIndex: 0, segmentIndex: 0 }
+) {
 	prompts.length = replies.length = 0;
 	const environment = await useTestDatabase('socket');
 	const { data } = environment;
@@ -113,10 +121,15 @@ async function withSession(test: (outputId: string, runId: string) => Promise<vo
 			'000-explanation',
 			'000-question',
 			'001-explanation',
-			'001-question'
+			'001-question',
+			'002-explanation',
+			'002-question'
 		])
 			await writeFile(join(parts, `${key}.pcm`), Buffer.alloc(4, 1));
-		const [run] = await db().insert(studyRuns).values({ outputId: output.id }).returning();
+		const [run] = await db()
+			.insert(studyRuns)
+			.values({ outputId: output.id, ...sitting })
+			.returning();
 		await test(output.id, run.id);
 	} finally {
 		await db().delete(projects).where(eq(projects.id, project.id));
@@ -278,6 +291,38 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 				}
 			]);
 		});
+	});
+	it('runs a later part from its first segment without the intro and stops at its end', async () => {
+		await withSession(
+			async (outputId, runId) => {
+				replies.push(
+					'{"verdict":"correct","next":"continue"}\nRight, roots take up water.',
+					'Well done. Review the roots tomorrow.'
+				);
+				const client = browser(['Roots take up water.']);
+				await studySession(client as unknown as WebSocket, outputId, runId, 'token');
+				const clips = client.sent
+					.filter(
+						(m): m is { type: string; kind: string } => (m as { type: string }).type === 'clip'
+					)
+					.map((m) => m.kind);
+				expect(clips).toEqual(['explanation', 'question', 'feedback', 'wrapup']);
+				// Positions are told relative to the part.
+				expect(client.sent).toContainEqual(
+					expect.objectContaining({ type: 'state', segment: 0, segments: 1, part: 'Plants' })
+				);
+				// The tutor knows only this part.
+				expect(prompts[0]).toContain('"title":"Part 3"');
+				expect(prompts[0]).not.toContain('"title":"Part 1"');
+				expect(prompts[1]).toContain('Segment 1 of 1 ("Part 3"), attempt 1 of 2.');
+				expect(prompts[2]).toContain('This part of the session is complete.');
+				const [saved] = await db().select().from(studyRuns).where(eq(studyRuns.id, runId));
+				expect(saved).toMatchObject({ status: 'complete', partIndex: 1, segmentIndex: 3 });
+				const answers = await db().select().from(studyAnswers).where(eq(studyAnswers.runId, runId));
+				expect(answers).toMatchObject([{ segmentIndex: 2, attempt: 1, verdict: 'correct' }]);
+			},
+			{ partIndex: 1, segmentIndex: 2 }
+		);
 	});
 	it('ends the session on a malformed message instead of throwing out of the socket', async () => {
 		await withSession(async (outputId, runId) => {

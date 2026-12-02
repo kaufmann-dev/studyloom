@@ -1,18 +1,23 @@
-import type {
-	FieldValue,
-	Lesson,
-	LessonAnswer,
-	LessonSection,
-	LessonVoice,
-	Question,
-	QuestionField
+import {
+	chapterSections,
+	type FieldValue,
+	type Lesson,
+	type LessonAnswer,
+	type LessonSection,
+	type LessonVoice,
+	type Question,
+	type QuestionField
 } from '../domain';
 import { waitForJob } from '../polling';
 import { api, errorText } from '../ui';
 
-/** One screen of a lesson: a beat of an explanation or a question, within a section. */
+/**
+ * One screen of a lesson: a beat of an explanation or a question, within a section. `section`
+ * counts within the chapter, across its parts; `part` is the part that section belongs to.
+ */
 export interface LessonStep {
 	chapter: number;
+	part: number;
 	section: number;
 	kind: 'beat' | 'question';
 	index: number;
@@ -63,6 +68,8 @@ export class LessonSession {
 	/** The clip the player was last asked for; a slower, older request must not start. */
 	#wanted = '';
 	readonly questionCount: number;
+	/** Each chapter's sections across its parts, indexed like `LessonStep.section`. */
+	readonly #sections: LessonSection[][];
 	readonly #lifetime = new AbortController();
 	readonly #storageKey: string;
 
@@ -77,15 +84,18 @@ export class LessonSession {
 		this.voice = voice;
 		this.#restoreSettings();
 		this.#storageKey = `studyloom:lesson:${outputId}`;
+		this.#sections = lesson.chapters.map(chapterSections);
 		this.steps = lesson.chapters.flatMap((chapter, c) =>
-			chapter.sections.flatMap((section, s) => [
-				...section.beats.map(
-					(_, index) => ({ chapter: c, section: s, kind: 'beat', index }) as const
-				),
-				...section.questions.map(
-					(_, index) => ({ chapter: c, section: s, kind: 'question', index }) as const
-				)
-			])
+			chapter.parts
+				.flatMap((part, p) => part.sections.map((section) => ({ part: p, section })))
+				.flatMap(({ part, section }, s) => [
+					...section.beats.map(
+						(_, index) => ({ chapter: c, part, section: s, kind: 'beat', index }) as const
+					),
+					...section.questions.map(
+						(_, index) => ({ chapter: c, part, section: s, kind: 'question', index }) as const
+					)
+				])
 		);
 		this.questionCount = this.steps.filter((step) => step.kind === 'question').length;
 		this.answers = Object.fromEntries(answers.map((answer) => [answer.questionId, answer]));
@@ -104,8 +114,16 @@ export class LessonSession {
 	get chapter() {
 		return this.lesson.chapters[this.step.chapter];
 	}
+	/** The part of the current chapter the current section belongs to. */
+	get part() {
+		return this.chapter.parts[this.step.part];
+	}
+	/** How many parts the current chapter has; a chapter that is not divided has one. */
+	get partCount() {
+		return this.chapter.parts.length;
+	}
 	get section() {
-		return this.chapter.sections[this.step.section];
+		return this.#sections[this.step.chapter][this.step.section];
 	}
 	/** The screens of the current section, for moving within it. */
 	get sectionSteps() {
@@ -128,7 +146,7 @@ export class LessonSession {
 		return this.steps.findIndex((step) => step.chapter === chapter && step.section === section);
 	}
 	#questionAt(step: LessonStep) {
-		return this.lesson.chapters[step.chapter].sections[step.section].questions[step.index];
+		return this.#sections[step.chapter][step.section].questions[step.index];
 	}
 	#remembered(): { position?: number; seen: string[] } {
 		try {
@@ -168,7 +186,7 @@ export class LessonSession {
 	}
 	next = () => this.goToStep(this.position + 1);
 	previous = () => this.goToStep(this.position - 1);
-	/** Opens a section at its first screen. */
+	/** Opens a section, numbered within its chapter, at its first screen. */
 	goTo(chapter: number, section: number) {
 		const position = this.steps.findIndex(
 			(step) => step.chapter === chapter && step.section === section
@@ -335,7 +353,7 @@ export class LessonSession {
 	#prepareNext() {
 		const next = this.steps[this.position + 1];
 		if (next?.kind !== 'beat') return;
-		const beat = this.lesson.chapters[next.chapter].sections[next.section].beats[next.index];
+		const beat = this.#sections[next.chapter][next.section].beats[next.index];
 		void this.#prepare(beat.id).catch(() => {});
 	}
 	/** Pauses, resumes, or starts the current clip. */

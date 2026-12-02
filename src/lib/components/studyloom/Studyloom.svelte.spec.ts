@@ -5,15 +5,20 @@ import JobActivity from './JobActivity.svelte';
 import Upload from './Upload.svelte';
 import WebSource from './WebSource.svelte';
 import PasteText from './PasteText.svelte';
-import type {
-	ClaudeModel,
-	Job,
-	Conversation,
-	LibraryEntry,
-	LibraryFolder,
-	Message,
-	Occurrence,
-	Task
+import {
+	quizSchema,
+	studyPlanSchema,
+	type ClaudeModel,
+	type Job,
+	type Conversation,
+	type LibraryEntry,
+	type LibraryFolder,
+	type Message,
+	type Occurrence,
+	type QuizAttempt,
+	type StudyOutput,
+	type StudyRun,
+	type Task
 } from '#lib/domain.js';
 import { addDays, dayLabel, localDate, monthGrid } from '#lib/calendar.js';
 import MonthView from './calendar/MonthView.svelte';
@@ -25,6 +30,8 @@ import Markdown from './Markdown.svelte';
 import QuestionCard from './QuestionCard.svelte';
 import GenerateForm from './GenerateForm.svelte';
 import StudyPlayer from './StudyPlayer.svelte';
+import QuizAttemptView from './QuizAttempt.svelte';
+import StudySession from './StudySession.svelte';
 import type { TutorSession } from '#lib/study/tutor.svelte.js';
 import Projects from '../../../routes/projects/+page.svelte';
 
@@ -469,6 +476,7 @@ describe('Study player', () => {
 		const tutor = {
 			phase: 'listening',
 			speaking: false,
+			part: 'Cells · Osmosis',
 			segment: 0,
 			segments: 4,
 			title: 'Water follows salt',
@@ -480,7 +488,8 @@ describe('Study player', () => {
 			end: vi.fn()
 		};
 		render(StudyPlayer, { tutor: tutor as unknown as TutorSession, onResume: () => {} });
-		await expect.element(page.getByText('Part 1 of 4 · Water follows salt')).toBeVisible();
+		await expect.element(page.getByText('Cells · Osmosis')).toBeVisible();
+		await expect.element(page.getByText('Step 1 of 4 · Water follows salt')).toBeVisible();
 		await expect.element(page.getByRole('button', { name: "I'm done" })).toBeEnabled();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
 		expect(tutor.primary).toHaveBeenCalledOnce();
@@ -491,6 +500,194 @@ describe('Study player', () => {
 		input.remove();
 		await page.getByRole('button', { name: 'End session' }).click();
 		expect(tutor.end).toHaveBeenCalledOnce();
+	});
+});
+
+const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
+function studyOutput(fields: Partial<StudyOutput>): StudyOutput {
+	return {
+		id: '33333333-3333-4333-8333-333333333333',
+		projectId: 'project-1',
+		kind: 'quiz',
+		title: 'Costs',
+		content: '',
+		quiz: null,
+		audio: null,
+		study: null,
+		lesson: null,
+		options: {},
+		citations: [],
+		materialIds: [],
+		modelId: 'default',
+		createdAt: '2026-11-22T08:00:00Z',
+		...fields
+	};
+}
+
+describe('Quiz attempt', () => {
+	const question = (id: string) => ({
+		id,
+		body: 'Value: {{value}}',
+		fields: [{ id: 'value', type: 'number', correct: 25 }],
+		explanation: '',
+		feedback: { correct: '', incorrect: '' },
+		citations: [citation]
+	});
+	// The first chapter is not divided; the second has two parts.
+	const quiz = quizSchema.parse({
+		title: 'Costs',
+		chapters: [
+			{
+				id: 'c01',
+				title: 'Basics',
+				parts: [{ id: 'c01p01', title: 'Basics', questions: [question('q1')] }]
+			},
+			{
+				id: 'c02',
+				title: 'Cost accounting',
+				parts: [
+					{ id: 'c02p01', title: 'Cost types', questions: [question('q2')] },
+					{ id: 'c02p02', title: 'Cost centres', questions: [question('q3')] }
+				]
+			}
+		]
+	});
+	const grade = (questionId: string, score: number) => ({
+		questionId,
+		score,
+		maxScore: 1,
+		state: score ? ('correct' as const) : ('incorrect' as const),
+		fields: []
+	});
+	// An attempt from before quizzes were handed in by part: it graded every question.
+	const whole: QuizAttempt = {
+		id: 'attempt-1',
+		outputId: '33333333-3333-4333-8333-333333333333',
+		answers: [],
+		grades: [grade('q1', 1), grade('q2', 0), grade('q3', 1)],
+		score: 2,
+		maxScore: 3,
+		status: 'complete',
+		createdAt: '2026-11-22T08:00:00Z'
+	};
+
+	it('scores each part from its own grades and hands in only the chosen part', async () => {
+		localStorage.clear();
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => response({ attemptId: 'attempt-2' }, 202));
+		const onRefresh = vi.fn();
+		render(QuizAttemptView, {
+			output: studyOutput({ quiz }),
+			attempts: [whole],
+			materials: [],
+			onRefresh
+		});
+		await expect.element(page.getByText('Overall: 2 / 3 points', { exact: false })).toBeVisible();
+		const parts = page.getByRole('navigation', { name: 'Quiz parts' });
+		await expect.element(parts.getByText('2. Cost accounting')).toBeVisible();
+		await expect
+			.element(parts.getByRole('button', { name: /Part 1 · Cost types.*0 \/ 1 points/ }))
+			.toBeVisible();
+		// A draft in another part stays out of the hand-in.
+		await page.getByLabelText('Answer 1').fill('20');
+		await parts.getByRole('button', { name: /Part 2 · Cost centres/ }).click();
+		await expect
+			.element(page.getByRole('heading', { name: '2. Cost accounting · Part 2: Cost centres' }))
+			.toBeVisible();
+		await expect.element(page.getByText('Previous attempts (1)')).toBeVisible();
+		await page.getByLabelText('Answer 1').fill('25');
+		await page.getByRole('button', { name: 'Submit answers' }).click();
+		await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+		const [, init] =
+			fetchMock.mock.calls.find(
+				([path]) => path === '/api/outputs/33333333-3333-4333-8333-333333333333/attempts'
+			) ?? [];
+		expect(JSON.parse(String(init?.body))).toEqual({
+			partId: 'c02p02',
+			answers: [{ questionId: 'q3', values: { value: '25' } }]
+		});
+	});
+});
+
+describe('Study session', () => {
+	const segment = (title: string) => ({
+		title,
+		explanation: 'Water moves towards salt.',
+		question: `What about ${title}?`,
+		modelAnswer: 'It follows salt.',
+		keyPoints: ['Salt'],
+		citations: [citation]
+	});
+	const plan = studyPlanSchema.parse({
+		title: 'Cells',
+		intro: 'Today: cells.',
+		chapters: [
+			{ title: 'Membranes', parts: [{ title: 'Membranes', segments: [segment('Lipids')] }] },
+			{
+				title: 'Transport',
+				parts: [
+					{ title: 'Osmosis', segments: [segment('Water'), segment('Salt')] },
+					{ title: 'Pumps', segments: [segment('ATP')] }
+				]
+			}
+		]
+	});
+	const answer = (segmentIndex: number) => ({
+		id: `answer-${segmentIndex}`,
+		segmentIndex,
+		attempt: 1,
+		answer: 'It follows salt.',
+		verdict: 'correct' as const,
+		next: 'continue' as const,
+		gap: '',
+		feedback: 'Right.',
+		createdAt: '2026-11-22T08:00:00Z'
+	});
+	const run = (fields: Partial<StudyRun>): StudyRun => ({
+		id: 'run-1',
+		outputId: '33333333-3333-4333-8333-333333333333',
+		status: 'active',
+		partIndex: 0,
+		segmentIndex: 0,
+		attempt: 1,
+		answers: [],
+		createdAt: '2026-11-22T08:00:00Z',
+		completedAt: null,
+		...fields
+	});
+
+	it('lists each sitting with its newest run and groups the runs by sitting', async () => {
+		render(StudySession, {
+			output: studyOutput({
+				kind: 'session',
+				study: {
+					plan,
+					voiceId: 'v',
+					voiceName: 'Voice',
+					speechModelId: 'm',
+					speechModelName: 'Model',
+					characters: 0
+				}
+			}),
+			runs: [
+				run({ id: 'run-2', partIndex: 1, segmentIndex: 2, answers: [answer(1)] }),
+				run({ id: 'run-1', status: 'complete', answers: [answer(0)] })
+			],
+			materials: [],
+			onRefresh: () => {}
+		});
+		await expect.element(page.getByText('1. Membranes').first()).toBeVisible();
+		await expect.element(page.getByText('Finished')).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Start 1. Membranes' })).toBeVisible();
+		await expect.element(page.getByText('1 of 2 answered')).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Resume Part 1 · Osmosis' }))
+			.toBeVisible();
+		await expect.element(page.getByText('0 of 1 answered')).toBeVisible();
+		await expect
+			.element(page.getByRole('heading', { name: '2. Transport · Part 1: Osmosis' }))
+			.toBeVisible();
 	});
 });
 
@@ -795,14 +992,14 @@ describe('Resumable source processing', () => {
 });
 
 describe('Interrupted study tool creation', () => {
-	it('shows saved chapters and the reported reset, then resumes the existing job', async () => {
+	it('shows saved sections and the reported reset, then resumes the existing job', async () => {
 		const lesson: Job = {
 			id: 'lesson-1',
 			projectId: 'project-1',
 			materialId: null,
 			kind: 'lesson',
 			status: 'failed',
-			checkpoint: { unit: 'chapters', saved: 2, total: 5, next: 3 },
+			checkpoint: { unit: 'sections', saved: 2, total: 5, next: 3 },
 			limit: { provider: 'Claude', resetsAt: '2026-11-30T21:20:00Z' },
 			progress: '',
 			error: 'Interrupted',
@@ -826,9 +1023,9 @@ describe('Interrupted study tool creation', () => {
 		await page.getByText('Interrupted jobs (2)').click();
 		const row = page.getByRole('listitem').filter({ hasText: 'Lesson' });
 		await expect
-			.element(row.getByText('Outline saved · 2 of 5 chapters saved · 3 remaining'))
+			.element(row.getByText('Outline saved · 2 of 5 sections saved · 3 remaining'))
 			.toBeVisible();
-		await expect.element(row.getByText('Resume from chapter 3.')).toBeVisible();
+		await expect.element(row.getByText('Resume from section 3.')).toBeVisible();
 		await expect
 			.element(row.getByText('Claude usage limit reached.', { exact: false }))
 			.toBeVisible();

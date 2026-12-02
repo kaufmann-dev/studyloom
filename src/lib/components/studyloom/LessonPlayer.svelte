@@ -11,7 +11,14 @@
 		Play,
 		RotateCcw
 	} from '@lucide/svelte';
-	import type { LessonAnswer, Material, StudyOutput } from '#lib/domain.js';
+	import {
+		chapterSections,
+		lessonSections,
+		type LessonAnswer,
+		type LessonSection,
+		type Material,
+		type StudyOutput
+	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Progress } from '#lib/components/ui/progress/index.js';
@@ -27,8 +34,8 @@
 	import QuestionCard from './QuestionCard.svelte';
 
 	/**
-	 * A lesson: chapters and sections to move through freely or in order, each section explaining
-	 * on slides before it asks its questions.
+	 * A lesson: chapters (divided into parts when they are large) and sections to move through
+	 * freely or in order, each section explaining on slides before it asks its questions.
 	 */
 	let {
 		output,
@@ -48,6 +55,18 @@
 	);
 	const project = getProject();
 	const { lesson } = session;
+	/** Each chapter's parts with their sections, numbered within the chapter as the session does. */
+	const outline = lesson.chapters.map((chapter) => {
+		let next = 0;
+		return {
+			chapter,
+			sections: chapterSections(chapter),
+			parts: chapter.parts.map((part) => ({
+				part,
+				sections: part.sections.map((item) => ({ item, index: next++ }))
+			}))
+		};
+	});
 	let contentsOpen = $state(false);
 	let confirmingReset = $state(false);
 	let step = $derived(session.step);
@@ -55,11 +74,18 @@
 	let question = $derived(session.question);
 	let answer = $derived(question && session.answerOf(question.id));
 	let feedback = $derived(question ? session.feedbackOf(question) : '');
-	let total = $derived(session.score(lesson.chapters.flatMap((chapter) => chapter.sections)));
+	let total = $derived(session.score(lessonSections(lesson)));
+	/** The chapter above the section, and its part when the chapter is divided. */
+	let place = $derived(
+		`${step.chapter + 1}. ${session.chapter.title}` +
+			(session.partCount > 1
+				? ` · Part ${step.part + 1} of ${session.partCount}: ${session.part.title}`
+				: '')
+	);
 	/** Sections with a question that is open or not fully right, to offer at the end. */
 	let toRevisit = $derived(
-		lesson.chapters.flatMap((chapter, c) =>
-			chapter.sections
+		outline.flatMap((entry, c) =>
+			entry.sections
 				.map((item, s) => ({ chapter: c, section: s, item }))
 				.filter(({ item }) =>
 					item.questions.some((q) => session.answerOf(q.id)?.result.state !== 'correct')
@@ -67,6 +93,8 @@
 		)
 	);
 	const imageUrl = (id: string) => `/api/outputs/${output.id}/images/${id}`;
+	const doneOf = (sections: LessonSection[]) =>
+		sections.filter((item) => session.isDone(item)).length;
 
 	function open(chapter: number, sectionIndex: number) {
 		session.goTo(chapter, sectionIndex);
@@ -90,6 +118,34 @@
 
 <svelte:window onkeydown={keys} />
 
+{#snippet sectionLink(c: number, s: number, item: LessonSection, here: boolean)}
+	<li>
+		<button
+			type="button"
+			class={[
+				'flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/50',
+				here && 'bg-muted font-medium'
+			]}
+			aria-current={here ? 'step' : undefined}
+			onclick={() => open(c, s)}
+		>
+			<span class="mt-0.5 size-4 shrink-0">
+				{#if session.isDone(item)}
+					<Check class="size-4 text-primary" aria-label="Done" />
+				{/if}
+			</span>
+			<span class="min-w-0 break-words">{item.title}</span>
+		</button>
+	</li>
+{/snippet}
+
+{#snippet points(sections: LessonSection[])}
+	{@const score = session.score(sections)}
+	<span class="shrink-0 text-muted-foreground tabular-nums">
+		{score.possible ? `${score.earned} / ${score.possible}` : 'No questions'}
+	</span>
+{/snippet}
+
 {#snippet contents()}
 	<div class="space-y-4">
 		<div class="space-y-1.5">
@@ -102,34 +158,40 @@
 			</p>
 		</div>
 		<nav aria-label="Lesson contents" class="space-y-1">
-			{#each lesson.chapters as chapter, c (chapter.id)}
+			{#each outline as { chapter, sections, parts }, c (chapter.id)}
 				{@const current = !session.finished && step.chapter === c}
 				<details open={current}>
 					<summary class="cursor-pointer py-1.5 text-sm font-medium">
 						{c + 1}. {chapter.title}
+						<span class="ml-1 text-xs font-normal text-muted-foreground tabular-nums">
+							{doneOf(sections)}/{sections.length}
+						</span>
 					</summary>
 					<ul class="mb-2 ml-1 border-l">
-						{#each chapter.sections as item, s (item.id)}
-							{@const here = current && step.section === s}
-							<li>
-								<button
-									type="button"
-									class={[
-										'flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/50',
-										here && 'bg-muted font-medium'
-									]}
-									aria-current={here ? 'step' : undefined}
-									onclick={() => open(c, s)}
-								>
-									<span class="mt-0.5 size-4 shrink-0">
-										{#if session.isDone(item)}
-											<Check class="size-4 text-primary" aria-label="Done" />
-										{/if}
-									</span>
-									<span class="min-w-0 break-words">{item.title}</span>
-								</button>
-							</li>
-						{/each}
+						{#if parts.length > 1}
+							{#each parts as { part, sections: items }, p (part.id)}
+								{@const partSections = items.map(({ item }) => item)}
+								<li>
+									<p
+										class="flex items-baseline justify-between gap-2 px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground"
+									>
+										<span class="min-w-0 break-words">Part {p + 1} · {part.title}</span>
+										<span class="shrink-0 tabular-nums">
+											{doneOf(partSections)}/{partSections.length}
+										</span>
+									</p>
+									<ul>
+										{#each items as { item, index } (item.id)}
+											{@render sectionLink(c, index, item, current && step.section === index)}
+										{/each}
+									</ul>
+								</li>
+							{/each}
+						{:else}
+							{#each sections as item, s (item.id)}
+								{@render sectionLink(c, s, item, current && step.section === s)}
+							{/each}
+						{/if}
 					</ul>
 				</details>
 			{/each}
@@ -239,13 +301,24 @@
 				</div>
 				{#if total.possible}
 					<ul class="divide-y border">
-						{#each lesson.chapters as chapter, c (chapter.id)}
-							{@const score = session.score(chapter.sections)}
-							<li class="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
-								<span class="min-w-0 truncate">{c + 1}. {chapter.title}</span>
-								<span class="shrink-0 text-muted-foreground tabular-nums">
-									{score.possible ? `${score.earned} / ${score.possible}` : 'No questions'}
-								</span>
+						{#each outline as { chapter, sections, parts }, c (chapter.id)}
+							<li class="px-4 py-2.5 text-sm">
+								<div class="flex items-center justify-between gap-3">
+									<span class="min-w-0 truncate">{c + 1}. {chapter.title}</span>
+									{@render points(sections)}
+								</div>
+								{#if parts.length > 1}
+									<ul class="mt-1.5 space-y-1 pl-4">
+										{#each parts as { part, sections: items }, p (part.id)}
+											<li class="flex items-center justify-between gap-3 text-xs">
+												<span class="min-w-0 truncate text-muted-foreground">
+													Part {p + 1} · {part.title}
+												</span>
+												{@render points(items.map(({ item }) => item))}
+											</li>
+										{/each}
+									</ul>
+								{/if}
 							</li>
 						{/each}
 					</ul>
@@ -273,9 +346,7 @@
 			</section>
 		{:else}
 			<header class="space-y-2">
-				<p class="text-xs text-muted-foreground">
-					{step.chapter + 1}. {session.chapter.title}
-				</p>
+				<p class="text-xs text-muted-foreground">{place}</p>
 				<h3 class="text-lg leading-snug font-semibold">{section.title}</h3>
 				<div class="flex flex-wrap gap-1" role="group" aria-label="Steps of this section">
 					{#each session.sectionSteps as item (item.position)}
