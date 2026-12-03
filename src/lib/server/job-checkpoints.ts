@@ -69,11 +69,13 @@ async function fileCounts(summary: FileSummary | undefined) {
 	);
 }
 
-/** The sections a staged job has written so far, by its plan. */
-function writtenSections({ outline, batches }: Plan<unknown>) {
+/** The sections a staged job has written so far, by its plan, and the batch it writes next. */
+function writtenSections({ outline, batches }: Plan<unknown>): JobCheckpoint | undefined {
 	if (!outline) return;
 	const all = sectionBatches(outline);
-	return ordered('sections', sectionsIn(all, batches.length), sectionsIn(all, all.length));
+	const point = ordered('sections', sectionsIn(all, batches.length), sectionsIn(all, all.length));
+	const last = sectionsIn(all, batches.length + 1);
+	return point.next !== null && last > point.next ? { ...point, last } : point;
 }
 const outlined = (job: Job) =>
 	cachedSummary(planPath(job.id), async () => writtenSections(await readPlan(job.id, z.unknown())));

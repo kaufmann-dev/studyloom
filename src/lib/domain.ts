@@ -1136,6 +1136,8 @@ export interface JobCheckpoint {
 	total: number;
 	/** One-based index of the first missing unit in processing order. */
 	next: number | null;
+	/** The last unit written together with `next`, when several are written in one step. */
+	last?: number;
 }
 export interface Job {
 	id: string;

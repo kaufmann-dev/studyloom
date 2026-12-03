@@ -999,7 +999,7 @@ describe('Interrupted study tool creation', () => {
 			materialId: null,
 			kind: 'lesson',
 			status: 'failed',
-			checkpoint: { unit: 'sections', saved: 2, total: 5, next: 3 },
+			checkpoint: { unit: 'sections', saved: 2, total: 5, next: 3, last: 5 },
 			limit: { provider: 'Claude', resetsAt: '2026-11-30T21:20:00Z' },
 			progress: '',
 			error: 'Interrupted',
@@ -1024,6 +1024,9 @@ describe('Interrupted study tool creation', () => {
 		const row = page.getByRole('listitem').filter({ hasText: 'Lesson' });
 		await expect
 			.element(row.getByText('Outline saved · 2 of 5 sections saved · 3 remaining'))
+			.toBeVisible();
+		await expect
+			.element(row.getByText('Interrupted while writing sections 3–5 of 5'))
 			.toBeVisible();
 		await expect.element(row.getByText('Resume from section 3.')).toBeVisible();
 		await expect

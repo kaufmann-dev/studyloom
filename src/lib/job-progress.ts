@@ -59,7 +59,11 @@ export function jobProgressLines(job: Job) {
 		const count = `${point.saved} of ${point.total} ${point.total === 1 ? unit : point.unit} saved · ${remaining} remaining`;
 		saved = [savedStage(job), count].filter(Boolean).join(' · ');
 		stage =
-			point.next === null ? 'Finishing up' : `${verb} ${unit} ${point.next} of ${point.total}`;
+			point.next === null
+				? 'Finishing up'
+				: point.last
+					? `${verb} ${point.unit} ${point.next}–${point.last} of ${point.total}`
+					: `${verb} ${unit} ${point.next} of ${point.total}`;
 		resumable = Boolean(savedStage(job) || point.saved || job.review);
 		next = !stopped
 			? ''

@@ -33,7 +33,13 @@ it('reports the sections written, then the first session clip that voicing will 
 			chapters: [{ title: 'One', parts: [{ title: 'One', sections }] }]
 		};
 		await writePlan(job.id, { outline, batches: [] });
-		expect(await jobCheckpoint(job)).toEqual({ unit: 'sections', saved: 0, total: 7, next: 1 });
+		expect(await jobCheckpoint(job)).toEqual({
+			unit: 'sections',
+			saved: 0,
+			total: 7,
+			next: 1,
+			last: 6
+		});
 		await writePlan(job.id, { outline, batches: [{ segments: [] }] });
 		expect(await jobCheckpoint(job)).toEqual({ unit: 'sections', saved: 6, total: 7, next: 7 });
 		const directory = audioDir(job.id);
