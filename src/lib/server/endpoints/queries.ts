@@ -1,8 +1,14 @@
 import { error } from '@sveltejs/kit';
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { db, type Transaction } from '../db';
 import * as t from '../db/schema';
 import { settleJobTarget } from '../jobs';
+import { removeAudioFiles } from '../audio';
+import { dataDir } from '../config';
+import { removeOutputFiles } from '../outline';
+import { isMissingFile } from '../voicing';
 import { idSchema } from '../../domain';
 
 export const visibleTask = sql`not exists (select 1 from ${t.tasks} as closing where closing.moodle_opening_id = ${t.tasks.id})`;
@@ -14,6 +20,31 @@ export const jobIsActive = inArray(t.jobs.status, ['queued', 'running']);
 export const jobIsInterrupted = inArray(t.jobs.status, ['paused', 'failed', 'cancelled']);
 /** Generation jobs keep files under their own id (speech, plans, images), which their output takes over. */
 export const JOBS_WITH_FILES = ['audio', 'session', 'quiz', 'lesson'] as const;
+/**
+ * Removes the folders under DATA_DIR/audio and DATA_DIR/outputs that belong to no output and no
+ * job, such as those of deleted audio summaries. The folders are listed before the ids are read,
+ * and a job's row is written before its folder, so a new job's folder is never taken.
+ */
+export async function removeOrphanFiles() {
+	const listed = await Promise.all(
+		['audio', 'outputs'].map((folder) =>
+			readdir(join(dataDir(), folder)).catch((cause) => {
+				if (isMissingFile(cause)) return [];
+				throw cause;
+			})
+		)
+	);
+	const ids = [...new Set(listed.flat())].filter((name) => idSchema.safeParse(name).success);
+	if (!ids.length) return;
+	const [outputs, jobs] = await Promise.all([
+		db().select({ id: t.outputs.id }).from(t.outputs).where(inArray(t.outputs.id, ids)),
+		db().select({ id: t.jobs.id }).from(t.jobs).where(inArray(t.jobs.id, ids))
+	]);
+	const kept = new Set([...outputs, ...jobs].map((row) => row.id));
+	await Promise.all(
+		ids.filter((id) => !kept.has(id)).flatMap((id) => [removeAudioFiles(id), removeOutputFiles(id)])
+	);
+}
 
 export async function findProject(id: string | undefined) {
 	const [row] = await db()

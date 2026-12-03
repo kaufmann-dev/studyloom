@@ -3,10 +3,17 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { speak } from './elevenlabs';
-import { clipPath, readManifest, voiceClips, writeManifest, type Manifest } from './voicing';
+import { speak, speakAligned } from './elevenlabs';
+import {
+	clipPath,
+	readManifest,
+	readTiming,
+	voiceClips,
+	writeManifest,
+	type Manifest
+} from './voicing';
 
-vi.mock('./elevenlabs', () => ({ speak: vi.fn() }));
+vi.mock('./elevenlabs', () => ({ speak: vi.fn(), speakAligned: vi.fn() }));
 
 let directory = '';
 beforeEach(async () => {
@@ -15,6 +22,12 @@ beforeEach(async () => {
 	vi.mocked(speak).mockImplementation(async ({ text }) => ({
 		audio: Buffer.from(text),
 		requestId: `req-${text}`
+	}));
+	vi.mocked(speakAligned).mockReset();
+	vi.mocked(speakAligned).mockImplementation(async ({ text }) => ({
+		audio: Buffer.from(text),
+		requestId: `req-${text}`,
+		alignment: text === 'c' ? null : { characters: text, startsMs: [0] }
 	}));
 });
 afterEach(() => rm(directory, { recursive: true, force: true }));
@@ -75,6 +88,27 @@ describe('Voicing clips', () => {
 		expect(vi.mocked(speak)).toHaveBeenCalledTimes(4);
 		expect(vi.mocked(speak).mock.calls[0][0].previousRequestIds).toEqual(['r0']);
 		expect(progress).toHaveBeenNthCalledWith(1, 1, 5);
+	});
+	it('keeps the timings of aligned clips and reuses them after an interruption', async () => {
+		const manifest: Manifest<unknown> = { script: {}, requestIds: {} };
+		vi.mocked(speakAligned).mockImplementationOnce(async () => ({
+			audio: Buffer.from('a'),
+			requestId: 'r0',
+			alignment: { characters: 'a', startsMs: [40] }
+		}));
+		vi.mocked(speakAligned).mockRejectedValueOnce(new Error('credits'));
+		await expect(
+			voiceClips(directory, manifest, clips, { ...options(), aligned: true })
+		).rejects.toThrow('credits');
+		vi.mocked(speakAligned).mockClear();
+		await voiceClips(directory, manifest, clips, { ...options(), aligned: true });
+		expect(vi.mocked(speakAligned)).toHaveBeenCalledTimes(4);
+		expect(vi.mocked(speak)).not.toHaveBeenCalled();
+		expect(await voiced()).toEqual(['a', 'b', 'c', 'd', 'e']);
+		expect(await readTiming(directory, '000')).toEqual({ characters: 'a', startsMs: [40] });
+		expect(await readTiming(directory, '001')).toEqual({ characters: 'b', startsMs: [0] });
+		// A clip ElevenLabs gave no timings for keeps empty ones.
+		expect(await readTiming(directory, '002')).toEqual({ characters: '', startsMs: [] });
 	});
 	it('reports a missing manifest as none', async () => {
 		expect(await readManifest(directory, z.unknown())).toBeUndefined();

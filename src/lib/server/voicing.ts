@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { speak, type SpeechFormat } from './elevenlabs';
+import { speak, speakAligned, type Alignment, type SpeechFormat } from './elevenlabs';
 
 /** Writes a file whole or not at all, so an interrupted job never leaves a torn file. */
 export async function writeAtomic(path: string, data: string | Buffer) {
@@ -52,15 +52,28 @@ export interface VoicingOptions {
 	format: SpeechFormat;
 	signal: AbortSignal;
 	progress: (done: number, total: number) => void;
+	/** Also keep when each character of a clip is spoken, in parts/<key>.json. */
+	aligned?: boolean;
 }
 const extension = (format: SpeechFormat) => (format === 'pcm_24000' ? 'pcm' : 'mp3');
 export const clipPath = (directory: string, key: string, format: SpeechFormat) =>
 	join(directory, 'parts', `${key}.${extension(format)}`);
+export const timingPath = (directory: string, key: string) =>
+	join(directory, 'parts', `${key}.json`);
+const timingSchema = z.object({
+	characters: z.string(),
+	startsMs: z.array(z.number())
+});
+/** A clip's character timings; empty when ElevenLabs gave none. */
+export async function readTiming(directory: string, key: string): Promise<Alignment> {
+	return timingSchema.parse(JSON.parse(await readFile(timingPath(directory, key), 'utf8')));
+}
 
 /**
  * Voices every clip in order into its file under parts/. Saved clips are reused, so a retry never
  * pays twice. Each request is conditioned on the last clips in the same voice, and on the next
- * clip's text when that voice speaks again straight away.
+ * clip's text when that voice speaks again straight away. Aligned clips write their timings
+ * before the clip itself, so every saved clip has them.
  */
 export async function voiceClips(
 	directory: string,
@@ -90,7 +103,7 @@ export async function voiceClips(
 			.filter(Boolean)
 			.slice(-3);
 		const next = clips[i + 1];
-		const result = await speak({
+		const input = {
 			text: clip.text,
 			voiceId: clip.voiceId,
 			modelId: options.modelId,
@@ -98,7 +111,14 @@ export async function voiceClips(
 			previousRequestIds,
 			nextText: next?.voiceId === clip.voiceId ? next.text : undefined,
 			signal: options.signal
-		});
+		};
+		let result: { audio: Buffer; requestId: string };
+		if (options.aligned) {
+			const { alignment, ...voiced } = await speakAligned(input);
+			const timing: Alignment = alignment ?? { characters: '', startsMs: [] };
+			await writeAtomic(timingPath(directory, clip.key), JSON.stringify(timing));
+			result = voiced;
+		} else result = await speak(input);
 		await writeAtomic(path, result.audio);
 		manifest.requestIds = { ...manifest.requestIds, [clip.key]: result.requestId };
 		await writeManifest(directory, manifest);

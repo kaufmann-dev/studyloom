@@ -81,7 +81,7 @@ describe('optionList', () => {
 		]);
 	});
 	it('shows the style and every voice of audio summaries', () => {
-		const audio = { ...speech, durationMs: 0 };
+		const audio = { ...speech, durationMs: 0, chapters: [] };
 		expect(
 			show({
 				kind: 'audio',

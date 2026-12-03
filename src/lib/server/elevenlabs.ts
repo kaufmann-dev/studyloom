@@ -163,30 +163,72 @@ export interface SpeechRequest {
 	nextText?: string;
 	signal?: AbortSignal;
 }
+const speechPath = (input: SpeechRequest, endpoint = '') =>
+	`/v1/text-to-speech/${encodeURIComponent(input.voiceId)}${endpoint}?output_format=${input.format ?? MP3_FORMAT}`;
+const speechBody = (input: SpeechRequest) =>
+	JSON.stringify({
+		text: input.text,
+		model_id: input.modelId,
+		previous_request_ids: input.previousRequestIds.slice(-3),
+		...(input.nextText ? { next_text: input.nextText } : {})
+	});
 /** Voices one clip, conditioned on the previous requests for smooth joins. */
 export async function speak(input: SpeechRequest) {
 	const format = input.format ?? MP3_FORMAT;
-	const response = await request(
-		`/v1/text-to-speech/${encodeURIComponent(input.voiceId)}?output_format=${format}`,
-		{
-			method: 'POST',
-			headers: {
-				'content-type': 'application/json',
-				accept: format === MP3_FORMAT ? 'audio/mpeg' : 'application/octet-stream'
-			},
-			body: JSON.stringify({
-				text: input.text,
-				model_id: input.modelId,
-				previous_request_ids: input.previousRequestIds.slice(-3),
-				...(input.nextText ? { next_text: input.nextText } : {})
-			}),
-			signal: input.signal,
-			timeoutMs: 120_000
-		}
-	);
+	const response = await request(speechPath(input), {
+		method: 'POST',
+		headers: {
+			'content-type': 'application/json',
+			accept: format === MP3_FORMAT ? 'audio/mpeg' : 'application/octet-stream'
+		},
+		body: speechBody(input),
+		signal: input.signal,
+		timeoutMs: 120_000
+	});
 	const audio = Buffer.from(await response.arrayBuffer());
 	if (!audio.length) throw new Error('ElevenLabs returned no audio. Retry this job.');
 	return { audio, requestId: response.headers.get('request-id') ?? '' };
+}
+/** When each character of a clip's text starts, in milliseconds from the start of the clip. */
+export interface Alignment {
+	characters: string;
+	startsMs: number[];
+}
+const alignedSpeechSchema = z.object({
+	audio_base64: z.string(),
+	alignment: z
+		.object({
+			characters: z.array(z.string()),
+			character_start_times_seconds: z.array(z.number())
+		})
+		.nullish()
+});
+/**
+ * Voices one clip like `speak` and says when each character of the text is spoken, so a
+ * transcript can follow the audio. Without usable timings the alignment is null.
+ */
+export async function speakAligned(input: SpeechRequest) {
+	const response = await request(speechPath(input, '/with-timestamps'), {
+		method: 'POST',
+		headers: { 'content-type': 'application/json', accept: 'application/json' },
+		body: speechBody(input),
+		signal: input.signal,
+		timeoutMs: 120_000
+	});
+	const requestId = response.headers.get('request-id') ?? '';
+	const body = alignedSpeechSchema.safeParse(await response.json().catch(() => undefined));
+	if (!body.success) throw new Error('ElevenLabs returned an unexpected response. Retry this job.');
+	const audio = Buffer.from(body.data.audio_base64, 'base64');
+	if (!audio.length) throw new Error('ElevenLabs returned no audio. Retry this job.');
+	const timings = body.data.alignment;
+	const alignment: Alignment | null =
+		timings && timings.characters.length === timings.character_start_times_seconds.length
+			? {
+					characters: timings.characters.join(''),
+					startsMs: timings.character_start_times_seconds.map((s) => Math.round(s * 1000))
+				}
+			: null;
+	return { audio, requestId, alignment };
 }
 /**
  * Streams one sentence of live speech as 24 kHz signed 16-bit mono PCM. Failures before the

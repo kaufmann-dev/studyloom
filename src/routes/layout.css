@@ -24,6 +24,9 @@
 	--accent-foreground: oklch(0.205 0 0);
 	--destructive: oklch(0.577 0.245 27.325);
 	--warning: oklch(0.555 0.163 48.998);
+	/* Speakers of an audio summary: the narrator or tutor, and the learner. */
+	--tutor: oklch(0.5 0.134 242.749);
+	--learner: oklch(0.5 0.16 300);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
 	--ring: oklch(0.708 0 0);
@@ -60,6 +63,8 @@
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
 	--warning: oklch(0.828 0.189 84.429);
+	--tutor: oklch(0.75 0.11 240);
+	--learner: oklch(0.75 0.13 300);
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
@@ -99,6 +104,8 @@
 	--color-border: var(--border);
 	--color-destructive: var(--destructive);
 	--color-warning: var(--warning);
+	--color-tutor: var(--tutor);
+	--color-learner: var(--learner);
 	--color-accent-foreground: var(--accent-foreground);
 	--color-accent: var(--accent);
 	--color-muted-foreground: var(--muted-foreground);

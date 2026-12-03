@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { open, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { open, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dataDir } from './config';
 import { idSchema, type AudioScript } from '../domain';
-import { writeAtomic } from './voicing';
 /** Every speech request asks for constant-bitrate MP3 at this rate. */
 export const MP3_FORMAT = 'mp3_44100_128';
 const MP3_KBPS = 128;
@@ -62,7 +61,8 @@ export const mp3Body = (part: Buffer) => stripHeaderFrames(stripId3(part));
  * Joins MP3 part files into one file: constant-bitrate frames play back to back, so parts join
  * byte for byte, with silence after a part where `pauseAfterMs` asks for it. Parts are read one
  * at a time, so a long summary never sits in memory whole, and the file appears only complete.
- * Returns the byte offset each part starts at and the length of the file.
+ * Returns the byte offsets where each part starts and where its audio ends (before its pause), and
+ * the length of the file.
  */
 export async function joinMp3(
 	target: string,
@@ -72,6 +72,7 @@ export async function joinMp3(
 	const temporary = `${target}.${randomUUID()}.tmp`;
 	const file = await open(temporary, 'w', 0o600);
 	const starts: number[] = [];
+	const ends: number[] = [];
 	let bytes = 0;
 	try {
 		let header: Buffer | undefined;
@@ -80,9 +81,14 @@ export async function joinMp3(
 			header ??= firstFrameHeader(part);
 			const pause = pauseAfterMs(i);
 			starts.push(bytes);
-			for (const chunk of pause ? [mp3Body(part), silenceMp3(pause, header)] : [mp3Body(part)]) {
-				await file.write(chunk);
-				bytes += chunk.length;
+			const body = mp3Body(part);
+			await file.write(body);
+			bytes += body.length;
+			ends.push(bytes);
+			if (pause) {
+				const silence = silenceMp3(pause, header);
+				await file.write(silence);
+				bytes += silence.length;
 			}
 		}
 		await file.close();
@@ -92,22 +98,7 @@ export async function joinMp3(
 		throw error;
 	}
 	await rename(temporary, target);
-	return { starts, bytes };
-}
-/**
- * Removes the header frames that summaries joined before `stripHeaderFrames` existed still hold,
- * so iOS shows their whole length. Files without one are left untouched.
- */
-export async function repairAudioSummaries() {
-	const ids = await readdir(join(dataDir(), 'audio')).catch(() => []);
-	for (const id of ids) {
-		if (!idSchema.safeParse(id).success) continue;
-		const file = audioFile(id);
-		const data = await readFile(file).catch(() => undefined);
-		if (!data) continue;
-		const repaired = stripHeaderFrames(data);
-		if (repaired !== data) await writeAtomic(file, repaired);
-	}
+	return { starts, ends, bytes };
 }
 /** Spoken characters per minute, roughly: 150 words of six characters. */
 const CHARACTERS_PER_MINUTE = 900;

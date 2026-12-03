@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import type { Attachment } from 'svelte/attachments';
 	import { Copy, Download } from '@lucide/svelte';
 	import type {
 		ClaudeModel,
@@ -13,8 +12,10 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { createPoller } from '#lib/polling.js';
 	import { quizMarkdown } from '#lib/quiz-export.js';
+	import { playingTime } from '#lib/sources.js';
 	import { optionList } from '#lib/study-tools.js';
 	import { api, copyText, dateLabel, downloadText, errorText, plural } from '#lib/ui.js';
+	import AudioSummary from './AudioSummary.svelte';
 	import Citations from './Citations.svelte';
 	import LessonPlayer from './LessonPlayer.svelte';
 	import ErrorAlert from './ErrorAlert.svelte';
@@ -43,24 +44,6 @@
 	};
 	let data = $state.raw<OutputData | null>(null);
 	let error = $state('');
-	/** The audio summary's player, while it is on the page. */
-	let player: HTMLAudioElement | undefined;
-	const keepPlayer: Attachment<HTMLAudioElement> = (node) => {
-		player = node;
-		return () => {
-			player = undefined;
-		};
-	};
-	function duration(ms: number) {
-		const seconds = Math.round(ms / 1000);
-		return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-	}
-	/** Plays an audio summary from where a chapter or part starts. */
-	function playFrom(ms: number) {
-		if (!player) return;
-		player.currentTime = ms / 1000;
-		void player.play().catch(() => {});
-	}
 	let exported = $derived.by(() => {
 		if (!data) return '';
 		const { title, quiz, content } = data.output;
@@ -93,7 +76,9 @@
 	{@const { output } = data}
 	{@const quiz = output.kind === 'quiz'}
 	{@const audioUrl = `/api/outputs/${output.id}/audio`}
-	<article class={['space-y-6', output.kind !== 'lesson' && 'max-w-5xl']}>
+	<article
+		class={['space-y-6', output.kind !== 'lesson' && output.kind !== 'audio' && 'max-w-5xl']}
+	>
 		<div>
 			<div class="flex items-start gap-2">
 				<h2 class="min-w-0 text-xl leading-snug font-semibold break-words">{output.title}</h2>
@@ -103,7 +88,7 @@
 				{[
 					dateLabel(output.createdAt),
 					plural(output.materialIds.length, 'source'),
-					...(output.audio ? [duration(output.audio.durationMs)] : [])
+					...(output.audio ? [playingTime(output.audio.durationMs)] : [])
 				].join(' · ')}
 			</p>
 			<dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
@@ -115,48 +100,6 @@
 				{/each}
 			</dl>
 		</div>
-		{#if output.audio}
-			{@const chapters = output.audio.chapters ?? []}
-			<audio {@attach keepPlayer} controls preload="metadata" src={audioUrl} class="w-full"></audio>
-			{#if chapters.length > 1}
-				<nav aria-label="Audio chapters">
-					<ol class="divide-y border text-sm">
-						{#each chapters as chapter, c (chapter.startMs)}
-							<li>
-								<button
-									type="button"
-									class="w-full px-3 py-1.5 text-left hover:bg-muted/50"
-									onclick={() => playFrom(chapter.startMs)}
-								>
-									{c + 1}. {chapter.title} ·
-									<span class="text-muted-foreground tabular-nums">
-										{duration(chapter.startMs)}
-									</span>
-								</button>
-								{#if chapter.parts.length > 1}
-									<ol class="pb-1 pl-6">
-										{#each chapter.parts as part (part.startMs)}
-											<li>
-												<button
-													type="button"
-													class="w-full px-3 py-1 text-left text-xs hover:bg-muted/50"
-													onclick={() => playFrom(part.startMs)}
-												>
-													{part.title} ·
-													<span class="text-muted-foreground tabular-nums">
-														{duration(part.startMs)}
-													</span>
-												</button>
-											</li>
-										{/each}
-									</ol>
-								{/if}
-							</li>
-						{/each}
-					</ol>
-				</nav>
-			{/if}
-		{/if}
 		<div class="flex flex-wrap gap-2">
 			{#if output.audio}
 				<Button variant="outline" size="sm" href={`${audioUrl}?download`}>
@@ -190,6 +133,10 @@
 			<StudySession {output} runs={data.runs} {materials} onRefresh={() => poller.run()} />
 		{:else if quiz}
 			<Attempt {output} attempts={data.attempts} {materials} onRefresh={() => poller.run()} />
+		{:else if output.audio}
+			{#key output.id}
+				<AudioSummary {output} audio={output.audio} {materials} />
+			{/key}
 		{:else}
 			<Markdown text={output.content} class="leading-7" />
 			<Citations projectId={output.projectId} citations={output.citations} {materials} />

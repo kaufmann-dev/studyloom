@@ -1033,13 +1033,32 @@ export interface AudioInfo {
 	speechModelName: string;
 	durationMs: number;
 	characters: number;
-	/** Where each chapter and part starts; empty for summaries made before chapters were marked. */
-	chapters?: AudioChapter[];
+	/** The script along the outline, with the time every sentence is spoken. */
+	chapters: AudioChapter[];
 }
 export interface AudioChapter {
 	title: string;
 	startMs: number;
-	parts: { title: string; startMs: number }[];
+	parts: AudioPart[];
+}
+export interface AudioPart {
+	title: string;
+	startMs: number;
+	turns: AudioTurn[];
+}
+/** One speaker's turn; times are milliseconds from the start of the summary. */
+export interface AudioTurn {
+	speaker: string;
+	/** At least one, in spoken order. */
+	sentences: AudioSentence[];
+	/** Where the turn's speech ends. */
+	endMs: number;
+	/** The pause for thinking the script asked for after the turn; 0 for none. */
+	pauseMs: number;
+}
+export interface AudioSentence {
+	text: string;
+	startMs: number;
 }
 export interface StudyInfo {
 	plan: StudyPlan;

@@ -99,11 +99,13 @@ describe('MP3 header frames', () => {
 			const paths = parts.map((_, i) => join(directory, `${i}.mp3`));
 			await Promise.all(parts.map((part, i) => writeFile(paths[i], part)));
 			const target = join(directory, 'summary.mp3');
-			const { starts, bytes } = await joinMp3(target, paths, (i) => (i === 0 ? 1000 : 0));
+			const { starts, ends, bytes } = await joinMp3(target, paths, (i) => (i === 0 ? 1000 : 0));
 			const pause = silenceMp3(1000, mono);
 			const joined = Buffer.concat([audio, pause, between, audio]);
 			expect(await readFile(target)).toEqual(joined);
 			expect(starts).toEqual([0, audio.length + pause.length, joined.length - audio.length]);
+			// A part's audio ends before the pause after it.
+			expect(ends).toEqual([audio.length, joined.length - audio.length, joined.length]);
 			expect(bytes).toBe(joined.length);
 			// The file appears whole; nothing temporary is left behind.
 			expect((await readdir(directory)).filter((name) => name.endsWith('.tmp'))).toEqual([]);

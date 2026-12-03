@@ -14,7 +14,7 @@ import {
 	studyAnswers
 } from './db/schema';
 import { silenceMp3 } from './audio';
-import { speak, speechCatalog } from './elevenlabs';
+import { speak, speakAligned, speechCatalog } from './elevenlabs';
 import { startWorkers } from './jobs';
 import { claudeRun } from './claude';
 import { outputDir } from './outline';
@@ -29,6 +29,7 @@ vi.mock('./claude', async (importOriginal) => ({
 vi.mock('./elevenlabs', () => ({
 	speechCatalog: vi.fn(),
 	speak: vi.fn(),
+	speakAligned: vi.fn(),
 	transcribeFile: vi.fn(),
 	requireTranscription: vi.fn()
 }));
@@ -64,6 +65,15 @@ const chapters = (materialId: string, titles: string[]) => ({
 // Parts start with a real frame header, because silence is written in the parts' own format.
 const HEADER = Buffer.from([0xff, 0xfb, 0x90, 0xc4]);
 const part = (tag: string) => Buffer.concat([HEADER, Buffer.from(tag)]);
+/** A voiced turn of 200 ms whose characters are spoken one millisecond apart. */
+const spoken = (tag: string) => Buffer.concat([HEADER, Buffer.from(tag), Buffer.alloc(3200)]);
+const aligned = (tag: string, requestId: string, text: string) => ({
+	audio: spoken(tag),
+	requestId,
+	alignment: { characters: text, startsMs: [...text].map((_, i) => i) }
+});
+/** The playing time of joined bytes at 128 kbps. */
+const ms = (...buffers: Buffer[]) => Math.round(Buffer.concat(buffers).length / 16);
 async function waitFor(jobId: string, status: string) {
 	for (let i = 0; i < 200; i++) {
 		const [job] = await db().select().from(jobs).where(eq(jobs.id, jobId));
@@ -115,8 +125,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 				.mockResolvedValueOnce(result(chapters(material.id, ['The needle', 'The Earth'])))
 				.mockResolvedValueOnce(result({ turns: turns.slice(0, 2), citations }))
 				.mockResolvedValueOnce(result({ turns: turns.slice(2), citations }));
-			vi.mocked(speak)
-				.mockResolvedValueOnce({ audio: part('one'), requestId: 'req-1' })
+			vi.mocked(speakAligned)
+				.mockResolvedValueOnce(aligned('one', 'req-1', turns[0].text))
 				.mockRejectedValueOnce(new Error('ElevenLabs credits are used up.'));
 
 			// An unknown voice is refused before anything is queued.
@@ -174,43 +184,39 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			await expect(access(join(outputDir(jobId), 'plan.json'))).rejects.toThrow();
 
 			// The retry keeps the script and the first turn's audio.
-			vi.mocked(speak)
-				.mockResolvedValueOnce({ audio: part('two'), requestId: 'req-2' })
-				.mockResolvedValueOnce({ audio: part('three'), requestId: 'req-3' })
-				.mockResolvedValueOnce({ audio: part('four'), requestId: 'req-4' });
+			vi.mocked(speakAligned)
+				.mockResolvedValueOnce(aligned('two', 'req-2', turns[1].text))
+				.mockResolvedValueOnce(aligned('three', 'req-3', turns[2].text))
+				.mockResolvedValueOnce(aligned('four', 'req-4', turns[3].text));
 			expect((await call(`/api/jobs/${jobId}/retry`, { body: {} })).status).toBe(202);
 			const done = await waitFor(jobId, 'succeeded');
 			expect(claudeRun).toHaveBeenCalledTimes(3);
-			expect(speak).toHaveBeenCalledTimes(5);
+			expect(speakAligned).toHaveBeenCalledTimes(5);
+			expect(speak).not.toHaveBeenCalled();
 			// Each voice is stitched only to its own earlier requests.
-			expect(vi.mocked(speak).mock.calls[2][0]).toMatchObject({
+			expect(vi.mocked(speakAligned).mock.calls[2][0]).toMatchObject({
 				text: turns[1].text,
 				voiceId: 'voice1',
 				modelId: 'eleven_v4',
 				previousRequestIds: [],
 				nextText: turns[2].text
 			});
-			expect(vi.mocked(speak).mock.calls[3][0]).toMatchObject({
+			expect(vi.mocked(speakAligned).mock.calls[3][0]).toMatchObject({
 				voiceId: 'voice1',
 				previousRequestIds: ['req-2']
 			});
-			expect(vi.mocked(speak).mock.calls[4][0]).toMatchObject({
+			expect(vi.mocked(speakAligned).mock.calls[4][0]).toMatchObject({
 				voiceId: 'voice2',
 				previousRequestIds: ['req-1']
 			});
 
-			const secondChapter = Buffer.concat([
-				part('one'),
-				silenceMp3(250, HEADER),
-				part('two'),
-				silenceMp3(2000, HEADER)
-			]);
-			const expected = Buffer.concat([
-				secondChapter,
-				part('three'),
-				silenceMp3(250, HEADER),
-				part('four')
-			]);
+			const [one, two, three, four] = ['one', 'two', 'three', 'four'].map(spoken);
+			const breath = silenceMp3(250, HEADER);
+			const think = silenceMp3(2000, HEADER);
+			const firstChapter = [one, breath, two, think];
+			const expected = Buffer.concat([...firstChapter, three, breath, four]);
+			const second = ms(one, breath);
+			const fourth = ms(...firstChapter, three, breath);
 			const [output] = await db().select().from(outputs).where(eq(outputs.id, done.outputId!));
 			expect(output).toMatchObject({
 				kind: 'audio',
@@ -231,13 +237,64 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 					speechModelName: 'Eleven v4',
 					durationMs: Math.round(expected.length / 16),
 					characters: turns.map((turn) => turn.text).join('').length,
-					// Each chapter starts where its first turn starts in the joined file.
+					// Every sentence starts where ElevenLabs timed its first character in its turn.
 					chapters: [
-						{ title: 'The needle', startMs: 0, parts: [{ title: 'The needle', startMs: 0 }] },
+						{
+							title: 'The needle',
+							startMs: 0,
+							parts: [
+								{
+									title: 'The needle',
+									startMs: 0,
+									turns: [
+										{
+											speaker: 'learner',
+											sentences: [{ text: turns[0].text, startMs: 0 }],
+											endMs: ms(one),
+											pauseMs: 0
+										},
+										{
+											speaker: 'tutor',
+											sentences: [
+												{
+													text: 'A magnetised needle lines up with the field of the Earth.',
+													startMs: second
+												},
+												{
+													text: 'Pause and think: why?',
+													startMs: second + turns[1].text.indexOf('Pause')
+												}
+											],
+											endMs: ms(one, breath, two),
+											pauseMs: 2000
+										}
+									]
+								}
+							]
+						},
 						{
 							title: 'The Earth',
-							startMs: Math.round(secondChapter.length / 16),
-							parts: [{ title: 'The Earth', startMs: Math.round(secondChapter.length / 16) }]
+							startMs: ms(...firstChapter),
+							parts: [
+								{
+									title: 'The Earth',
+									startMs: ms(...firstChapter),
+									turns: [
+										{
+											speaker: 'tutor',
+											sentences: [{ text: turns[2].text, startMs: ms(...firstChapter) }],
+											endMs: ms(...firstChapter, three),
+											pauseMs: 0
+										},
+										{
+											speaker: 'learner',
+											sentences: [{ text: turns[3].text, startMs: fourth }],
+											endMs: ms(expected),
+											pauseMs: 0
+										}
+									]
+								}
+							]
 						}
 					]
 				}

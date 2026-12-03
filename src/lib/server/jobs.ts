@@ -85,9 +85,11 @@ import {
 	isMissingFile,
 	manifestPath,
 	readManifest,
+	readTiming,
 	voiceClips,
 	writeManifest
 } from './voicing';
+import { readAlongChapters } from './read-along';
 type Job = typeof t.jobs.$inferSelect;
 export type { Snapshot };
 type Progress = (text: string) => void;
@@ -1025,14 +1027,21 @@ async function createAudio(run: GenerationRun) {
 		modelId: speechModelId,
 		format: MP3_FORMAT,
 		signal,
-		progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`)
+		progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`),
+		aligned: true
 	});
-	const { starts, bytes } = await joinMp3(
+	const { starts, ends, bytes } = await joinMp3(
 		audioFile(job.id),
 		clips.map((clip) => clipPath(directory, clip.key, MP3_FORMAT)),
 		(i) => pauseAfterMs(script, i)
 	);
-	const startMs = (turn: number) => mp3DurationMs(starts[turn]);
+	const voiced = await Promise.all(
+		clips.map(async (clip, i) => ({
+			startMs: mp3DurationMs(starts[i]),
+			endMs: mp3DurationMs(ends[i]),
+			timing: await readTiming(directory, clip.key)
+		}))
+	);
 	await saveOutput(run, {
 		kind: 'audio',
 		title: script.title,
@@ -1046,11 +1055,7 @@ async function createAudio(run: GenerationRun) {
 			speechModelName: String(job.payload.speechModelName || speechModelId),
 			durationMs: mp3DurationMs(bytes),
 			characters: scriptCharacters(script),
-			chapters: script.chapters.map((chapter) => ({
-				title: chapter.title,
-				startMs: startMs(chapter.parts[0].turn),
-				parts: chapter.parts.map((part) => ({ title: part.title, startMs: startMs(part.turn) }))
-			}))
+			chapters: readAlongChapters(script, voiced)
 		}
 	});
 	await Promise.allSettled([

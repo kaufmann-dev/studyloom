@@ -7,6 +7,9 @@
 		value = $bindable(),
 		orientation = 'horizontal',
 		class: className,
+		// The thumbs are what assistive technology reads as sliders, so they carry the name.
+		'aria-label': ariaLabel,
+		'aria-valuetext': ariaValueText,
 		...restProps
 	}: WithoutChildrenOrChild<SliderPrimitive.RootProps> = $props();
 </script>
@@ -43,6 +46,8 @@ get along, so we shut typescript up by casting `value` to `never`.
 			<SliderPrimitive.Thumb
 				data-slot="slider-thumb"
 				index={thumb.index}
+				aria-label={ariaLabel}
+				aria-valuetext={ariaValueText}
 				class="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] select-none hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
 			/>
 		{/each}
