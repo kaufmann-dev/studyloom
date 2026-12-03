@@ -57,23 +57,35 @@ export async function readJson(event: RequestEvent): Promise<unknown> {
 	}
 }
 
-/** Streams a stored file with range support; unknown types are forced to download. */
+/**
+ * Streams a stored file with range support; unknown types are forced to download.
+ * The validators let an interrupted download resume (`If-Range`) instead of starting over.
+ */
 export async function download(event: RequestEvent, path: string, mime: string, name: string) {
 	const info = await stat(path).catch(() => null);
 	if (!info?.isFile()) error(404, 'File is not ready yet.');
 	const contentType = MIME_TYPE.test(mime) ? mime : 'application/octet-stream';
 	const inline = INLINE_TYPES.test(contentType) && !event.url.searchParams.has('download');
+	const etag = `"${info.size.toString(36)}-${Math.floor(info.mtimeMs).toString(36)}"`;
+	const lastModified = info.mtime.toUTCString();
 	const headers: Record<string, string> = {
 		'content-type': inline ? contentType : 'application/octet-stream',
 		'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(name)}`,
 		'accept-ranges': 'bytes',
+		etag,
+		'last-modified': lastModified,
 		'x-content-type-options': 'nosniff',
 		'content-security-policy': "sandbox; default-src 'none'",
 		'cache-control': 'private, no-store'
 	};
 	const unsatisfiable = () =>
 		new Response(null, { status: 416, headers: { 'content-range': `bytes */${info.size}` } });
-	const range = event.request.headers.get('range');
+	const ifRange = event.request.headers.get('if-range');
+	// A range of a changed file would corrupt the resumed download, so send the whole file.
+	const range =
+		ifRange && ifRange !== etag && ifRange !== lastModified
+			? null
+			: event.request.headers.get('range');
 	let start = 0;
 	let end = info.size - 1;
 	let status = 200;
@@ -91,7 +103,9 @@ export async function download(event: RequestEvent, path: string, mime: string, 
 	}
 	headers['content-length'] = String(Math.max(0, end - start + 1));
 	return new Response(
-		info.size ? (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream) : null,
+		info.size && event.request.method !== 'HEAD'
+			? (Readable.toWeb(createReadStream(path, { start, end })) as ReadableStream)
+			: null,
 		{ status, headers }
 	);
 }

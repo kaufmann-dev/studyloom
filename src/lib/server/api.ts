@@ -45,7 +45,8 @@ const resources = new Map<string, Handler>(
 
 /** Dispatches every authenticated `/api/<resource>/<id>/<action>/<seq>` request. */
 export async function api(event: RequestEvent) {
-	const method = event.request.method;
+	// HEAD is answered like GET; the server sends the headers without the body.
+	const method = event.request.method === 'HEAD' ? 'GET' : event.request.method;
 	const [resource, id, action, seq] = event.url.pathname.slice(5).split('/').filter(Boolean);
 	if (resource === 'health' && method === 'GET') return Response.json({ status: 'ok' });
 	if (!event.locals.session) error(401, 'Please sign in.');
