@@ -4,6 +4,7 @@ import {
 	figuresIn,
 	sectionBatches,
 	sectionsIn,
+	studyMaterial,
 	useOutputImages,
 	validateOutline,
 	type Outline,
@@ -115,5 +116,35 @@ describe('figures in generated text', () => {
 		expect(() => figuresIn('![x](asset:22222222-2222-4222-8222-222222222222)', snapshot)).toThrow(
 			'not a figure'
 		);
+	});
+});
+
+describe('study material', () => {
+	const pictured: Snapshot = [
+		{
+			...snapshot[0],
+			chunks: [
+				...snapshot[0].chunks,
+				{
+					locator: 'page:4',
+					kind: 'text',
+					text: `Before.\n\n![Cycle](asset:${figure})\n\nThe cycle of money and goods.`
+				}
+			]
+		}
+	];
+	it('keeps the sources as they are when both are used', () => {
+		expect(studyMaterial(pictured, { exercises: true, figures: true })).toEqual(pictured);
+	});
+	it('leaves out exercises with their solutions', () => {
+		const [source] = studyMaterial(pictured, { exercises: false, figures: true });
+		expect(source.chunks.map((chunk) => chunk.locator)).toEqual(['page:1', 'page:2', 'page:4']);
+		expect(source.figures).toEqual(pictured[0].figures);
+	});
+	it('leaves out figures and their references', () => {
+		const [source] = studyMaterial(pictured, { exercises: true, figures: false });
+		expect(source.figures).toEqual([]);
+		expect(source.chunks).toHaveLength(6);
+		expect(source.chunks.at(-1)!.text).toBe('Before.\n\n\n\nThe cycle of money and goods.');
 	});
 });

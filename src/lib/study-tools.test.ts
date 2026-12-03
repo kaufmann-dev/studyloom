@@ -41,6 +41,25 @@ describe('optionList', () => {
 		).toContain('Question types: Multiple choice, Written answer');
 		expect(show({ kind: 'quiz' })).toEqual(['Model: Opus']);
 	});
+	it('shows whether exercises and figures of the sources were used', () => {
+		expect(
+			show({
+				kind: 'quiz',
+				options: {
+					coverage: 'standard',
+					questionStyles: ['choice'],
+					sourceExercises: false,
+					sourceFigures: true
+				}
+			})
+		).toEqual([
+			'Model: Opus',
+			'Coverage: Standard',
+			'Question types: Multiple choice',
+			'Exercises from your sources: Left out',
+			'Figures from your sources: Used'
+		]);
+	});
 	it('shows the style and every voice of audio summaries', () => {
 		const audio = { ...speech, durationMs: 0 };
 		expect(

@@ -20,7 +20,7 @@ import { removeAudioFiles } from '../audio';
 import { speechCatalog } from '../elevenlabs';
 import { requireIllustrations } from '../gemini';
 import { sourceSnapshot } from '../jobs';
-import { removeOutputFiles } from '../outline';
+import { removeOutputFiles, studyMaterial } from '../outline';
 import { validateModel } from '../claude';
 import { addPastedText, addWebSource } from '../sources';
 import { removeMaterialFiles } from '../storage';
@@ -308,7 +308,16 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 			? await audioChoice(input.kind === 'audio' ? input : { ...input, audioStyle: 'narration' })
 			: {};
 		if (input.kind === 'lesson' && input.illustrations) requireIllustrations();
-		const snapshot = await sourceSnapshot(id, input.materialIds);
+		const sources = await sourceSnapshot(id, input.materialIds);
+		const snapshot =
+			input.kind === 'quiz' || input.kind === 'lesson'
+				? studyMaterial(sources, { exercises: input.sourceExercises, figures: input.sourceFigures })
+				: sources;
+		if (snapshot.every((source) => !source.chunks.length))
+			throw new ClientError(
+				400,
+				'The selected sources hold only exercises. Turn on Use exercises from your sources.'
+			);
 		const job = await db().transaction(async (tx) => {
 			if (!(await lockProject(tx, id))) error(404, 'Project not found.');
 			const [job] = await tx

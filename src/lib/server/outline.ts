@@ -86,6 +86,24 @@ export const sourceExercises = (snapshot: Snapshot) =>
 			.filter((chunk) => chunk.kind === 'exercise')
 			.map((chunk) => ({ materialId: source.id, locator: chunk.locator }))
 	);
+/**
+ * The sources as a quiz or lesson may use them: without exercises and their solutions, or
+ * without figures, when the learner left them out.
+ */
+export function studyMaterial(
+	snapshot: Snapshot,
+	use: { exercises: boolean; figures: boolean }
+): Snapshot {
+	return snapshot.map((source) => ({
+		...source,
+		chunks: source.chunks
+			.filter((chunk) => use.exercises || chunk.kind === 'text')
+			.map((chunk) =>
+				use.figures ? chunk : { ...chunk, text: chunk.text.replace(ASSET_IMAGE, '') }
+			),
+		figures: use.figures ? source.figures : []
+	}));
+}
 
 /**
  * Rejects an outline that names chunks the sources do not have or that mishandles exercises:

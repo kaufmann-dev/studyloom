@@ -64,7 +64,9 @@ export function optionList(
 	models: ClaudeModel[]
 ): { label: string; value: string }[] {
 	const { kind, audio, study, lesson } = output;
-	const { coverage, questionStyles } = output.options;
+	const { coverage, questionStyles, sourceExercises, sourceFigures } = output.options;
+	const used = (value: boolean | undefined) =>
+		value === undefined ? undefined : value ? 'Used' : 'Left out';
 	const voice = lesson?.voice;
 	const list: { label: string; value: string | undefined }[] = [
 		{
@@ -80,7 +82,9 @@ export function optionList(
 				(QUESTION_STYLE_NAMES.every((style) => questionStyles.includes(style))
 					? 'All'
 					: questionStyles.map((style) => QUESTION_STYLES[style]).join(', '))
-		}
+		},
+		{ label: 'Exercises from your sources', value: used(sourceExercises) },
+		{ label: 'Figures from your sources', value: used(sourceFigures) }
 	];
 	if (audio)
 		list.push(

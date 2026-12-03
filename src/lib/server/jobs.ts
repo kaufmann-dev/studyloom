@@ -504,6 +504,11 @@ function questionStylesOf(job: Job) {
 	if (!styles.success) throw new Error('Choose at least one kind of question.');
 	return styles.data;
 }
+/** Whether a quiz or lesson job used the sources' exercises and figures; older jobs did. */
+const sourceUseOf = (job: Job) => ({
+	sourceExercises: job.payload.sourceExercises !== false,
+	sourceFigures: job.payload.sourceFigures !== false
+});
 export function coverageOf(job: Job): Coverage {
 	const coverage = String(job.payload.coverage);
 	if (!(coverage in COVERAGES)) throw new Error('Choose a coverage.');
@@ -789,7 +794,7 @@ ${questionRules(styles, hasFigures)}`;
 		title: quiz.title,
 		content: '',
 		quiz,
-		options: { coverage, questionStyles: styles },
+		options: { coverage, questionStyles: styles, ...sourceUseOf(job) },
 		citations: quizQuestions(quiz).flatMap((question) => question.citations)
 	});
 	await removePlan(job.id);
@@ -842,7 +847,7 @@ async function createLesson(run: GenerationRun) {
 			content,
 			citations,
 			lesson: { lesson, voice, illustrations },
-			options: { coverage, questionStyles: styles }
+			options: { coverage, questionStyles: styles, ...sourceUseOf(job) }
 		},
 		async (tx) => {
 			// "Everything now": the explanations are voiced right after the lesson is saved.

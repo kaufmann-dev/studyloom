@@ -47,6 +47,8 @@
 		modelId: true,
 		coverage: true,
 		questionStyles: true,
+		sourceExercises: true,
+		sourceFigures: true,
 		voiceId: true,
 		learnerVoiceId: true,
 		speechModelId: true,
@@ -60,6 +62,8 @@
 				modelId: DEFAULT_MODEL,
 				coverage: 'standard',
 				questionStyles: [...QUESTION_STYLE_NAMES],
+				sourceExercises: true,
+				sourceFigures: true,
 				voiceId: '',
 				learnerVoiceId: '',
 				speechModelId: '',
@@ -209,9 +213,24 @@
 					{/snippet}
 				</Form.Control>
 			{/each}
-			<Form.Description>Exercises found in your sources keep their own format.</Form.Description>
 			<Form.FieldErrors />
 		</Form.Fieldset>
+		<Form.Field form={editor} name="sourceExercises">
+			<Form.Control>
+				{#snippet children({ props })}
+					<div class="flex items-center justify-between gap-3">
+						<Form.Label>Use exercises from your sources</Form.Label>
+						<Switch {...props} bind:checked={$form.sourceExercises} disabled={busy} />
+					</div>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				{$form.sourceExercises
+					? 'Exercises found in your sources become questions in their own format.'
+					: 'Every question is written new from the content.'}
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
 	{/if}
 	{#if kind === 'lesson'}
 		<Form.Field form={editor} name="voiceMode">
@@ -238,6 +257,28 @@
 			>
 			<Form.FieldErrors />
 		</Form.Field>
+	{/if}
+	{#if kind === 'quiz' || kind === 'lesson'}
+		<Form.Field form={editor} name="sourceFigures">
+			<Form.Control>
+				{#snippet children({ props })}
+					<div class="flex items-center justify-between gap-3">
+						<Form.Label>Use figures from your sources</Form.Label>
+						<Switch {...props} bind:checked={$form.sourceFigures} disabled={busy} />
+					</div>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				{!$form.sourceFigures
+					? 'Figures from your sources are left out.'
+					: kind === 'lesson'
+						? 'Slides and questions can show figures from your sources.'
+						: 'Questions can show figures from your sources.'}
+			</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+	{/if}
+	{#if kind === 'lesson'}
 		<Form.Field form={editor} name="illustrations">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -253,8 +294,12 @@
 			</Form.Control>
 			<Form.Description>
 				{canIllustrate
-					? 'Figures from your sources come first; a picture is generated only where none fits.'
-					: 'Slides use the figures of your sources. Set GEMINI_API_KEY to generate more.'}
+					? $form.sourceFigures
+						? 'Figures from your sources come first; a picture is generated only where none fits.'
+						: 'A picture is generated where it explains an idea better than text.'
+					: $form.sourceFigures
+						? 'Slides use the figures of your sources. Set GEMINI_API_KEY to generate more.'
+						: 'Set GEMINI_API_KEY to generate pictures.'}
 			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>

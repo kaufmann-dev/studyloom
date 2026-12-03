@@ -628,6 +628,10 @@ export const generationInput = z.object({
 		.min(1, 'Choose at least one kind of question.')
 		.max(QUESTION_STYLE_NAMES.length)
 		.default(QUESTION_STYLE_NAMES),
+	/** Quizzes and lessons: turn the sources' exercises into questions besides new ones. */
+	sourceExercises: z.boolean().default(true),
+	/** Quizzes and lessons: show the sources' figures. */
+	sourceFigures: z.boolean().default(true),
 	/** ElevenLabs voices and speech model; audio summaries and study sessions only. */
 	voiceId: elevenLabsId.or(z.literal('')).default(''),
 	learnerVoiceId: elevenLabsId.or(z.literal('')).default(''),
@@ -1058,6 +1062,9 @@ export interface OutputOptions {
 	coverage?: Coverage;
 	/** Quizzes and lessons. */
 	questionStyles?: QuestionStyle[];
+	/** Quizzes and lessons; absent for study tools made before the choice existed. */
+	sourceExercises?: boolean;
+	sourceFigures?: boolean;
 }
 export interface StudyOutput {
 	id: string;
