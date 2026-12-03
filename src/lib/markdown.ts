@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify';
 import { Marked } from 'marked';
-import markedKatex from 'marked-katex-extension';
+import { markedMath } from './math';
 
 /** Where a rendered text's stored images come from: `image:<id>` belongs to this output. */
 export interface MarkdownOptions {
@@ -31,23 +31,18 @@ export function storedImageUrl(href: string, outputId?: string) {
 
 // marked parses synchronously, so the output of the text being rendered can sit here meanwhile.
 let outputId: string | undefined;
-const markdown = new Marked(
-	{ gfm: true, breaks: true },
-	// HTML output only: the sanitiser below removes MathML.
-	markedKatex({ throwOnError: false, output: 'html' }),
-	{
-		renderer: {
-			image({ href, text }) {
-				const src = storedImageUrl(href, outputId);
-				return src ? `<img src="${src}" alt="${escapeHtml(text)}" loading="lazy">` : '';
-			},
-			code({ text, lang }) {
-				// Diagrams are drawn later by renderDiagrams; until then the source stays readable.
-				return lang === 'mermaid' ? `<pre class="mermaid">${escapeHtml(text)}</pre>` : false;
-			}
+const markdown = new Marked({ gfm: true, breaks: true }, markedMath(), {
+	renderer: {
+		image({ href, text }) {
+			const src = storedImageUrl(href, outputId);
+			return src ? `<img src="${src}" alt="${escapeHtml(text)}" loading="lazy">` : '';
+		},
+		code({ text, lang }) {
+			// Diagrams are drawn later by renderDiagrams; until then the source stays readable.
+			return lang === 'mermaid' ? `<pre class="mermaid">${escapeHtml(text)}</pre>` : false;
 		}
 	}
-);
+});
 
 let hooked = false;
 function addHooks() {
