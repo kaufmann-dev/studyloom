@@ -874,9 +874,9 @@ function audioPrompt(
 ) {
 	const staged = `The summary is scripted a few sections at a time: part.json holds the sections to script now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are scripted separately. Continue seamlessly from the sections before and do not repeat them. ${COVERAGE_BRIEFS[coverage]}`;
 	const chapter =
-		'When sectionsBefore in part.json is empty, open the chapter with a signpost giving its number, the number of chapters and its title, for example "Chapter two of five: how markets work."';
+		'When sectionsBefore in part.json is empty, open the chapter by saying its number, the number of chapters and its title.';
 	const parts =
-		'Each section of part.json is one part of about one to two minutes spoken. Open it with a signpost giving its number within the chapter, the chapter\'s number of sections and its title, for example "Part two of six: why the needle turns."';
+		"Each section of part.json is one part of about one to two minutes spoken. Open it by saying its number within the chapter, the chapter's number of sections and its title.";
 	const close = position.last
 		? 'This is the end of the summary: after the last part, close it as the structure says.'
 		: 'More sections follow: do not close the summary.';
@@ -888,7 +888,7 @@ Roles: The tutor knows the material and explains it. The learner is a fellow stu
 Structure:
 ${position.first ? '1. Hook: the learner opens with a concrete question or puzzle from the sources; the tutor says how many chapters follow and names them.' : '1. No hook: the summary has already begun.'}
 2. ${chapter} ${parts} Concrete example or case first, then the general idea.
-3. Retrieval in each part: the tutor asks a question to the learner and to you, the listener, in a turn that starts with "Pause and think:" (or the natural equivalent in the script's language) with pauseAfterSeconds 4. Then the learner answers in their own words, sometimes incompletely, and the tutor confirms or completes the answer.
+3. Retrieval in each part: the tutor asks the learner a question and invites the listener to pause and answer it themselves first; give that turn pauseAfterSeconds 4. Then the learner answers in their own words, sometimes incompletely, and the tutor confirms or completes the answer.
 4. Mini recap: the learner paraphrases the part's key point in one or two sentences; the tutor corrects anything imprecise.
 5. ${position.last ? 'Final recap: the tutor sums up three to five key points of the whole summary and links back to the hook.' : 'No final recap yet.'} ${close}
 Turns: tutor turns two to five sentences, learner turns one or two sentences, most sentences under twenty words. Define each technical term when it first appears. ${spoken}
@@ -897,7 +897,7 @@ Speakers are "tutor" and "learner"; both speak in every part. Use pauseAfterSeco
 Structure:
 ${position.first ? '1. Hook: open with a concrete question, scenario or surprising fact from the sources that the summary will resolve. Then a map: say how many chapters follow and name each in a few words.' : '1. No hook: the summary has already begun.'}
 2. ${chapter} ${parts} Within a part give a concrete example or case first, then the general idea, then why it matters.
-3. Retrieval: near the end of each part, add one turn that starts with "Pause and think:" (or the natural equivalent in the script's language) and asks one open question about that part; give it pauseAfterSeconds 4. The next turn begins with the answer in one to three sentences.
+3. Retrieval: near the end of each part, ask the listener one open question about it and invite them to pause and answer it themselves; give that turn pauseAfterSeconds 4. The next turn begins with the answer in one to three sentences.
 4. Mini recap: end each part with a one-sentence recap; you may give it pauseAfterSeconds 1.
 5. ${position.last ? 'Final recap: three to five key points of the whole summary in plain sentences, then one sentence that links back to the hook.' : 'No final recap yet.'} ${close}
 Style: address the listener as "you". One idea per turn, two to five sentences per turn, most sentences under twenty words. Define each technical term when it first appears. No filler, no exaggerated praise, no "welcome to this episode". ${spoken}
@@ -1050,7 +1050,7 @@ ${
 }
 ${COVERAGE_BRIEFS[coverage]} segments: one to three for each section of part.json, as its content needs at this coverage, in the order of the sections, so later ones build on earlier ones. For each segment:
 - title: three to eight words.
-- explanation: 80 to 150 words of spoken text. Begin with a short signpost naming its title, such as "Next: why the needle turns." Give a concrete example or case first, then the general idea. Address the learner as "you", define new terms, and end with a one-sentence recap.
+- explanation: 80 to 150 words of spoken text. Begin by naming its title. Give a concrete example or case first, then the general idea. Address the learner as "you", define new terms, and end with a one-sentence recap.
 - question: one open retrieval question answerable aloud in one to three sentences. Ask the learner to explain, compare, predict or apply. Never yes/no, never a list of more than three items, never recall of exact wording. It must be answerable from this and earlier segments.
 - keyPoints: two to four short statements a good answer contains; they are the grading standard.
 - modelAnswer: a complete spoken answer in one to three sentences.
