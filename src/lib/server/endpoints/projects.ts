@@ -20,7 +20,7 @@ import { removeAudioFiles } from '../audio';
 import { speechCatalog } from '../elevenlabs';
 import { requireIllustrations } from '../gemini';
 import { sourceSnapshot } from '../jobs';
-import { removeOutputFiles, studyMaterial } from '../outline';
+import { removeOutputFiles, sourceExercises, studyMaterial } from '../outline';
 import { validateModel } from '../claude';
 import { addPastedText, addWebSource } from '../sources';
 import { removeMaterialFiles } from '../storage';
@@ -308,16 +308,23 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 			? await audioChoice(input.kind === 'audio' ? input : { ...input, audioStyle: 'narration' })
 			: {};
 		if (input.kind === 'lesson' && input.illustrations) requireIllustrations();
+		if (input.questionSource === 'sources' && input.kind !== 'quiz')
+			throw new ClientError(400, "Only a quiz can ask nothing but your sources' exercises.");
 		const sources = await sourceSnapshot(id, input.materialIds);
 		const snapshot =
 			input.kind === 'quiz' || input.kind === 'lesson'
-				? studyMaterial(sources, { exercises: input.sourceExercises, figures: input.sourceFigures })
+				? studyMaterial(sources, {
+						exercises: input.questionSource !== 'new',
+						figures: input.sourceFigures
+					})
 				: sources;
 		if (snapshot.every((source) => !source.chunks.length))
 			throw new ClientError(
 				400,
-				'The selected sources hold only exercises. Turn on Use exercises from your sources.'
+				'The selected sources hold only exercises. Choose questions that include them.'
 			);
+		if (input.questionSource === 'sources' && !sourceExercises(snapshot).length)
+			throw new ClientError(400, 'The selected sources contain no exercises.');
 		const job = await db().transaction(async (tx) => {
 			if (!(await lockProject(tx, id))) error(404, 'Project not found.');
 			const [job] = await tx

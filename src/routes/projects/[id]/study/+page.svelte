@@ -27,6 +27,11 @@
 	/** The kind of study tool being created in the dialog. */
 	let creating = $state<StudyOutput['kind'] | null>(null);
 	let outputs = $derived(project.data?.outputs ?? []);
+	let exercises = $derived(
+		project.materials
+			.filter((material) => project.selected.includes(material.id))
+			.reduce((sum, material) => sum + material.counts.exercises, 0)
+	);
 </script>
 
 <div class="grid items-start gap-6 xl:grid-cols-2">
@@ -76,6 +81,7 @@
 					projectId={project.projectId}
 					kind={creating}
 					materialIds={project.selected}
+					{exercises}
 					models={project.models}
 					onCreated={() => {
 						creating = null;

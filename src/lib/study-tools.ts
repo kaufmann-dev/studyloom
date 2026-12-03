@@ -1,6 +1,7 @@
 import {
 	AUDIO_STYLES,
 	COVERAGES,
+	QUESTION_SOURCES,
 	QUESTION_STYLES,
 	QUESTION_STYLE_NAMES,
 	SPEAKER_LABELS,
@@ -64,9 +65,11 @@ export function optionList(
 	models: ClaudeModel[]
 ): { label: string; value: string }[] {
 	const { kind, audio, study, lesson } = output;
-	const { coverage, questionStyles, sourceExercises, sourceFigures } = output.options;
-	const used = (value: boolean | undefined) =>
-		value === undefined ? undefined : value ? 'Used' : 'Left out';
+	const { coverage, questionStyles, questionSource, sourceFigures } = output.options;
+	const figures = {
+		label: 'Figures from your sources',
+		value: sourceFigures === undefined ? undefined : sourceFigures ? 'Used' : 'Left out'
+	};
 	const voice = lesson?.voice;
 	const list: { label: string; value: string | undefined }[] = [
 		{
@@ -74,6 +77,7 @@ export function optionList(
 			value:
 				models.find((model) => model.modelId === output.modelId)?.displayLabel ?? output.modelId
 		},
+		{ label: 'Questions', value: questionSource && QUESTION_SOURCES[questionSource].label },
 		{ label: 'Coverage', value: coverage && COVERAGES[coverage].label },
 		{
 			label: 'Question types',
@@ -83,8 +87,8 @@ export function optionList(
 					? 'All'
 					: questionStyles.map((style) => QUESTION_STYLES[style]).join(', '))
 		},
-		{ label: 'Exercises from your sources', value: used(sourceExercises) },
-		{ label: 'Figures from your sources', value: used(sourceFigures) }
+		// A lesson shows its figures beside its illustrations, as the form does.
+		...(lesson ? [] : [figures])
 	];
 	if (audio)
 		list.push(
@@ -109,6 +113,7 @@ export function optionList(
 					: VOICE_MODES.off.label
 			},
 			{ label: 'Speech model', value: voice?.speechModelName },
+			figures,
 			{ label: 'Generated illustrations', value: lesson.illustrations ? 'On' : 'Off' }
 		);
 	return list.flatMap(({ label, value }) => (value ? [{ label, value }] : []));

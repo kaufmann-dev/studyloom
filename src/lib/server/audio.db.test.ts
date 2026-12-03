@@ -554,7 +554,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
 			expect(details.output.options).toEqual({
 				coverage: 'comprehensive',
-				questionStyles: ['choice']
+				questionStyles: ['choice'],
+				questionSource: 'both',
+				sourceFigures: true
 			});
 			const { quiz } = details.output;
 			expect(quiz.title).toBe('Rentability');
@@ -599,6 +601,124 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				body: { partId: 'nope', answers: [] }
 			}).catch((cause) => cause);
 			expect(unknown).toMatchObject({ status: 404 });
+		} finally {
+			await stop();
+			await db().delete(projects).where(eq(projects.id, project.id));
+			await closeDatabase();
+			await environment.restore();
+		}
+	});
+
+	it("asks only the sources' exercises for exam practice, whatever the coverage", async () => {
+		const environment = await useTestDatabase('exercises');
+		const [project] = await db().insert(projects).values({ name: 'Economics' }).returning();
+		const call = callApi;
+		const stop = startWorkers();
+		try {
+			const source = {
+				projectId: project.id,
+				filename: 'script.pdf',
+				mimeType: 'application/pdf',
+				kind: 'file' as const,
+				status: 'ready' as const,
+				contentFormat: 'markdown' as const
+			};
+			const [material, notes] = await db()
+				.insert(materials)
+				.values([
+					{ ...source, name: 'Script' },
+					{ ...source, name: 'Notes' }
+				])
+				.returning();
+			await db()
+				.insert(sourceChunks)
+				.values([
+					{
+						materialId: material.id,
+						ordinal: 0,
+						locator: 'page:1',
+						text: 'Rentability relates profit to the capital employed.'
+					},
+					{
+						materialId: material.id,
+						ordinal: 1,
+						locator: 'page:2#1',
+						kind: 'exercise',
+						text: '4. How high is the rentability with a profit of 1.000 and equity of 4.000?'
+					},
+					{ materialId: notes.id, ordinal: 0, locator: 'page:1', text: 'Liquidity.' }
+				]);
+			const practice = (body: Record<string, unknown>) =>
+				call(`/api/projects/${project.id}/generate`, {
+					body: { modelId: 'test-model', questionSource: 'sources', ...body }
+				}).catch((cause) => cause);
+			// Only a quiz asks nothing but exercises, and only of sources that have some.
+			expect(await practice({ kind: 'lesson', materialIds: [material.id] })).toMatchObject({
+				status: 400
+			});
+			expect(await practice({ kind: 'quiz', materialIds: [notes.id] })).toMatchObject({
+				status: 400
+			});
+
+			const citation = { materialId: material.id, locator: 'page:1' };
+			const feedback = { correct: 'Profit over capital.', incorrect: 'Divide profit by capital.' };
+			const exercise = {
+				id: 'b',
+				body: 'Profit 1.000, equity 4.000. Rentability: {{value}}',
+				fields: [{ id: 'value', type: 'number', correct: 25, unit: '%' }],
+				explanation: 'The sources hold no solution; 1000 * 100 / 4000.',
+				feedback,
+				sourceExercise: { materialId: material.id, locator: 'page:2#1' },
+				citations: [citation]
+			};
+			const own = { ...exercise, id: 'a', sourceExercise: undefined };
+			vi.mocked(claudeRun)
+				.mockReset()
+				.mockResolvedValueOnce(
+					result({
+						title: 'Rentability',
+						chapters: [
+							{
+								title: 'Exercises',
+								parts: [
+									{
+										title: 'Exercises',
+										sections: [
+											{
+												title: 'Rentability',
+												locators: [citation],
+												exercises: [{ materialId: material.id, locator: 'page:2#1' }]
+											}
+										]
+									}
+								]
+							}
+						]
+					})
+				)
+				// A question of Claude's own is sent back.
+				.mockResolvedValueOnce(result({ questions: [own, exercise] }))
+				.mockResolvedValueOnce(result({ questions: [exercise] }));
+
+			const response = await practice({
+				kind: 'quiz',
+				materialIds: [material.id],
+				coverage: 'light',
+				questionStyles: ['choice']
+			});
+			const { jobId } = await response.json();
+			await waitFor(jobId, 'succeeded');
+			const prompts = vi.mocked(claudeRun).mock.calls.map(([options]) => options.prompt);
+			expect(prompts).toHaveLength(3);
+			expect(prompts[0]).toContain("practises for an exam with the sources' own exercises");
+			expect(prompts[1]).toContain('nothing else');
+			expect(prompts[2]).toContain('has no sourceExercise');
+
+			const details = await (await call(`/api/outputs/${jobId}`)).json();
+			expect(details.output.options).toEqual({ questionSource: 'sources', sourceFigures: true });
+			const [part] = details.output.quiz.chapters[0].parts;
+			expect(part.questions).toHaveLength(1);
+			expect(part.questions[0].sourceExercise.locator).toBe('page:2#1');
 		} finally {
 			await stop();
 			await db().delete(projects).where(eq(projects.id, project.id));
@@ -769,7 +889,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
 			expect(details.output.options).toEqual({
 				coverage: 'comprehensive',
-				questionStyles: ['choice', 'embedded', 'written']
+				questionStyles: ['choice', 'embedded', 'written'],
+				questionSource: 'both',
+				sourceFigures: true
 			});
 			const { lesson } = details.output.lesson;
 			expect(lesson.chapters.map((chapter: { id: string }) => chapter.id)).toEqual(['c01', 'c02']);

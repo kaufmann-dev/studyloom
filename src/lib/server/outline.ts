@@ -107,9 +107,15 @@ export function studyMaterial(
 
 /**
  * Rejects an outline that names chunks the sources do not have or that mishandles exercises:
- * none may be asked twice, and comprehensive coverage asks every one of them.
+ * none may be asked twice, and comprehensive coverage asks every one of them. An outline of
+ * exercises only asks every one and has no section without one.
  */
-export function validateOutline(outline: Outline, snapshot: Snapshot, coverage: Coverage) {
+export function validateOutline(
+	outline: Outline,
+	snapshot: Snapshot,
+	coverage: Coverage,
+	exercisesOnly = false
+) {
 	const known = new Set(
 		snapshot.flatMap((source) =>
 			source.chunks.map((chunk) => key({ materialId: source.id, locator: chunk.locator }))
@@ -127,12 +133,15 @@ export function validateOutline(outline: Outline, snapshot: Snapshot, coverage: 
 	if (stray) throw new Error(`${stray.locator} is not an exercise chunk of sources.json.`);
 	if (new Set(assigned.map(key)).size !== assigned.length)
 		throw new Error('The outline assigns an exercise to more than one section.');
-	if (coverage === 'comprehensive' && assigned.length !== exercises.size) {
+	if ((coverage === 'comprehensive' || exercisesOnly) && assigned.length !== exercises.size) {
 		const missing = [...exercises].filter((id) => !assigned.some((ref) => key(ref) === id));
 		throw new Error(
 			`The outline leaves out ${missing.length} of ${exercises.size} exercises, for example ${missing[0].split(' ')[1]}. Assign every exercise chunk to a section.`
 		);
 	}
+	const empty = exercisesOnly && sections.find((section) => !section.exercises.length);
+	if (empty)
+		throw new Error(`The section ${empty.title} has no exercise; every section needs one.`);
 }
 
 /** Asks Claude for a result validated against a schema. */
@@ -163,27 +172,36 @@ export async function checked<T>(
 export function planOutline(
 	ask: Ask,
 	snapshot: Snapshot,
-	options: { purpose: string; coverage: Coverage }
+	options: { purpose: string; coverage: Coverage; exercisesOnly?: boolean }
 ) {
 	const exercises = sourceExercises(snapshot).length;
-	const task = `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
+	const task = options.exercisesOnly
+		? exerciseOutlineTask(options.purpose, exercises)
+		: `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
 Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter, in their order and with their titles, so the learner can match them to the lectures. When the sources have no usable chapters, group the content into chapters by topic yourself.
 Sections: within a chapter, divide the content for understanding, not along the sources' subchapters. Each section is one idea or a few closely linked ideas that can be taught in a few minutes, and the sections are ordered so that each builds only on earlier ones. Split long passages into several sections and merge passages that only make sense together. The coverage decides what the sections include and how deep they go, and so how many there are.
 Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each a stretch that makes sense on its own, with its own title. Every other chapter has exactly one part, titled like the chapter.
 For every section list the chunks it teaches from as materialId and locator pairs (chunks of kind text and solution; a chunk may serve several sections). ${
-		exercises
-			? `The sources contain ${exercises} chunks of kind exercise. ${
-					options.coverage === 'comprehensive'
-						? 'Assign every one of them to exactly one section'
-						: 'Assign the most instructive ones, each to exactly one section'
-				}: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
-			: 'Leave exercises empty: the sources contain no exercise chunks.'
-	} Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
+				exercises
+					? `The sources contain ${exercises} chunks of kind exercise. ${
+							options.coverage === 'comprehensive'
+								? 'Assign every one of them to exactly one section'
+								: 'Assign the most instructive ones, each to exactly one section'
+						}: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
+					: 'Leave exercises empty: the sources contain no exercise chunks.'
+			} Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
 	return checked(
 		(feedback) => ask(task + feedback, outlineSchema),
-		(outline) => validateOutline(outline, snapshot, options.coverage)
+		(outline) => validateOutline(outline, snapshot, options.coverage, options.exercisesOnly)
 	);
 }
+/** The outline of a study tool that asks the sources' exercises and nothing else. */
+const exerciseOutlineTask = (purpose: string, exercises: number) =>
+	`Outline ${purpose} over all selected sources.json, for a learner who practises for an exam with the sources' own exercises.
+Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter that has exercises, in their order and with their titles. When the sources have no usable chapters, group the exercises into chapters by topic yourself.
+Sections: within a chapter, group its exercises by the topic they practise, in the order of the sources. Every section holds at least one exercise.
+Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each with its own title. Every other chapter has exactly one part, titled like the chapter.
+The sources contain ${exercises} chunks of kind exercise: assign every one of them to exactly one section. For every section list as locators the chunks that teach what its exercises ask and their solutions, as materialId and locator pairs. Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
 
 /**
  * At most this many sections, and this many assigned exercises, are written in one call. That
@@ -279,6 +297,8 @@ export async function writeOutlined<S extends z.ZodType>(
 	options: {
 		purpose: string;
 		coverage: Coverage;
+		/** Outline only the sources' exercises. */
+		exercisesOnly?: boolean;
 		schema: S;
 		task: (batch: SectionBatch, position: { first: boolean; last: boolean }) => string;
 		check: (value: z.infer<S>, batch: SectionBatch) => void;
@@ -389,6 +409,8 @@ export function checkQuestions(
 		exercises: SourceRef[];
 		/** Whether every assigned exercise must be asked. */
 		complete: boolean;
+		/** Whether only the assigned exercises may be asked. */
+		exercisesOnly?: boolean;
 		max: number;
 	}
 ) {
@@ -406,7 +428,9 @@ export function checkQuestions(
 			if (!assigned.has(key(question.sourceExercise)))
 				throw new Error(`${where} names a sourceExercise that was not assigned to this part.`);
 			asked.add(key(question.sourceExercise));
-		} else if (!context.styles.includes(questionStyle(question)))
+		} else if (context.exercisesOnly)
+			throw new Error(`${where} has no sourceExercise; ask only the assigned exercises.`);
+		else if (!context.styles.includes(questionStyle(question)))
 			throw new Error(
 				`${where} is a ${questionStyle(question)} question; only ${context.styles.join(', ')} are wanted.`
 			);

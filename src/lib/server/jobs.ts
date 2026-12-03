@@ -29,6 +29,7 @@ import {
 	citedTextSchema,
 	ingestionSchema,
 	quizSchema,
+	QUESTION_SOURCE_NAMES,
 	QUESTION_STYLE_NAMES,
 	lessonQuestions,
 	lessonSchema,
@@ -504,9 +505,9 @@ function questionStylesOf(job: Job) {
 	if (!styles.success) throw new Error('Choose at least one kind of question.');
 	return styles.data;
 }
-/** Whether a quiz or lesson job used the sources' exercises and figures; older jobs did. */
+/** Where a quiz or lesson job's questions come from and whether it shows the sources' figures. */
 const sourceUseOf = (job: Job) => ({
-	sourceExercises: job.payload.sourceExercises !== false,
+	questionSource: z.enum(QUESTION_SOURCE_NAMES).catch('both').parse(job.payload.questionSource),
 	sourceFigures: job.payload.sourceFigures !== false
 });
 export function coverageOf(job: Job): Coverage {
@@ -744,22 +745,33 @@ async function createQuiz(run: GenerationRun) {
 	const { job, snapshot } = run;
 	const coverage = coverageOf(job);
 	const styles = questionStylesOf(job);
+	const { questionSource, sourceFigures } = sourceUseOf(job);
+	// Exam practice: every exercise of the sources and nothing else, whatever the coverage.
+	const exercisesOnly = questionSource === 'sources';
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
-	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.
+	const asked = exercisesOnly
+		? 'For each section write the questions for every exercise assigned to it and nothing else, in the order of the sections.'
+		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
+	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${asked}
 ${questionRules(styles, hasFigures)}`;
 	const { outline, batches, written } = await writeOutlined(stagedRun(run), snapshot, {
-		purpose: 'a quiz',
+		purpose: exercisesOnly ? "a quiz of the sources' exercises" : 'a quiz',
 		coverage,
+		exercisesOnly,
 		schema: quizBatchSchema,
 		task: () => task,
-		check: (result, batch) =>
+		check: (result, batch) => {
+			const exercises = batch.sections.flatMap(({ section }) => section.exercises);
 			checkQuestions(result.questions, {
 				snapshot,
 				styles,
-				exercises: batch.sections.flatMap(({ section }) => section.exercises),
-				complete: coverage === 'comprehensive',
-				max: batch.sections.length * 12
-			})
+				exercises,
+				complete: exercisesOnly || coverage === 'comprehensive',
+				exercisesOnly,
+				// An exercise with several tasks may become several questions.
+				max: batch.sections.length * 12 + exercises.length * 2
+			});
+		}
 	});
 	const shown = written.flatMap((batch) =>
 		batch.questions.flatMap((question) =>
@@ -794,7 +806,10 @@ ${questionRules(styles, hasFigures)}`;
 		title: quiz.title,
 		content: '',
 		quiz,
-		options: { coverage, questionStyles: styles, ...sourceUseOf(job) },
+		// Coverage and question types decide nothing when only the sources' exercises are asked.
+		options: exercisesOnly
+			? { questionSource, sourceFigures }
+			: { coverage, questionStyles: styles, questionSource, sourceFigures },
 		citations: quizQuestions(quiz).flatMap((question) => question.citations)
 	});
 	await removePlan(job.id);

@@ -7,11 +7,13 @@
 	import {
 		AUDIO_STYLES,
 		COVERAGES,
+		QUESTION_SOURCES,
 		QUESTION_STYLES,
 		QUESTION_STYLE_NAMES,
 		VOICE_MODES,
 		generationInput,
 		DEFAULT_MODEL,
+		type QuestionSource,
 		type QuestionStyle,
 		type StudyOutput,
 		type ClaudeModel,
@@ -24,7 +26,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { STUDY_TOOLS } from '#lib/study-tools.js';
-	import { api, errorText } from '#lib/ui.js';
+	import { api, errorText, plural } from '#lib/ui.js';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import ModelSelect, { availableModel } from './ModelSelect.svelte';
 
@@ -33,12 +35,15 @@
 		projectId,
 		kind,
 		materialIds,
+		exercises,
 		models,
 		onCreated
 	}: {
 		projectId: string;
 		kind: StudyOutput['kind'];
 		materialIds: string[];
+		/** How many exercises the selected sources contain. */
+		exercises: number;
 		models: ClaudeModel[];
 		/** Called once the job is queued. */
 		onCreated: () => void | Promise<void>;
@@ -47,7 +52,7 @@
 		modelId: true,
 		coverage: true,
 		questionStyles: true,
-		sourceExercises: true,
+		questionSource: true,
 		sourceFigures: true,
 		voiceId: true,
 		learnerVoiceId: true,
@@ -62,7 +67,7 @@
 				modelId: DEFAULT_MODEL,
 				coverage: 'standard',
 				questionStyles: [...QUESTION_STYLE_NAMES],
-				sourceExercises: true,
+				questionSource: 'both',
 				sourceFigures: true,
 				voiceId: '',
 				learnerVoiceId: '',
@@ -83,6 +88,13 @@
 	let busy = $state(false);
 	let error = $state('');
 	let copy = $derived(STUDY_TOOLS[kind]);
+	/** Only a quiz asks nothing but the sources' exercises, and only when the sources have some. */
+	let questionSource = $derived<QuestionSource>(
+		$form.questionSource === 'sources' && !(kind === 'quiz' && exercises > 0)
+			? 'both'
+			: $form.questionSource
+	);
+	let exercisesOnly = $derived(questionSource === 'sources');
 
 	type SpeechCatalog = { voices: Voice[]; models: SpeechModel[] };
 	let catalog = $state.raw<SpeechCatalog | null>(null);
@@ -143,6 +155,7 @@
 			await api(`/api/projects/${projectId}/generate`, {
 				body: {
 					...$form,
+					questionSource,
 					modelId: availableModel(models, $form.modelId),
 					voiceId,
 					learnerVoiceId: dialogue ? learnerVoiceId : '',
@@ -174,7 +187,38 @@
 		{/if}
 		<Form.FieldErrors />
 	</Form.Field>
-	{#if kind !== 'summary'}
+	{#if kind === 'quiz' || kind === 'lesson'}
+		<Form.Field form={editor} name="questionSource">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Questions</Form.Label>
+					<NativeSelect.Root
+						{...props}
+						class="w-full"
+						bind:value={
+							() => questionSource, (next) => ($form.questionSource = next as QuestionSource)
+						}
+						disabled={busy}
+					>
+						{#each Object.entries(QUESTION_SOURCES) as [value, source] (value)}
+							{#if value !== 'sources'}
+								<NativeSelect.Option {value}>{source.label}</NativeSelect.Option>
+							{:else if kind === 'quiz'}
+								<NativeSelect.Option {value} disabled={!exercises}>
+									{source.label} · {exercises
+										? plural(exercises, 'exercise')
+										: 'none in the selected sources'}
+								</NativeSelect.Option>
+							{/if}
+						{/each}
+					</NativeSelect.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>{QUESTION_SOURCES[questionSource].hint}</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+	{/if}
+	{#if kind !== 'summary' && !exercisesOnly}
 		<Form.Field form={editor} name="coverage">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -190,7 +234,7 @@
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
-	{#if kind === 'quiz' || kind === 'lesson'}
+	{#if (kind === 'quiz' || kind === 'lesson') && !exercisesOnly}
 		<Form.Fieldset form={editor} name="questionStyles" class="space-y-2">
 			<Form.Legend>Question types</Form.Legend>
 			{#each Object.entries(QUESTION_STYLES) as [value, label] (value)}
@@ -215,22 +259,6 @@
 			{/each}
 			<Form.FieldErrors />
 		</Form.Fieldset>
-		<Form.Field form={editor} name="sourceExercises">
-			<Form.Control>
-				{#snippet children({ props })}
-					<div class="flex items-center justify-between gap-3">
-						<Form.Label>Use exercises from your sources</Form.Label>
-						<Switch {...props} bind:checked={$form.sourceExercises} disabled={busy} />
-					</div>
-				{/snippet}
-			</Form.Control>
-			<Form.Description>
-				{$form.sourceExercises
-					? 'Exercises found in your sources become questions in their own format.'
-					: 'Every question is written new from the content.'}
-			</Form.Description>
-			<Form.FieldErrors />
-		</Form.Field>
 	{/if}
 	{#if kind === 'lesson'}
 		<Form.Field form={editor} name="voiceMode">

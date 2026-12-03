@@ -64,6 +64,26 @@ describe('outlines', () => {
 			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'comprehensive')
 		).not.toThrow();
 	});
+	it('ask every exercise, and one in every section, when only exercises are asked', () => {
+		expect(() =>
+			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'light', true)
+		).toThrow('Basics has no exercise');
+		const practice = (exercises: string[]) => ({
+			title: 'Script',
+			chapters: [
+				{
+					title: 'Partners',
+					parts: [{ title: 'Partners', sections: [section('Review', 0, ['page:2'], exercises)] }]
+				}
+			]
+		});
+		expect(() => validateOutline(practice(['page:3#1']), snapshot, 'light', true)).toThrow(
+			'1 of 2 exercises'
+		);
+		expect(() =>
+			validateOutline(practice(['page:3#1', 'page:3#2']), snapshot, 'light', true)
+		).not.toThrow();
+	});
 });
 
 describe('section batches', () => {

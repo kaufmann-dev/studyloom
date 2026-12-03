@@ -334,6 +334,23 @@ export const COVERAGES = {
 } as const;
 export type Coverage = keyof typeof COVERAGES;
 export const COVERAGE_NAMES = Object.keys(COVERAGES) as [Coverage, ...Coverage[]];
+/** Where the questions of a quiz or lesson come from; only a quiz asks the sources' exercises alone. */
+export const QUESTION_SOURCES = {
+	both: {
+		label: 'Exercises from your sources and new questions',
+		hint: 'Exercises found in your sources become questions in their own format, beside new ones.'
+	},
+	new: { label: 'New questions only', hint: 'Every question is written new from the content.' },
+	sources: {
+		label: 'Only exercises from your sources',
+		hint: 'Every exercise of your sources in its own format and nothing else, chapter by chapter.'
+	}
+} as const;
+export type QuestionSource = keyof typeof QUESTION_SOURCES;
+export const QUESTION_SOURCE_NAMES = Object.keys(QUESTION_SOURCES) as [
+	QuestionSource,
+	...QuestionSource[]
+];
 /** What coverage means to the model that writes the study tool. */
 export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 	light: 'Light coverage: only the core ideas a learner must not miss; leave details out.',
@@ -628,8 +645,8 @@ export const generationInput = z.object({
 		.min(1, 'Choose at least one kind of question.')
 		.max(QUESTION_STYLE_NAMES.length)
 		.default(QUESTION_STYLE_NAMES),
-	/** Quizzes and lessons: turn the sources' exercises into questions besides new ones. */
-	sourceExercises: z.boolean().default(true),
+	/** Quizzes and lessons; `sources` is for quizzes only. */
+	questionSource: z.enum(QUESTION_SOURCE_NAMES).default('both'),
 	/** Quizzes and lessons: show the sources' figures. */
 	sourceFigures: z.boolean().default(true),
 	/** ElevenLabs voices and speech model; audio summaries and study sessions only. */
@@ -1063,7 +1080,7 @@ export interface OutputOptions {
 	/** Quizzes and lessons. */
 	questionStyles?: QuestionStyle[];
 	/** Quizzes and lessons; absent for study tools made before the choice existed. */
-	sourceExercises?: boolean;
+	questionSource?: QuestionSource;
 	sourceFigures?: boolean;
 }
 export interface StudyOutput {

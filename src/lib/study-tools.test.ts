@@ -41,23 +41,43 @@ describe('optionList', () => {
 		).toContain('Question types: Multiple choice, Written answer');
 		expect(show({ kind: 'quiz' })).toEqual(['Model: Opus']);
 	});
-	it('shows whether exercises and figures of the sources were used', () => {
+	it('shows where the questions come from and whether figures of the sources were used', () => {
 		expect(
 			show({
 				kind: 'quiz',
 				options: {
 					coverage: 'standard',
 					questionStyles: ['choice'],
-					sourceExercises: false,
+					questionSource: 'new',
 					sourceFigures: true
 				}
 			})
 		).toEqual([
 			'Model: Opus',
+			'Questions: New questions only',
 			'Coverage: Standard',
 			'Question types: Multiple choice',
-			'Exercises from your sources: Left out',
 			'Figures from your sources: Used'
+		]);
+		expect(
+			show({ kind: 'quiz', options: { questionSource: 'sources', sourceFigures: false } })
+		).toEqual([
+			'Model: Opus',
+			'Questions: Only exercises from your sources',
+			'Figures from your sources: Left out'
+		]);
+		expect(
+			show({
+				kind: 'lesson',
+				options: { questionSource: 'both', sourceFigures: false },
+				lesson: lesson(null, true)
+			})
+		).toEqual([
+			'Model: Opus',
+			'Questions: Exercises from your sources and new questions',
+			'Voice: Off',
+			'Figures from your sources: Left out',
+			'Generated illustrations: On'
 		]);
 	});
 	it('shows the style and every voice of audio summaries', () => {
