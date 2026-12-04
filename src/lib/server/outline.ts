@@ -457,8 +457,8 @@ export const useOutputImages = (text: string) =>
  * broken question is dropped rather than the whole result; where every exercise must be asked,
  * `askLeftOut` asks one it asked again. Rejects only when every question was dropped.
  */
-export function checkQuestions(
-	questions: Question[],
+export function checkQuestions<Q extends Question>(
+	questions: Q[],
 	context: {
 		snapshot: Snapshot;
 		styles: QuestionStyle[];

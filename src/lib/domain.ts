@@ -579,12 +579,23 @@ export const beatSchema = z.object({
 	narration: z.string().trim().min(1).max(900),
 	slide: slideSchema
 });
+/** A lesson question as Claude writes it: asked after the beat numbered `after` (from 1). */
+export const lessonQuestionDraftSchema = questionDraftSchema.extend({
+	after: z.number().int().min(1).max(5)
+});
+export const lessonQuestionSchema = lessonQuestionDraftSchema.superRefine((q, ctx) => {
+	for (const message of questionProblems(q)) ctx.addIssue({ code: 'custom', message });
+});
+export type LessonQuestion = z.infer<typeof lessonQuestionSchema>;
 export const lessonSectionSchema = z.object({
 	id: z.string().min(1).max(40),
 	title: z.string().min(1).max(200),
 	beats: z.array(beatSchema).min(1).max(5),
-	/** Asked after the explanation, each followed by feedback. */
-	questions: z.array(questionSchema).max(200),
+	/**
+	 * Each asked after the beat it names and followed by feedback, in the order they are asked: a
+	 * short check between beats, what combines several beats after the last.
+	 */
+	questions: z.array(lessonQuestionSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)
 });
 export const lessonPartSchema = z.object({
@@ -606,6 +617,18 @@ export const lessonSchema = z
 		];
 		if (new Set(ids).size !== ids.length)
 			ctx.addIssue({ code: 'custom', message: 'Beat and question ids must be unique.' });
+		for (const section of sections)
+			if (
+				section.questions.some(
+					(question, i) =>
+						question.after > section.beats.length ||
+						(i > 0 && question.after < section.questions[i - 1].after)
+				)
+			)
+				ctx.addIssue({
+					code: 'custom',
+					message: `The questions of ${section.id} must follow its beats in order.`
+				});
 	});
 export type Lesson = z.infer<typeof lessonSchema>;
 export type LessonChapter = Lesson['chapters'][number];

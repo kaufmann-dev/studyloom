@@ -200,7 +200,8 @@ describe('lesson writing', () => {
 			fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
 			explanation: '',
 			feedback: { correct: 'Right.', incorrect: 'Not quite.' },
-			citations: [ref('page:1')]
+			citations: [ref('page:1')],
+			after: 1
 		});
 		const draft = batch('Profit and capital', 'page:1');
 		const written = {
@@ -222,6 +223,43 @@ describe('lesson writing', () => {
 		const [kept] = lesson.chapters[0].parts[0].sections;
 		expect(kept.questions.map((question) => question.body)).toEqual([
 			'Profit relates to capital: {{t}}'
+		]);
+	});
+	it('asks each question after the beat it names, in that order', async () => {
+		const single = {
+			...outline,
+			chapters: [{ title: 'Rentability', parts: [outline.chapters[0].parts[0]] }]
+		};
+		const asked = (body: string, after: number) => ({
+			id: 'q',
+			body: `${body} {{t}}`,
+			fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
+			explanation: '',
+			feedback: { correct: 'Right.', incorrect: 'Not quite.' },
+			citations: [ref('page:1')],
+			after
+		});
+		const draft = batch('Profit and capital', 'page:1');
+		const words = draft.sections[0].beats[1];
+		const written = {
+			sections: [
+				{
+					...draft.sections[0],
+					beats: [words, words],
+					questions: [asked('Both', 2), asked('First', 1), asked('Beyond', 4)]
+				}
+			]
+		};
+		const answers = [single, written];
+		const ask = vi.fn(async () => answers.shift()) as unknown as LessonRun['ask'];
+		const { lesson } = await writeLesson(run(ask));
+		expect(ask).toHaveBeenCalledTimes(2);
+		const [placed] = lesson.chapters[0].parts[0].sections;
+		// A question placed past the last beat is asked after it.
+		expect(placed.questions.map(({ body, after }) => [body, after])).toEqual([
+			['First {{t}}', 1],
+			['Both {{t}}', 2],
+			['Beyond {{t}}', 2]
 		]);
 	});
 	it('asks the exercises a section left out before the section is saved', async () => {
@@ -261,10 +299,10 @@ describe('lesson writing', () => {
 		});
 		const written = () => {
 			const draft = batch('Practice', 'page:1');
-			draft.sections[0].beats = [draft.sections[0].beats[1]];
-			return {
-				sections: [{ ...draft.sections[0], questions: exercises.slice(0, 11).map(asking) }]
-			};
+			const words = draft.sections[0].beats[1];
+			draft.sections[0].beats = [words, words];
+			const questions = exercises.slice(0, 11).map((locator) => ({ ...asking(locator), after: 1 }));
+			return { sections: [{ ...draft.sections[0], questions }] };
 		};
 		const answers: unknown[] = [
 			single,
@@ -301,5 +339,7 @@ describe('lesson writing', () => {
 		const questions = lesson.chapters[0].parts[0].sections[0].questions;
 		expect(questions.map((question) => question.sourceExercise?.locator)).toEqual(exercises);
 		expect(questions.at(-1)?.id).toBe('c01s01q13');
+		// The exercises asked later follow the last beat.
+		expect(questions.map((question) => question.after)).toEqual([...Array(11).fill(1), 2, 2]);
 	});
 });

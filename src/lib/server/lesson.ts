@@ -4,9 +4,9 @@ import { z } from 'zod';
 import {
 	COVERAGE_BRIEFS,
 	citationSchema,
+	lessonQuestionDraftSchema,
 	lessonSchema,
 	lessonSections,
-	questionDraftSchema,
 	type Citation,
 	type Coverage,
 	type Lesson,
@@ -38,8 +38,8 @@ import {
 import { writeAtomic } from './voicing';
 
 // A lesson explains its sources chapter by chapter and part by part: each section is a few beats
-// (a slide and what the tutor says about it) followed by questions the learner answers by typing
-// and clicking.
+// (a slide and what the tutor says about it), with questions the learner answers by typing and
+// clicking asked after the beats that taught what they need.
 
 /** A slide as Claude writes it: a figure of the sources by its id, or Markdown content. */
 const slideDraftSchema = z.discriminatedUnion('kind', [
@@ -62,7 +62,7 @@ const sectionDraftSchema = z.object({
 		.array(z.object({ narration: z.string().trim().min(1).max(900), slide: slideDraftSchema }))
 		.min(1)
 		.max(5),
-	questions: z.array(questionDraftSchema).max(200),
+	questions: z.array(lessonQuestionDraftSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)
 });
 /** A few sections as Claude writes them in one call: one per section of the batch, in order. */
@@ -79,7 +79,7 @@ function batchTask(
 	illustrated: boolean
 ) {
 	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
-Each section explains first, then asks: its narration teaches everything its questions need, including the exercises assigned to it, and no question needs anything the narration did not teach.
+A section's narration teaches everything its questions need, including the exercises assigned to it. A question may follow any beat: a short check right after the beat that taught what it asks keeps the learner listening, while questions that combine several beats, and the assigned exercises, come after the last beat. No question needs anything a later beat teaches.
 beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
 		hasFigures
 			? 'Use a figure of the sources where one shows what the narration explains: kind "figure" with an id from the figures of sources.json and a one-sentence caption; the image files are in figures/ under that id, so view a figure before you use it. Otherwise use'
@@ -89,7 +89,7 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 			? ' Where a picture would explain an idea better than text and no figure of the sources shows it, use kind "illustration": prompt describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. Use at most one illustration per section.'
 			: ''
 	}
-questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section. A section that only introduces the chapter may ask nothing.
+questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
 citations: the evidence for the section's explanation.
 ${questionRules(styles, hasFigures)}`;
 }
@@ -136,13 +136,17 @@ export function checkBatch(
 				'The explanation'
 			);
 			const { exercises } = batch.sections[i].section;
+			const last = section.beats.length;
 			section.questions = checkQuestions(section.questions, {
 				snapshot: context.snapshot,
 				styles: context.styles,
 				exercises,
 				// An exercise with several tasks may become several questions.
 				max: 12 + exercises.length * 2
-			});
+			})
+				// A question placed past the last beat is asked after it.
+				.map((question) => ({ ...question, after: Math.min(question.after, last) }))
+				.sort((a, b) => a.after - b.after);
 		} catch (cause) {
 			throw new Error(`Section ${i + 1}: ${cause instanceof Error ? cause.message : cause}`, {
 				cause
@@ -262,7 +266,7 @@ export async function writeLesson(run: LessonRun) {
 				const k = batch.sections.findIndex(({ section }) =>
 					section.exercises.some((ref) => ref.materialId === materialId && ref.locator === locator)
 				);
-				draft.sections[k].questions.push(question);
+				draft.sections[k].questions.push({ ...question, after: draft.sections[k].beats.length });
 			}
 			return draft;
 		}

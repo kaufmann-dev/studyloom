@@ -91,8 +91,10 @@ const oldStudy = {
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Sittings migration', () => {
 	it('divides stored lessons, quizzes and sessions into chapters and parts, and can run twice', async () => {
 		const environment = await useTestDatabase('sittings');
-		const statements = (await readFile('drizzle/0024_sittings.sql', 'utf8')).split(
-			'--> statement-breakpoint'
+		// Stored lessons match today's schema only once their questions also name the beat they follow.
+		const files = ['drizzle/0024_sittings.sql', 'drizzle/0027_question_placement.sql'];
+		const statements = (await Promise.all(files.map((file) => readFile(file, 'utf8')))).flatMap(
+			(text) => text.split('--> statement-breakpoint')
 		);
 		const migrate = async () => {
 			for (const statement of statements) await db().execute(sql.raw(statement));

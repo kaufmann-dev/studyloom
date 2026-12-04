@@ -873,7 +873,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 								explanation: '1000 * 100 / 4000',
 								feedback,
 								sourceExercise: ref('page:2#1'),
-								citations: [ref('page:1')]
+								citations: [ref('page:1')],
+								after: 1
 							}
 						],
 						citations: [ref('page:1')]
@@ -902,7 +903,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 								],
 								explanation: 'See page 3.',
 								feedback,
-								citations: [ref('page:3')]
+								citations: [ref('page:3')],
+								after: 2
 							}
 						],
 						citations: [ref('page:3')]

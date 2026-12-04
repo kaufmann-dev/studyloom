@@ -35,7 +35,10 @@ export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 export class LessonSession {
 	readonly outputId: string;
 	readonly lesson: Lesson;
-	/** Every screen in teaching order: each section's beats, then its questions. */
+	/**
+	 * Every screen in teaching order: each beat of a section, followed by the questions asked
+	 * after it.
+	 */
 	readonly steps: LessonStep[];
 	/** The current screen; one past the last screen is the summary. */
 	position = $state(0);
@@ -88,14 +91,16 @@ export class LessonSession {
 		this.steps = lesson.chapters.flatMap((chapter, c) =>
 			chapter.parts
 				.flatMap((part, p) => part.sections.map((section) => ({ part: p, section })))
-				.flatMap(({ part, section }, s) => [
-					...section.beats.map(
-						(_, index) => ({ chapter: c, part, section: s, kind: 'beat', index }) as const
-					),
-					...section.questions.map(
-						(_, index) => ({ chapter: c, part, section: s, kind: 'question', index }) as const
-					)
-				])
+				.flatMap(({ part, section }, s) =>
+					section.beats.flatMap((_, b) => [
+						{ chapter: c, part, section: s, kind: 'beat', index: b } as const,
+						...section.questions.flatMap((question, index) =>
+							question.after === b + 1
+								? [{ chapter: c, part, section: s, kind: 'question', index } as const]
+								: []
+						)
+					])
+				)
 		);
 		this.questionCount = this.steps.filter((step) => step.kind === 'question').length;
 		this.answers = Object.fromEntries(answers.map((answer) => [answer.questionId, answer]));

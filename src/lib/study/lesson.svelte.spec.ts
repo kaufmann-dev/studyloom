@@ -19,7 +19,8 @@ const section = (id: string, beats: number, questions: string[]) => ({
 		narration: 'Listen.',
 		slide: { kind: 'content', markdown: 'Point' }
 	})),
-	questions: questions.map(question),
+	// Asked after the last beat unless a test places them.
+	questions: questions.map((id) => ({ ...question(id), after: beats })),
 	citations: [citation]
 });
 type Section = ReturnType<typeof section>;
@@ -92,6 +93,27 @@ describe('Lesson session', () => {
 		expect(session.position).toBe(session.steps.length);
 		session.previous();
 		expect(session.question?.id).toBe('q2');
+	});
+	it('asks each question right after the beat it follows', () => {
+		const placed = section('c01s01', 3, ['q1', 'q2', 'q3']);
+		placed.questions = placed.questions.map((item, i) => ({ ...item, after: [1, 3, 3][i] }));
+		const interleaved = lessonSchema.parse({
+			title: 'Key figures',
+			chapters: [chapter('c01', 'One', [placed])]
+		});
+		const session = new LessonSession('lesson-placed', interleaved, []);
+		expect(session.steps.map(({ kind, index }) => `${kind} ${index + 1}`)).toEqual([
+			'beat 1',
+			'question 1',
+			'beat 2',
+			'beat 3',
+			'question 2',
+			'question 3'
+		]);
+		session.next();
+		expect(session.question?.id).toBe('q1');
+		session.next();
+		expect(session.step).toMatchObject({ kind: 'beat', index: 1 });
 	});
 	it('starts at the first open question, then where the learner left', () => {
 		const first = new LessonSession('lesson-2', lesson, [answered('q1', 'correct')]);
