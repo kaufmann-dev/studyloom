@@ -189,4 +189,82 @@ describe('lesson writing', () => {
 		expect(vi.mocked(ask).mock.calls[2][0]).toContain('Illustrations are switched off');
 		expect(lesson.images).toEqual([]);
 	});
+	it('asks the exercises a section left out before the section is saved', async () => {
+		const job = {
+			id: jobId,
+			kind: 'lesson',
+			status: 'failed',
+			materialId: null,
+			outputId: null,
+			payload: {},
+			review: null
+		} as const;
+		// More exercises than a section once allowed questions.
+		const exercises = Array.from({ length: 13 }, (_, i) => `page:3#${i + 1}`);
+		const practice: Snapshot = [
+			{
+				...snapshot[0],
+				chunks: [
+					...snapshot[0].chunks,
+					...exercises.map((locator) => ({ locator, kind: 'exercise' as const, text: locator }))
+				]
+			}
+		];
+		const review = { ...section('Practice', 'page:1'), exercises: exercises.map(ref) };
+		const single = {
+			title: 'Key figures',
+			chapters: [{ title: 'Practice', parts: [{ title: 'Practice', sections: [review] }] }]
+		};
+		const asking = (locator: string) => ({
+			id: 'q',
+			body: `${locator}: {{t}}`,
+			fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
+			explanation: '',
+			feedback: { correct: 'Right.', incorrect: 'Not quite.' },
+			citations: [ref('page:1')],
+			sourceExercise: ref(locator)
+		});
+		const written = () => {
+			const draft = batch('Practice', 'page:1');
+			draft.sections[0].beats = [draft.sections[0].beats[1]];
+			return {
+				sections: [{ ...draft.sections[0], questions: exercises.slice(0, 11).map(asking) }]
+			};
+		};
+		const answers: unknown[] = [
+			single,
+			written(),
+			new Error('Your Claude usage limit is reached.'),
+			written(),
+			{ questions: [asking('page:3#12')] },
+			{ questions: [asking('page:3#13')] }
+		];
+		const ask = vi.fn(async () => {
+			const next = answers.shift();
+			if (next instanceof Error) throw next;
+			return next;
+		}) as unknown as LessonRun['ask'];
+		const comprehensive = (): LessonRun => ({
+			...run(ask),
+			snapshot: practice,
+			coverage: 'comprehensive'
+		});
+		await expect(writeLesson(comprehensive())).rejects.toThrow('usage limit');
+		// The section is not saved while exercises are missing.
+		expect(await jobCheckpoint(job)).toEqual({ unit: 'sections', saved: 0, total: 1, next: 1 });
+
+		const { lesson } = await writeLesson(comprehensive());
+		expect(ask).toHaveBeenCalledTimes(6);
+		// After the section itself, one call for both left-out exercises, then one for the rest.
+		const [both, rest] = vi
+			.mocked(ask)
+			.mock.calls.slice(4)
+			.map(([task]) => task as string);
+		expect(both).toContain(`${materialId} page:3#12, ${materialId} page:3#13.`);
+		expect(rest).toContain(`${materialId} page:3#13.`);
+		expect(rest).not.toContain('page:3#12');
+		const questions = lesson.chapters[0].parts[0].sections[0].questions;
+		expect(questions.map((question) => question.sourceExercise?.locator)).toEqual(exercises);
+		expect(questions.at(-1)?.id).toBe('c01s01q13');
+	});
 });

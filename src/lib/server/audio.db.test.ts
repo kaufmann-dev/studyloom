@@ -588,9 +588,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 					})
 				)
 				.mockResolvedValueOnce(answers([own]))
-				// The first result leaves the source exercise out and is sent back.
+				// The second chapter leaves the source exercise out; only the exercise is asked again.
 				.mockResolvedValueOnce(answers([own]))
-				.mockResolvedValueOnce(answers([own, exercise]));
+				.mockResolvedValueOnce(answers([exercise]));
 
 			const response = await call(`/api/projects/${project.id}/generate`, {
 				body: {

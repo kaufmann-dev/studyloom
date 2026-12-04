@@ -15,7 +15,6 @@ import {
 	SPEAKER_LABELS,
 	audioBatchSchema,
 	planSegments,
-	questionSchema,
 	studySegmentSchema,
 	type Coverage,
 	type ReviewProgress,
@@ -41,22 +40,27 @@ import {
 	type QuestionAnswer,
 	type Snapshot
 } from '../domain';
-import { findInvalidCitation, validateCitations } from './citations';
+import { supportedCitations } from './citations';
 import { summarise } from './grading';
 import { generateImage } from './gemini';
 import { finishLesson, writeLesson } from './lesson';
 import { beatKeys, ensureClip } from './lesson-voice';
 import {
+	InvalidResult,
 	QUESTIONS_PER_SECTION,
+	askLeftOut,
 	checkQuestions,
 	figureFile,
 	figuresIn,
 	partBatches,
+	questionBatchSchema,
 	questionRules,
 	removePlan,
 	storeSourceImages,
+	unasked,
 	useOutputImages,
 	writeOutlined,
+	type SectionBatch,
 	type StagedRun
 } from './outline';
 import {
@@ -178,7 +182,6 @@ export async function sourceSnapshot(projectId: string, ids: string[]): Promise<
 			.map(({ id, label, locator, mimeType }) => ({ id, label, locator, mimeType }))
 	}));
 }
-export { findInvalidCitation, validateCitations };
 export async function readArtifact(workspace: string, name: string) {
 	try {
 		const path = await scopedFile(join(workspace, 'files'), name);
@@ -536,7 +539,13 @@ async function claudeResult<S extends z.ZodType>(run: GenerationRun, task: strin
 		signal: run.signal
 	});
 	const parsed = schema.safeParse(result.structured);
-	if (!parsed.success) throw new Error('Claude returned an invalid result. Retry this job.');
+	if (!parsed.success)
+		throw new InvalidResult(
+			`Claude returned an invalid result: ${parsed.error.issues
+				.slice(0, 5)
+				.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
+				.join('; ')}`
+		);
 	return parsed.data;
 }
 const essayGradesSchema = z.object({
@@ -682,7 +691,7 @@ async function answerChat(run: GenerationRun) {
 		`Answer the last user message in conversation.json using the selected sources.json. Preserve conversation context, but ground claims in the currently selected sources. ${answerFormat}`,
 		citedTextSchema
 	);
-	validateCitations(result.citations, snapshot);
+	result.citations = supportedCitations(result.citations, snapshot, 'The answer');
 	run.signal.throwIfAborted();
 	await completeJob(job, async (tx) => {
 		await tx
@@ -736,7 +745,6 @@ const stagedRun = (run: GenerationRun): StagedRun => ({
 	ask: (task, schema) => claudeResult(run, task, schema),
 	writeData: (name, value) => writeData(run.workspace, name, value)
 });
-const quizBatchSchema = z.object({ questions: z.array(questionSchema).min(1).max(200) });
 const twoDigits = (value: number) => String(value + 1).padStart(2, '0');
 /**
  * A quiz is written a few sections at a time along an outline of the sources, and handed in part
@@ -756,23 +764,36 @@ async function createQuiz(run: GenerationRun) {
 		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
 	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${asked}
 ${questionRules(styles, hasFigures)}`;
-	const { outline, batches, written } = await writeOutlined(stagedRun(run), snapshot, {
+	const staged = stagedRun(run);
+	const assigned = (batch: SectionBatch) =>
+		batch.sections.flatMap(({ section }) => section.exercises);
+	const { outline, batches, written } = await writeOutlined(staged, snapshot, {
 		purpose: exercisesOnly ? "a quiz of the sources' exercises" : 'a quiz',
 		coverage,
 		exercisesOnly,
-		schema: quizBatchSchema,
+		schema: questionBatchSchema,
 		task: () => task,
 		check: (result, batch) => {
-			const exercises = batch.sections.flatMap(({ section }) => section.exercises);
+			const exercises = assigned(batch);
 			checkQuestions(result.questions, {
 				snapshot,
 				styles,
 				exercises,
-				complete: exercisesOnly || coverage === 'comprehensive',
 				exercisesOnly,
 				// An exercise with several tasks may become several questions.
 				max: batch.sections.length * 12 + exercises.length * 2
 			});
+		},
+		// Every exercise is asked at comprehensive coverage and in exam practice; those left out
+		// are asked at the end of their batch, which is still their part.
+		complete: async (result, batch) => {
+			const missing =
+				exercisesOnly || coverage === 'comprehensive'
+					? unasked(result.questions, assigned(batch))
+					: [];
+			if (!missing.length) return result;
+			const added = await askLeftOut(staged.ask, missing, { snapshot, styles });
+			return { questions: [...result.questions, ...added] };
 		}
 	});
 	const shown = written.flatMap((batch) =>
@@ -885,7 +906,7 @@ async function createSummary(run: GenerationRun) {
 		`Create a clear AI overview of all selected sources.json. Include key ideas, connections, definitions and takeaways. Cite the evidence and disclose gaps or contradictions. ${answerFormat}`,
 		citedTextSchema
 	);
-	validateCitations(result.citations, run.snapshot);
+	result.citations = supportedCitations(result.citations, run.snapshot, 'The overview');
 	await saveOutput(run, { kind: 'summary', ...result });
 }
 /**
@@ -985,7 +1006,7 @@ async function createAudio(run: GenerationRun) {
 			schema: audioBatchSchema(style),
 			task: (_, position) => audioPrompt(style, coverage, position),
 			check: (part) => {
-				validateCitations(part.citations, snapshot);
+				part.citations = supportedCitations(part.citations, snapshot, 'The script');
 				if (AUDIO_STYLES[style].speakers.some((s) => !part.turns.some((t) => t.speaker === s)))
 					throw new Error('Both speakers must speak.');
 				if (tooMuchSilence(part)) throw new Error('There are too many pauses.');
@@ -1130,10 +1151,8 @@ async function createStudySession(run: GenerationRun) {
 			task: (_, position) => studyPlanPrompt(coverage, position.first),
 			check: (part, batch) => {
 				if (batch.sections[0].number === 1 && !part.intro) throw new Error('Write the intro.');
-				validateCitations(
-					part.segments.flatMap((segment) => segment.citations),
-					snapshot
-				);
+				for (const [n, segment] of part.segments.entries())
+					segment.citations = supportedCitations(segment.citations, snapshot, `Segment ${n + 1}`);
 			}
 		});
 		const plan = studyPlanSchema.parse({

@@ -575,7 +575,7 @@ export const lessonSectionSchema = z.object({
 	title: z.string().min(1).max(200),
 	beats: z.array(beatSchema).min(1).max(5),
 	/** Asked after the explanation, each followed by feedback. */
-	questions: z.array(questionSchema).max(12),
+	questions: z.array(questionSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)
 });
 export const lessonPartSchema = z.object({

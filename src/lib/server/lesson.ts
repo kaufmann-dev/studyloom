@@ -15,10 +15,11 @@ import {
 	type Slide,
 	type Snapshot
 } from '../domain';
-import { validateCitations } from './citations';
+import { supportedCitations } from './citations';
 import { imageType } from './figures';
 import {
 	QUESTIONS_PER_SECTION,
+	askLeftOut,
 	checkQuestions,
 	figuresIn,
 	outputDir,
@@ -27,6 +28,7 @@ import {
 	removePlan,
 	sectionBatches,
 	storeSourceImages,
+	unasked,
 	useOutputImages,
 	writeOutlined,
 	type Outline,
@@ -60,7 +62,7 @@ const sectionDraftSchema = z.object({
 		.array(z.object({ narration: z.string().trim().min(1).max(900), slide: slideDraftSchema }))
 		.min(1)
 		.max(5),
-	questions: z.array(questionSchema).max(12),
+	questions: z.array(questionSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)
 });
 /** A few sections as Claude writes them in one call: one per section of the batch, in order. */
@@ -113,7 +115,7 @@ function sectionFigures(sections: SectionDraft[], snapshot: Snapshot) {
 export function checkBatch(
 	draft: LessonBatch,
 	batch: SectionBatch,
-	context: { snapshot: Snapshot; styles: QuestionStyle[]; coverage: Coverage; illustrated: boolean }
+	context: { snapshot: Snapshot; styles: QuestionStyle[]; illustrated: boolean }
 ) {
 	const illustrations = draft.sections.map(
 		(section) => section.beats.filter((beat) => beat.slide.kind === 'illustration').length
@@ -129,13 +131,18 @@ export function checkBatch(
 	sectionFigures(draft.sections, context.snapshot);
 	for (const [i, section] of draft.sections.entries()) {
 		try {
-			validateCitations(section.citations, context.snapshot);
+			section.citations = supportedCitations(
+				section.citations,
+				context.snapshot,
+				'The explanation'
+			);
+			const { exercises } = batch.sections[i].section;
 			checkQuestions(section.questions, {
 				snapshot: context.snapshot,
 				styles: context.styles,
-				exercises: batch.sections[i].section.exercises,
-				complete: context.coverage === 'comprehensive',
-				max: 12
+				exercises,
+				// An exercise with several tasks may become several questions.
+				max: 12 + exercises.length * 2
 			});
 		} catch (cause) {
 			throw new Error(`Section ${i + 1}: ${cause instanceof Error ? cause.message : cause}`, {
@@ -241,7 +248,23 @@ export async function writeLesson(run: LessonRun) {
 		coverage,
 		schema: lessonBatchSchema,
 		task: () => task,
-		check: (draft, batch) => checkBatch(draft, batch, { snapshot, styles, coverage, illustrated })
+		check: (draft, batch) => checkBatch(draft, batch, { snapshot, styles, illustrated }),
+		// At comprehensive coverage every exercise is asked; those left out join their section.
+		complete: async (draft, batch) => {
+			if (coverage !== 'comprehensive') return draft;
+			const missing = batch.sections.flatMap(({ section }, k) =>
+				unasked(draft.sections[k].questions, section.exercises)
+			);
+			if (!missing.length) return draft;
+			for (const question of await askLeftOut(run.ask, missing, { snapshot, styles })) {
+				const { materialId, locator } = question.sourceExercise!;
+				const k = batch.sections.findIndex(({ section }) =>
+					section.exercises.some((ref) => ref.materialId === materialId && ref.locator === locator)
+				);
+				draft.sections[k].questions.push(question);
+			}
+			return draft;
+		}
 	});
 	const images = [
 		...(await storeSourceImages(

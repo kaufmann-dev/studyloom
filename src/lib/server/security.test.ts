@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { safeReturnTo, sessionAlive, hashToken } from './auth';
 import { claudeEnvironment } from './claude';
 import { scopedFile, wavHeader } from './storage';
-import { findInvalidCitation, validateCitations, readArtifact } from './jobs';
+import { readArtifact } from './jobs';
+import { supportedCitations } from './citations';
 import { gradeQuestion } from './grading';
 import { safeError } from './config';
 import {
@@ -193,29 +194,39 @@ describe('source and tool boundaries', () => {
 		expect(wavHeader(48000).toString('ascii', 0, 4)).toBe('RIFF');
 		expect(() => wavHeader(3)).toThrow('Invalid PCM');
 	});
-	it('requires citations and quotes to resolve against selected source snapshots', () => {
+	it('keeps only what of a citation the selected source snapshots bear out', () => {
 		const snapshot = [
 			{
 				id,
 				name: 'Course',
-				chunks: [{ locator: 'page:1', text: 'Evidence supports A.', kind: 'text' as const }],
+				chunks: [
+					{ locator: 'page:1', text: 'Evidence supports A.', kind: 'text' as const },
+					{ locator: 'page:2', text: 'Margins follow from prices.', kind: 'text' as const }
+				],
 				figures: []
 			}
 		];
-		expect(() => validateCitations([citation], snapshot)).not.toThrow();
-		expect(() => validateCitations([{ ...citation, locator: 'page:2' }], snapshot)).toThrow(
-			'citation'
-		);
-		expect(() => validateCitations([{ ...citation, quote: 'Invented' }], snapshot)).toThrow(
-			'citation'
-		);
+		const supported = (citations: (typeof citation)[]) =>
+			supportedCitations(citations, snapshot, 'Question 3');
+		expect(supported([citation])).toEqual([citation]);
 		// A quote may wrap differently than the chunk it was copied from.
-		expect(() =>
-			validateCitations([{ ...citation, quote: 'Evidence\n  supports A.' }], snapshot)
-		).not.toThrow();
-		const unknown = { ...citation, locator: 'page:9' };
-		expect(findInvalidCitation([citation, unknown], snapshot)).toEqual(unknown);
-		expect(findInvalidCitation([citation], snapshot)).toBeUndefined();
+		const wrapped = { ...citation, quote: 'Evidence\n  supports A.' };
+		expect(supported([wrapped])).toEqual([wrapped]);
+		// A quote of another chunk moves the citation there.
+		expect(supported([{ ...citation, quote: 'Margins follow' }])).toEqual([
+			{ ...citation, locator: 'page:2', quote: 'Margins follow' }
+		]);
+		// A quote found nowhere is dropped; the locator stays.
+		expect(supported([{ ...citation, quote: 'Invented' }])).toEqual([
+			{ materialId: id, locator: 'page:1' }
+		]);
+		// Neither the locator nor the quote is in the sources, or the source is not selected.
+		const unknown = { ...citation, locator: 'page:9', quote: 'Invented' };
+		const elsewhere = { ...citation, materialId: '00000000-0000-4000-8000-000000000009' };
+		expect(supported([unknown, citation, elsewhere])).toEqual([citation]);
+		expect(() => supported([unknown, elsewhere])).toThrow(
+			'Question 3 cites nothing that is in sources.json.'
+		);
 	});
 	it('rejects ambiguous quiz options and scores choices on the server', () => {
 		const part = (questions: unknown[]) => [

@@ -1,12 +1,18 @@
-import { describe, expect, it } from 'vitest';
-import type { Snapshot } from '../domain';
+import { describe, expect, it, vi } from 'vitest';
+import type { Question, QuestionStyle, Snapshot } from '../domain';
 import {
+	InvalidResult,
+	askLeftOut,
+	checkQuestions,
+	checked,
 	figuresIn,
 	sectionBatches,
 	sectionsIn,
 	studyMaterial,
+	unasked,
 	useOutputImages,
 	validateOutline,
+	type Ask,
 	type Outline,
 	type SectionOutline
 } from './outline';
@@ -57,8 +63,8 @@ describe('outlines', () => {
 		);
 	});
 	it('require every exercise at comprehensive coverage', () => {
-		expect(() => validateOutline(outline(['page:3#1']), snapshot, 'comprehensive')).toThrow(
-			'1 of 2 exercises'
+		expect(() => validateOutline(outline([]), snapshot, 'comprehensive')).toThrow(
+			'2 of 2 exercises: page:3#1, page:3#2.'
 		);
 		expect(() =>
 			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'comprehensive')
@@ -124,6 +130,67 @@ describe('section batches', () => {
 		expect(batches[3].sections[0]).toMatchObject({ index: 0, number: 12 });
 		expect(sectionsIn(batches, 2)).toBe(8);
 		expect(sectionsIn(batches, batches.length)).toBe(14);
+	});
+});
+
+/** A question with one cell to mark, asking an exercise when one is given. */
+const question = (exercise?: string): Question => ({
+	id: 'q',
+	body: 'Mark it: {{t}}',
+	fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
+	explanation: '',
+	feedback: { correct: 'Right.', incorrect: 'Not quite.' },
+	citations: [{ ...ref('page:1'), quote: 'Invented' }],
+	...(exercise && { sourceExercise: ref(exercise) })
+});
+const styles: QuestionStyle[] = ['choice', 'embedded', 'written'];
+const exercises = [ref('page:3#1'), ref('page:3#2')];
+
+describe('questions', () => {
+	it('leave assigned exercises to be asked later and keep only supported citations', () => {
+		const questions = [question('page:3#1'), question()];
+		expect(() => checkQuestions(questions, { snapshot, styles, exercises, max: 4 })).not.toThrow();
+		expect(questions[0].citations).toEqual([ref('page:1')]);
+		expect(unasked(questions, exercises)).toEqual([ref('page:3#2')]);
+	});
+	it('ask the exercises a batch left out, each call only those still missing', async () => {
+		const answers = [{ questions: [question('page:3#1')] }, { questions: [question('page:3#2')] }];
+		const ask = vi.fn(async () => answers.shift()) as unknown as Ask;
+		const added = await askLeftOut(ask, exercises, { snapshot, styles });
+		expect(added.map((item) => item.sourceExercise?.locator)).toEqual(['page:3#1', 'page:3#2']);
+		const second = vi.mocked(ask).mock.calls[1][0] as string;
+		expect(second).toContain(`${materialId} page:3#2`);
+		expect(second).not.toContain('page:3#1');
+	});
+	it('stop asking left-out exercises when a call asks none of them', async () => {
+		const ask = vi.fn(async () => ({ questions: [] })) as unknown as Ask;
+		await expect(askLeftOut(ask, exercises, { snapshot, styles })).rejects.toThrow(
+			'2 assigned exercises have no question: page:3#1, page:3#2.'
+		);
+		expect(ask).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('checked calls', () => {
+	it('send a result that does not fit its schema back once with the reason', async () => {
+		const produce = vi
+			.fn<(feedback: string) => Promise<string>>()
+			.mockRejectedValueOnce(new InvalidResult('questions.0.body: Use {{t}} exactly once.'))
+			.mockResolvedValueOnce('fixed');
+		await expect(checked(produce, () => {})).resolves.toBe('fixed');
+		expect(produce.mock.calls[1][0]).toContain('questions.0.body: Use {{t}} exactly once.');
+		const invalid = vi.fn(async () => {
+			throw new InvalidResult('Still invalid.');
+		});
+		await expect(checked(invalid, () => {})).rejects.toThrow('Still invalid.');
+		expect(invalid).toHaveBeenCalledTimes(2);
+	});
+	it('stop at once when the call itself fails', async () => {
+		const produce = vi.fn(async () => {
+			throw new Error('Your Claude usage limit is reached.');
+		});
+		await expect(checked(produce, () => {})).rejects.toThrow('usage limit');
+		expect(produce).toHaveBeenCalledTimes(1);
 	});
 });
 

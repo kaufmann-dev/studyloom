@@ -5,6 +5,7 @@ import {
 	COVERAGE_BRIEFS,
 	QUESTION_STYLES,
 	idSchema,
+	questionSchema,
 	questionStyle,
 	type Coverage,
 	type OutputImage,
@@ -12,7 +13,7 @@ import {
 	type QuestionStyle,
 	type Snapshot
 } from '../domain';
-import { validateCitations } from './citations';
+import { supportedCitations } from './citations';
 import { dataDir, safeError } from './config';
 import { scopedFile } from './storage';
 import { isMissingFile, writeAtomic } from './voicing';
@@ -134,9 +135,10 @@ export function validateOutline(
 	if (new Set(assigned.map(key)).size !== assigned.length)
 		throw new Error('The outline assigns an exercise to more than one section.');
 	if ((coverage === 'comprehensive' || exercisesOnly) && assigned.length !== exercises.size) {
-		const missing = [...exercises].filter((id) => !assigned.some((ref) => key(ref) === id));
+		const given = new Set(assigned.map(key));
+		const missing = sourceExercises(snapshot).filter((ref) => !given.has(key(ref)));
 		throw new Error(
-			`The outline leaves out ${missing.length} of ${exercises.size} exercises, for example ${missing[0].split(' ')[1]}. Assign every exercise chunk to a section.`
+			`The outline leaves out ${missing.length} of ${exercises.size} exercises: ${missing.map((ref) => ref.locator).join(', ')}. Assign every exercise chunk to a section.`
 		);
 	}
 	const empty = exercisesOnly && sections.find((section) => !section.exercises.length);
@@ -144,23 +146,40 @@ export function validateOutline(
 		throw new Error(`The section ${empty.title} has no exercise; every section needs one.`);
 }
 
-/** Asks Claude for a result validated against a schema. */
+/** A result of Claude's that does not fit the schema it was asked for. */
+export class InvalidResult extends Error {}
+/**
+ * Asks Claude for a result validated against a schema; throws InvalidResult when the result does
+ * not fit it.
+ */
 export type Ask = <S extends z.ZodType>(task: string, schema: S) => Promise<z.infer<S>>;
 
-/** Runs a model call and its check; a rejected result goes back once with the reason. */
+/**
+ * Runs a model call and its check. A result that fails the check or does not fit its schema goes
+ * back once with the reason; any other error of the call ends the run at once.
+ */
 export async function checked<T>(
 	produce: (feedback: string) => Promise<T>,
 	check: (value: T) => void
 ) {
+	const rejected = (cause: unknown) =>
+		` Your previous result was rejected: ${safeError(cause)} Return a corrected result.`;
 	let feedback = '';
 	for (let attempt = 0; ; attempt++) {
-		const value = await produce(feedback);
+		let value: T;
+		try {
+			value = await produce(feedback);
+		} catch (cause) {
+			if (attempt || !(cause instanceof InvalidResult)) throw cause;
+			feedback = rejected(cause);
+			continue;
+		}
 		try {
 			check(value);
 			return value;
 		} catch (cause) {
 			if (attempt) throw cause;
-			feedback = ` Your previous result was rejected: ${safeError(cause)} Return a corrected result.`;
+			feedback = rejected(cause);
 		}
 	}
 }
@@ -289,7 +308,8 @@ export interface StagedRun {
 /**
  * Outlines the sources unless the plan already holds an outline, then has Claude write every
  * batch that is still missing. The plan is saved after each stage, so a retry pays for nothing
- * twice. Each call reads part.json: its sections and where they stand in their chapter.
+ * twice. Each call reads part.json: its sections and where they stand in their chapter. A batch
+ * is saved only once `complete` has added what it left out.
  */
 export async function writeOutlined<S extends z.ZodType>(
 	run: StagedRun,
@@ -302,6 +322,8 @@ export async function writeOutlined<S extends z.ZodType>(
 		schema: S;
 		task: (batch: SectionBatch, position: { first: boolean; last: boolean }) => string;
 		check: (value: z.infer<S>, batch: SectionBatch) => void;
+		/** Adds what a checked batch left out, such as assigned exercises, in further calls. */
+		complete?: (value: z.infer<S>, batch: SectionBatch) => Promise<z.infer<S>>;
 	}
 ): Promise<{ outline: Outline; batches: SectionBatch[]; written: z.infer<S>[] }> {
 	const plan = await readPlan(run.jobId, options.schema);
@@ -319,7 +341,7 @@ export async function writeOutlined<S extends z.ZodType>(
 		const first = batch.sections[0].number;
 		run.progress(`Writing sections ${first} to ${first + batch.sections.length - 1} of ${total}`);
 		await run.writeData('part.json', batchData(outline, batch));
-		plan.batches[i] = await checked(
+		const value = await checked(
 			(feedback) =>
 				run.ask(
 					options.task(batch, { first: i === 0, last: i === batches.length - 1 }) + feedback,
@@ -327,6 +349,7 @@ export async function writeOutlined<S extends z.ZodType>(
 				),
 			(value) => options.check(value, batch)
 		);
+		plan.batches[i] = options.complete ? await options.complete(value, batch) : value;
 		await writePlan(run.jobId, plan);
 	}
 	return { outline, batches, written: plan.batches };
@@ -399,7 +422,7 @@ export const useOutputImages = (text: string) =>
 		(_, open: string, id: string, close: string) => `${open}image:${id}${close}`
 	);
 
-/** Rejects questions that break the rules a schema cannot express. */
+/** Rejects questions that break the rules a schema cannot express, and repairs their citations. */
 export function checkQuestions(
 	questions: Question[],
 	context: {
@@ -407,8 +430,6 @@ export function checkQuestions(
 		styles: QuestionStyle[];
 		/** The source exercises these questions were asked to cover. */
 		exercises: SourceRef[];
-		/** Whether every assigned exercise must be asked. */
-		complete: boolean;
 		/** Whether only the assigned exercises may be asked. */
 		exercisesOnly?: boolean;
 		max: number;
@@ -417,17 +438,15 @@ export function checkQuestions(
 	if (questions.length > context.max)
 		throw new Error(`There are ${questions.length} questions; the limit here is ${context.max}.`);
 	const assigned = new Set(context.exercises.map(key));
-	const asked = new Set<string>();
 	for (const [i, question] of questions.entries()) {
 		const where = `Question ${i + 1}`;
-		validateCitations(question.citations, context.snapshot);
+		question.citations = supportedCitations(question.citations, context.snapshot, where);
 		figuresIn(`${question.body}\n${question.explanation}`, context.snapshot);
 		if (!question.feedback.correct.trim() || !question.feedback.incorrect.trim())
 			throw new Error(`${where} needs feedback.correct and feedback.incorrect.`);
 		if (question.sourceExercise) {
 			if (!assigned.has(key(question.sourceExercise)))
 				throw new Error(`${where} names a sourceExercise that was not assigned to this part.`);
-			asked.add(key(question.sourceExercise));
 		} else if (context.exercisesOnly)
 			throw new Error(`${where} has no sourceExercise; ask only the assigned exercises.`);
 		else if (!context.styles.includes(questionStyle(question)))
@@ -435,11 +454,58 @@ export function checkQuestions(
 				`${where} is a ${questionStyle(question)} question; only ${context.styles.join(', ')} are wanted.`
 			);
 	}
-	const missing = context.exercises.filter((ref) => !asked.has(key(ref)));
-	if (context.complete && missing.length)
-		throw new Error(
-			`${missing.length} assigned exercises have no question, for example ${missing[0].locator}. Ask every assigned exercise.`
+}
+
+/** The exercises no question asks. */
+export function unasked(questions: Question[], exercises: SourceRef[]) {
+	const asked = new Set(
+		questions.flatMap((q) => (q.sourceExercise ? [key(q.sourceExercise)] : []))
+	);
+	return exercises.filter((ref) => !asked.has(key(ref)));
+}
+/** Questions written in one call: a batch of a quiz, or the exercises a batch left out. */
+export const questionBatchSchema = z.object({ questions: z.array(questionSchema).min(1).max(200) });
+/**
+ * Asks the assigned exercises a written batch left out, in further calls that ask only those, as
+ * long as each call asks at least one more. Returns the new questions in order.
+ */
+export async function askLeftOut(
+	ask: Ask,
+	missing: SourceRef[],
+	context: { snapshot: Snapshot; styles: QuestionStyle[] }
+) {
+	const { snapshot, styles } = context;
+	const rules = questionRules(
+		styles,
+		snapshot.some((source) => source.figures.length > 0)
+	);
+	const added: Question[] = [];
+	let left = missing;
+	while (left.length) {
+		const exercises = left;
+		const { questions } = await checked(
+			(feedback) =>
+				ask(
+					`Write questions for these exercises of sources.json, which were assigned to the sections of part.json but not asked yet, and for nothing else: ${exercises.map((ref) => `${ref.materialId} ${ref.locator}`).join(', ')}. Ask each as the exercise asks it, in the language of the sources, and set its sourceExercise.\n${rules}${feedback}`,
+					questionBatchSchema
+				),
+			(result) =>
+				checkQuestions(result.questions, {
+					snapshot,
+					styles,
+					exercises,
+					exercisesOnly: true,
+					max: exercises.length * 4
+				})
 		);
+		left = unasked(questions, exercises);
+		if (left.length === exercises.length)
+			throw new Error(
+				`${left.length} assigned exercises have no question: ${left.map((ref) => ref.locator).join(', ')}. Ask every assigned exercise.`
+			);
+		added.push(...questions);
+	}
+	return added;
 }
 
 const EXTENSIONS: Record<string, string> = {
