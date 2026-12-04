@@ -5,7 +5,8 @@ import {
 	COVERAGE_BRIEFS,
 	QUESTION_STYLES,
 	idSchema,
-	questionSchema,
+	questionDraftSchema,
+	questionProblems,
 	questionStyle,
 	type Coverage,
 	type OutputImage,
@@ -14,6 +15,7 @@ import {
 	type Snapshot
 } from '../domain';
 import { supportedCitations } from './citations';
+import { ClaudeRunFailed } from './claude';
 import { dataDir, safeError } from './config';
 import { scopedFile } from './storage';
 import { isMissingFile, writeAtomic } from './voicing';
@@ -107,11 +109,14 @@ export function studyMaterial(
 }
 
 /**
- * Rejects an outline that names chunks the sources do not have or that mishandles exercises:
- * none may be asked twice, and comprehensive coverage asks every one of them. An outline of
- * exercises only asks every one and has no section without one.
+ * Mends what an outline gets wrong about the sources' chunks, so it need not be written again:
+ * chunks the sources do not have are dropped, and so is anything assigned as an exercise that is
+ * not one; an exercise assigned twice keeps its first section. Where every exercise is asked
+ * (comprehensive coverage, or exercises only), one left out joins the section that names the
+ * nearest chunk before it in its source, or else after it, and an outline of exercises only drops
+ * its sections without one. Rejects only a section left without chunks, or an outline left empty.
  */
-export function validateOutline(
+export function repairOutline(
 	outline: Outline,
 	snapshot: Snapshot,
 	coverage: Coverage,
@@ -122,28 +127,47 @@ export function validateOutline(
 			source.chunks.map((chunk) => key({ materialId: source.id, locator: chunk.locator }))
 		)
 	);
-	const sections = outlineSections(outline);
-	const unknown = sections
-		.flatMap((section) => section.locators)
-		.find((ref) => !known.has(key(ref)));
-	if (unknown)
-		throw new Error(`The outline names ${unknown.locator}, which is not in sources.json.`);
-	const exercises = new Set(sourceExercises(snapshot).map(key));
-	const assigned = sections.flatMap((section) => section.exercises);
-	const stray = assigned.find((ref) => !exercises.has(key(ref)));
-	if (stray) throw new Error(`${stray.locator} is not an exercise chunk of sources.json.`);
-	if (new Set(assigned.map(key)).size !== assigned.length)
-		throw new Error('The outline assigns an exercise to more than one section.');
-	if ((coverage === 'comprehensive' || exercisesOnly) && assigned.length !== exercises.size) {
-		const given = new Set(assigned.map(key));
-		const missing = sourceExercises(snapshot).filter((ref) => !given.has(key(ref)));
-		throw new Error(
-			`The outline leaves out ${missing.length} of ${exercises.size} exercises: ${missing.map((ref) => ref.locator).join(', ')}. Assign every exercise chunk to a section.`
-		);
+	const exercises = sourceExercises(snapshot);
+	const isExercise = new Set(exercises.map(key));
+	const assigned = new Set<string>();
+	for (const section of outlineSections(outline)) {
+		section.locators = section.locators.filter((ref) => known.has(key(ref)));
+		if (!section.locators.length)
+			throw new Error(`The section ${section.title} names no chunk of sources.json.`);
+		section.exercises = section.exercises.filter((ref) => {
+			const fresh = isExercise.has(key(ref)) && !assigned.has(key(ref));
+			assigned.add(key(ref));
+			return fresh;
+		});
 	}
-	const empty = exercisesOnly && sections.find((section) => !section.exercises.length);
-	if (empty)
-		throw new Error(`The section ${empty.title} has no exercise; every section needs one.`);
+	if (coverage === 'comprehensive' || exercisesOnly) {
+		const owner = new Map<string, SectionOutline>();
+		for (const section of outlineSections(outline))
+			for (const ref of [...section.locators, ...section.exercises])
+				if (!owner.has(key(ref))) owner.set(key(ref), section);
+		for (const ref of exercises.filter((item) => !assigned.has(key(item)))) {
+			const chunks = snapshot.find((source) => source.id === ref.materialId)!.chunks;
+			const at = chunks.findIndex((chunk) => chunk.locator === ref.locator);
+			const section = [...chunks.slice(0, at).reverse(), ...chunks.slice(at + 1)]
+				.map((chunk) => owner.get(key({ materialId: ref.materialId, locator: chunk.locator })))
+				.find(Boolean);
+			if (!section)
+				throw new Error(
+					`No section teaches from the source of ${ref.locator}. Assign every exercise chunk to a section.`
+				);
+			section.exercises.push(ref);
+			owner.set(key(ref), section);
+		}
+	}
+	if (exercisesOnly) {
+		for (const chapter of outline.chapters) {
+			for (const part of chapter.parts)
+				part.sections = part.sections.filter((section) => section.exercises.length);
+			chapter.parts = chapter.parts.filter((part) => part.sections.length);
+		}
+		outline.chapters = outline.chapters.filter((chapter) => chapter.parts.length);
+		if (!outline.chapters.length) throw new Error('The outline assigns no exercise.');
+	}
 }
 
 /** A result of Claude's that does not fit the schema it was asked for. */
@@ -154,9 +178,13 @@ export class InvalidResult extends Error {}
  */
 export type Ask = <S extends z.ZodType>(task: string, schema: S) => Promise<z.infer<S>>;
 
+/** How often one call is made before its job stops: once, and twice more when it fails. */
+const ATTEMPTS = 3;
 /**
- * Runs a model call and its check. A result that fails the check or does not fit its schema goes
- * back once with the reason; any other error of the call ends the run at once.
+ * Runs a model call and its check, and makes the call again while it fails in a way another try
+ * can fix: a result that fails the check or does not fit its schema goes back with the reason,
+ * and a run that ended without a result is made again. Any other error, such as a usage limit or
+ * a cancellation, ends the run at once.
  */
 export async function checked<T>(
 	produce: (feedback: string) => Promise<T>,
@@ -165,20 +193,22 @@ export async function checked<T>(
 	const rejected = (cause: unknown) =>
 		` Your previous result was rejected: ${safeError(cause)} Return a corrected result.`;
 	let feedback = '';
-	for (let attempt = 0; ; attempt++) {
+	for (let attempt = 1; ; attempt++) {
+		const last = attempt === ATTEMPTS;
 		let value: T;
 		try {
 			value = await produce(feedback);
 		} catch (cause) {
-			if (attempt || !(cause instanceof InvalidResult)) throw cause;
-			feedback = rejected(cause);
+			if (last || !(cause instanceof InvalidResult || cause instanceof ClaudeRunFailed))
+				throw cause;
+			if (cause instanceof InvalidResult) feedback = rejected(cause);
 			continue;
 		}
 		try {
 			check(value);
 			return value;
 		} catch (cause) {
-			if (attempt) throw cause;
+			if (last) throw cause;
 			feedback = rejected(cause);
 		}
 	}
@@ -211,7 +241,7 @@ For every section list the chunks it teaches from as materialId and locator pair
 			} Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
 	return checked(
 		(feedback) => ask(task + feedback, outlineSchema),
-		(outline) => validateOutline(outline, snapshot, options.coverage, options.exercisesOnly)
+		(outline) => repairOutline(outline, snapshot, options.coverage, options.exercisesOnly)
 	);
 }
 /** The outline of a study tool that asks the sources' exercises and nothing else. */
@@ -422,7 +452,11 @@ export const useOutputImages = (text: string) =>
 		(_, open: string, id: string, close: string) => `${open}image:${id}${close}`
 	);
 
-/** Rejects questions that break the rules a schema cannot express, and repairs their citations. */
+/**
+ * The questions that keep the rules a schema cannot express, with their citations repaired. A
+ * broken question is dropped rather than the whole result; where every exercise must be asked,
+ * `askLeftOut` asks one it asked again. Rejects only when every question was dropped.
+ */
 export function checkQuestions(
 	questions: Question[],
 	context: {
@@ -438,8 +472,9 @@ export function checkQuestions(
 	if (questions.length > context.max)
 		throw new Error(`There are ${questions.length} questions; the limit here is ${context.max}.`);
 	const assigned = new Set(context.exercises.map(key));
-	for (const [i, question] of questions.entries()) {
-		const where = `Question ${i + 1}`;
+	const check = (question: Question, where: string) => {
+		const [problem] = questionProblems(question);
+		if (problem) throw new Error(`${where}: ${problem}`);
 		question.citations = supportedCitations(question.citations, context.snapshot, where);
 		figuresIn(`${question.body}\n${question.explanation}`, context.snapshot);
 		if (!question.feedback.correct.trim() || !question.feedback.incorrect.trim())
@@ -453,7 +488,19 @@ export function checkQuestions(
 			throw new Error(
 				`${where} is a ${questionStyle(question)} question; only ${context.styles.join(', ')} are wanted.`
 			);
-	}
+	};
+	const problems: string[] = [];
+	const kept = questions.filter((question, i) => {
+		try {
+			check(question, `Question ${i + 1}`);
+			return true;
+		} catch (cause) {
+			problems.push(safeError(cause));
+			return false;
+		}
+	});
+	if (questions.length && !kept.length) throw new Error(problems.slice(0, 3).join(' '));
+	return kept;
 }
 
 /** The exercises no question asks. */
@@ -464,7 +511,9 @@ export function unasked(questions: Question[], exercises: SourceRef[]) {
 	return exercises.filter((ref) => !asked.has(key(ref)));
 }
 /** Questions written in one call: a batch of a quiz, or the exercises a batch left out. */
-export const questionBatchSchema = z.object({ questions: z.array(questionSchema).min(1).max(200) });
+export const questionBatchSchema = z.object({
+	questions: z.array(questionDraftSchema).min(1).max(200)
+});
 /**
  * Asks the assigned exercises a written batch left out, in further calls that ask only those, as
  * long as each call asks at least one more. Returns the new questions in order.
@@ -489,14 +538,15 @@ export async function askLeftOut(
 					`Write questions for these exercises of sources.json, which were assigned to the sections of part.json but not asked yet, and for nothing else: ${exercises.map((ref) => `${ref.materialId} ${ref.locator}`).join(', ')}. Ask each as the exercise asks it, in the language of the sources, and set its sourceExercise.\n${rules}${feedback}`,
 					questionBatchSchema
 				),
-			(result) =>
-				checkQuestions(result.questions, {
+			(result) => {
+				result.questions = checkQuestions(result.questions, {
 					snapshot,
 					styles,
 					exercises,
 					exercisesOnly: true,
 					max: exercises.length * 4
-				})
+				});
+			}
 		);
 		left = unasked(questions, exercises);
 		if (left.length === exercises.length)

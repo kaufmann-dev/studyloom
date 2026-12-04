@@ -307,22 +307,33 @@ interface RunState {
 }
 const resetTime = (until: number) =>
 	new Date(until < 1e12 ? until * 1000 : until).toISOString().slice(0, 16).replace('T', ' ');
-/** Why a run produced no usable result, in words the job panel can show. */
-export function runFailure(state: RunState): string {
-	const { result, limitedUntil, assistantError, stderr } = state;
-	if (limitedUntil !== undefined || assistantError === 'rate_limit')
-		return `Your Claude usage limit is reached${limitedUntil ? ` until ${resetTime(limitedUntil)} UTC` : ''}. Retry this job then.`;
-	const detail =
-		(result?.subtype === 'success' ? result.result : result?.errors?.join('; ')) ||
-		stderr.trim() ||
-		'';
+/** A run that ended without a result although another run of the same task may well succeed. */
+export class ClaudeRunFailed extends Error {}
+const limited = (state: RunState) =>
+	state.limitedUntil !== undefined || state.assistantError === 'rate_limit';
+const failureDetail = ({ result, stderr }: RunState) =>
+	(result?.subtype === 'success' ? result.result : result?.errors?.join('; ')) ||
+	stderr.trim() ||
+	'';
+/** Why the account refused a run, if it did: every run fails the same way until the user acts. */
+function refusal(state: RunState) {
+	const { assistantError } = state;
 	if (
 		assistantError === 'authentication_failed' ||
-		/not logged in|\/login|oauth token/i.test(detail)
+		/not logged in|\/login|oauth token/i.test(failureDetail(state))
 	)
 		return 'Claude rejected the login token. Create a new one with `claude setup-token` and update CLAUDE_CODE_OAUTH_TOKEN.';
 	if (assistantError === 'billing_error' || assistantError === 'account_on_hold')
 		return 'Claude refused the request because of the account’s plan or billing. Check your Claude subscription.';
+}
+/** Why a run produced no usable result, in words the job panel can show. */
+export function runFailure(state: RunState): string {
+	const { result, limitedUntil, assistantError } = state;
+	if (limited(state))
+		return `Your Claude usage limit is reached${limitedUntil ? ` until ${resetTime(limitedUntil)} UTC` : ''}. Retry this job then.`;
+	const refused = refusal(state);
+	if (refused) return refused;
+	const detail = failureDetail(state);
 	if (assistantError === 'max_output_tokens')
 		return 'Claude’s answer was longer than one reply allows. Retry this job.';
 	if (result?.subtype === 'error_max_turns')
@@ -393,7 +404,7 @@ export async function claudeRun(input: {
 		// A failed run may end its stream with an error after the result; the result explains it.
 		if (input.signal.aborted) throw new Error('The job was cancelled.', { cause });
 		if (controller.signal.aborted)
-			throw new Error('Claude took longer than 30 minutes. Retry this job.', { cause });
+			throw new ClaudeRunFailed('Claude took longer than 30 minutes. Retry this job.', { cause });
 	} finally {
 		clearTimeout(timer);
 		input.signal.removeEventListener('abort', cancel);
@@ -402,14 +413,14 @@ export async function claudeRun(input: {
 	const result = state.result;
 	if (result?.subtype !== 'success' || result.is_error) {
 		const message = runFailure(state);
-		if (state.limitedUntil !== undefined || state.assistantError === 'rate_limit') {
+		if (limited(state)) {
 			const until = state.limitedUntil;
 			throw new ClaudeUsageLimit(
 				message,
 				until ? new Date(until < 1e12 ? until * 1000 : until) : null
 			);
 		}
-		throw new Error(message);
+		throw refusal(state) ? new Error(message) : new ClaudeRunFailed(message);
 	}
 	for (const image of input.requiredImages ?? []) {
 		if (!viewed.has(await scopedFile(files, image)))

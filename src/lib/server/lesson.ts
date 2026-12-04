@@ -6,7 +6,7 @@ import {
 	citationSchema,
 	lessonSchema,
 	lessonSections,
-	questionSchema,
+	questionDraftSchema,
 	type Citation,
 	type Coverage,
 	type Lesson,
@@ -62,7 +62,7 @@ const sectionDraftSchema = z.object({
 		.array(z.object({ narration: z.string().trim().min(1).max(900), slide: slideDraftSchema }))
 		.min(1)
 		.max(5),
-	questions: z.array(questionSchema).max(200),
+	questions: z.array(questionDraftSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)
 });
 /** A few sections as Claude writes them in one call: one per section of the batch, in order. */
@@ -111,7 +111,7 @@ function sectionFigures(sections: SectionDraft[], snapshot: Snapshot) {
 	]);
 }
 
-/** Rejects sections that do not follow their batch or break the rules for questions. */
+/** Rejects sections that do not follow their batch, and drops the questions that break the rules. */
 export function checkBatch(
 	draft: LessonBatch,
 	batch: SectionBatch,
@@ -128,7 +128,6 @@ export function checkBatch(
 		throw new Error(
 			`part.json has ${batch.sections.length} sections; you returned ${draft.sections.length}.`
 		);
-	sectionFigures(draft.sections, context.snapshot);
 	for (const [i, section] of draft.sections.entries()) {
 		try {
 			section.citations = supportedCitations(
@@ -137,7 +136,7 @@ export function checkBatch(
 				'The explanation'
 			);
 			const { exercises } = batch.sections[i].section;
-			checkQuestions(section.questions, {
+			section.questions = checkQuestions(section.questions, {
 				snapshot: context.snapshot,
 				styles: context.styles,
 				exercises,
@@ -150,6 +149,8 @@ export function checkBatch(
 			});
 		}
 	}
+	// After the questions, so that one showing an image of nowhere is dropped, not the batch.
+	sectionFigures(draft.sections, context.snapshot);
 }
 
 const number = (value: number) => String(value + 1).padStart(2, '0');

@@ -36,6 +36,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => ({
 	}
 }));
 const {
+	ClaudeRunFailed,
 	boundedOutput,
 	claudeRun,
 	claudeStatus,
@@ -192,6 +193,18 @@ describe('Claude runs', () => {
 		await expect(run()).rejects.toThrow(
 			'Your Claude usage limit is reached until 2027-01-15 08:00 UTC. Retry this job then.'
 		);
+		// A run that ended without a result may be made again; one the account refused may not.
+		sdk.messages.length = 0;
+		sdk.messages.push(success({ subtype: 'error_max_turns', is_error: true } as never));
+		await expect(run()).rejects.toBeInstanceOf(ClaudeRunFailed);
+		sdk.messages.length = 0;
+		sdk.messages.push(
+			{ type: 'assistant', error: 'authentication_failed', message: { content: [] } } as never,
+			success({ is_error: true, result: 'Invalid token' })
+		);
+		const refused = await run().catch((error: unknown) => error);
+		expect(refused).toBeInstanceOf(Error);
+		expect(refused).not.toBeInstanceOf(ClaudeRunFailed);
 		expect(runFailure({ assistantError: 'authentication_failed', stderr: '' })).toMatch(
 			/claude setup-token/
 		);

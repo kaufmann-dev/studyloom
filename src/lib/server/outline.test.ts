@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Question, QuestionStyle, Snapshot } from '../domain';
+import { ClaudeRunFailed } from './claude';
 import {
 	InvalidResult,
 	askLeftOut,
@@ -10,8 +11,8 @@ import {
 	sectionsIn,
 	studyMaterial,
 	unasked,
+	repairOutline,
 	useOutputImages,
-	validateOutline,
 	type Ask,
 	type Outline,
 	type SectionOutline
@@ -54,41 +55,52 @@ function section(
 }
 
 describe('outlines', () => {
-	it('accept only chunks of the sources and never ask an exercise twice', () => {
-		expect(() => validateOutline(outline(['page:3#1']), snapshot, 'standard')).not.toThrow();
-		expect(() => validateOutline(outline([], ['page:7']), snapshot, 'standard')).toThrow('page:7');
-		expect(() => validateOutline(outline(['page:1']), snapshot, 'standard')).toThrow('exercise');
-		expect(() => validateOutline(outline(['page:3#1', 'page:3#1']), snapshot, 'standard')).toThrow(
-			'more than one'
+	const exercisesOf = (value: Outline) =>
+		value.chapters.flatMap((chapter) =>
+			chapter.parts.flatMap((part) =>
+				part.sections.map((item) => [item.title, item.exercises.map((e) => e.locator)])
+			)
+		);
+	it('drop chunks the sources do not have and exercises assigned wrongly or twice', () => {
+		const mended = outline(['page:1', 'page:3#1', 'page:3#1'], ['page:7', 'page:1']);
+		repairOutline(mended, snapshot, 'standard');
+		expect(mended.chapters[0].parts[0].sections[0].locators).toEqual([ref('page:1')]);
+		expect(exercisesOf(mended)).toEqual([
+			['Basics', []],
+			['Review', ['page:3#1']]
+		]);
+		expect(() => repairOutline(outline([], ['page:7']), snapshot, 'standard')).toThrow(
+			'Basics names no chunk'
 		);
 	});
-	it('require every exercise at comprehensive coverage', () => {
-		expect(() => validateOutline(outline([]), snapshot, 'comprehensive')).toThrow(
-			'2 of 2 exercises: page:3#1, page:3#2.'
-		);
-		expect(() =>
-			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'comprehensive')
-		).not.toThrow();
-	});
-	it('ask every exercise, and one in every section, when only exercises are asked', () => {
-		expect(() =>
-			validateOutline(outline(['page:3#1', 'page:3#2']), snapshot, 'light', true)
-		).toThrow('Basics has no exercise');
-		const practice = (exercises: string[]) => ({
+	it('place an exercise left out at comprehensive coverage beside the chunks around it', () => {
+		const left = outline(['page:3#2']);
+		repairOutline(left, snapshot, 'comprehensive');
+		// page:2, the chunk before page:3#1, is taught first in Basics.
+		expect(exercisesOf(left)).toEqual([
+			['Basics', ['page:3#1']],
+			['Review', ['page:3#2']]
+		]);
+		const after: Outline = {
 			title: 'Script',
 			chapters: [
-				{
-					title: 'Partners',
-					parts: [{ title: 'Partners', sections: [section('Review', 0, ['page:2'], exercises)] }]
-				}
+				{ title: 'Keys', parts: [{ title: 'Keys', sections: [section('Keys', 0, ['page:9'])] }] }
 			]
-		});
-		expect(() => validateOutline(practice(['page:3#1']), snapshot, 'light', true)).toThrow(
-			'1 of 2 exercises'
-		);
-		expect(() =>
-			validateOutline(practice(['page:3#1', 'page:3#2']), snapshot, 'light', true)
-		).not.toThrow();
+		};
+		repairOutline(after, snapshot, 'comprehensive');
+		expect(exercisesOf(after)).toEqual([['Keys', ['page:3#1', 'page:3#2']]]);
+		const standard = outline([]);
+		repairOutline(standard, snapshot, 'standard');
+		expect(exercisesOf(standard)).toEqual([
+			['Basics', []],
+			['Review', []]
+		]);
+	});
+	it('ask every exercise and drop sections without one when only exercises are asked', () => {
+		const practice = outline(['page:3#1']);
+		repairOutline(practice, snapshot, 'light', true);
+		expect(practice.chapters.map((chapter) => chapter.title)).toEqual(['Partners']);
+		expect(exercisesOf(practice)).toEqual([['Review', ['page:3#1', 'page:3#2']]]);
 	});
 });
 
@@ -149,14 +161,34 @@ const exercises = [ref('page:3#1'), ref('page:3#2')];
 describe('questions', () => {
 	it('leave assigned exercises to be asked later and keep only supported citations', () => {
 		const questions = [question('page:3#1'), question()];
-		expect(() => checkQuestions(questions, { snapshot, styles, exercises, max: 4 })).not.toThrow();
-		expect(questions[0].citations).toEqual([ref('page:1')]);
-		expect(unasked(questions, exercises)).toEqual([ref('page:3#2')]);
+		const kept = checkQuestions(questions, { snapshot, styles, exercises, max: 4 });
+		expect(kept).toEqual(questions);
+		expect(kept[0].citations).toEqual([ref('page:1')]);
+		expect(unasked(kept, exercises)).toEqual([ref('page:3#2')]);
+	});
+	it('drop broken questions and keep the rest', () => {
+		const misplaced = { ...question('page:3#2'), body: 'Mark it: {{t}} and {{t}}' };
+		const uncited = { ...question('page:3#1'), citations: [ref('page:7')] };
+		const good = question('page:3#1');
+		const context = { snapshot, styles, exercises, exercisesOnly: true, max: 8 };
+		const kept = checkQuestions(
+			[misplaced, question(), uncited, good, question('page:9')],
+			context
+		);
+		expect(kept).toEqual([good]);
+		expect(unasked(kept, exercises)).toEqual([ref('page:3#2')]);
+		expect(() => checkQuestions([misplaced, question()], context)).toThrow(
+			'Question 1: The body must contain {{t}} exactly once. Question 2 has no sourceExercise'
+		);
 	});
 	it('ask the exercises a batch left out, each call only those still missing', async () => {
-		const answers = [{ questions: [question('page:3#1')] }, { questions: [question('page:3#2')] }];
+		const answers = [
+			{ questions: [question('page:3#1'), question()] },
+			{ questions: [question('page:3#2')] }
+		];
 		const ask = vi.fn(async () => answers.shift()) as unknown as Ask;
 		const added = await askLeftOut(ask, exercises, { snapshot, styles });
+		// The question that asks no exercise is dropped, not the call.
 		expect(added.map((item) => item.sourceExercise?.locator)).toEqual(['page:3#1', 'page:3#2']);
 		const second = vi.mocked(ask).mock.calls[1][0] as string;
 		expect(second).toContain(`${materialId} page:3#2`);
@@ -172,20 +204,33 @@ describe('questions', () => {
 });
 
 describe('checked calls', () => {
-	it('send a result that does not fit its schema back once with the reason', async () => {
+	it('send a rejected result or one that does not fit its schema back with the reason', async () => {
 		const produce = vi
 			.fn<(feedback: string) => Promise<string>>()
 			.mockRejectedValueOnce(new InvalidResult('questions.0.body: Use {{t}} exactly once.'))
+			.mockResolvedValueOnce('wrong')
 			.mockResolvedValueOnce('fixed');
-		await expect(checked(produce, () => {})).resolves.toBe('fixed');
+		const check = (value: string) => {
+			if (value === 'wrong') throw new Error('Cite the sources.');
+		};
+		await expect(checked(produce, check)).resolves.toBe('fixed');
 		expect(produce.mock.calls[1][0]).toContain('questions.0.body: Use {{t}} exactly once.');
+		expect(produce.mock.calls[2][0]).toContain('Cite the sources.');
 		const invalid = vi.fn(async () => {
 			throw new InvalidResult('Still invalid.');
 		});
 		await expect(checked(invalid, () => {})).rejects.toThrow('Still invalid.');
-		expect(invalid).toHaveBeenCalledTimes(2);
+		expect(invalid).toHaveBeenCalledTimes(3);
 	});
-	it('stop at once when the call itself fails', async () => {
+	it('make a run again that ended without a result', async () => {
+		const produce = vi
+			.fn<(feedback: string) => Promise<string>>()
+			.mockRejectedValueOnce(new ClaudeRunFailed('Claude used all its steps without finishing.'))
+			.mockResolvedValueOnce('done');
+		await expect(checked(produce, () => {})).resolves.toBe('done');
+		expect(produce.mock.calls[1][0]).toBe('');
+	});
+	it('stop at once when the call fails in a way another try cannot fix', async () => {
 		const produce = vi.fn(async () => {
 			throw new Error('Your Claude usage limit is reached.');
 		});

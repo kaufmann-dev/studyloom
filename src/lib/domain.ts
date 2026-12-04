@@ -420,40 +420,49 @@ export const fieldSchema = z.discriminatedUnion('type', [
 export type QuestionField = z.infer<typeof fieldSchema>;
 /** `{{id}}` marks where a field sits in a question's text. */
 export const FIELD_PLACEHOLDER = /\{\{([a-z][a-z0-9_]{0,23})\}\}/g;
-export const questionSchema = z
-	.object({
-		id: z.string().min(1).max(80),
-		/** Markdown holding every field's placeholder exactly once. */
-		body: z.string().min(1).max(12000),
-		fields: z.array(fieldSchema).min(1).max(60),
-		/** Markdown shown after answering. */
-		explanation: z.string().max(6000),
-		/** What the tutor says after the answer: why it is right, or what would have been right. */
-		feedback: z.object({ correct: z.string().max(600), incorrect: z.string().max(600) }),
-		/** The source exercise this question asks, if it was taken from the sources. */
-		sourceExercise: z.object({ materialId: idSchema, locator: z.string().max(300) }).optional(),
-		citations: z.array(citationSchema).min(1).max(20)
-	})
-	.superRefine((q, ctx) => {
-		const issue = (message: string) => ctx.addIssue({ code: 'custom', message });
-		const ids = q.fields.map((field) => field.id);
-		if (new Set(ids).size !== ids.length) issue('Field ids must be unique within a question.');
-		const placed = [...q.body.matchAll(FIELD_PLACEHOLDER)].map((match) => match[1]);
-		for (const id of ids)
-			if (placed.filter((value) => value === id).length !== 1)
-				issue(`The body must contain {{${id}}} exactly once.`);
-		const unknown = placed.find((id) => !ids.includes(id));
-		if (unknown) issue(`The body contains {{${unknown}}}, which is not a field.`);
-		for (const field of q.fields) {
-			if (field.type !== 'select' && field.type !== 'multiselect') continue;
-			const options = field.options.map((option) => option.id);
-			if (new Set(options).size !== options.length)
-				issue(`Option ids of ${field.id} must be unique.`);
-			const correct = field.type === 'select' ? [field.correct] : field.correct;
-			if (correct.some((id) => !options.includes(id)) || new Set(correct).size !== correct.length)
-				issue(`The correct answer of ${field.id} must name its options.`);
-		}
-	});
+/**
+ * A question as Claude writes it. The rules a schema cannot express are checked one question at
+ * a time (`questionProblems`), so a broken question is dropped instead of the whole result.
+ */
+export const questionDraftSchema = z.object({
+	id: z.string().min(1).max(80),
+	/** Markdown holding every field's placeholder exactly once. */
+	body: z.string().min(1).max(12000),
+	fields: z.array(fieldSchema).min(1).max(60),
+	/** Markdown shown after answering. */
+	explanation: z.string().max(6000),
+	/** What the tutor says after the answer: why it is right, or what would have been right. */
+	feedback: z.object({ correct: z.string().max(600), incorrect: z.string().max(600) }),
+	/** The source exercise this question asks, if it was taken from the sources. */
+	sourceExercise: z.object({ materialId: idSchema, locator: z.string().max(300) }).optional(),
+	citations: z.array(citationSchema).min(1).max(20)
+});
+/** Why a question cannot be answered as written: its fields and their placeholders disagree. */
+export function questionProblems(q: z.infer<typeof questionDraftSchema>) {
+	const problems: string[] = [];
+	const ids = q.fields.map((field) => field.id);
+	if (new Set(ids).size !== ids.length)
+		problems.push('Field ids must be unique within a question.');
+	const placed = [...q.body.matchAll(FIELD_PLACEHOLDER)].map((match) => match[1]);
+	for (const id of ids)
+		if (placed.filter((value) => value === id).length !== 1)
+			problems.push(`The body must contain {{${id}}} exactly once.`);
+	const unknown = placed.find((id) => !ids.includes(id));
+	if (unknown) problems.push(`The body contains {{${unknown}}}, which is not a field.`);
+	for (const field of q.fields) {
+		if (field.type !== 'select' && field.type !== 'multiselect') continue;
+		const options = field.options.map((option) => option.id);
+		if (new Set(options).size !== options.length)
+			problems.push(`Option ids of ${field.id} must be unique.`);
+		const correct = field.type === 'select' ? [field.correct] : field.correct;
+		if (correct.some((id) => !options.includes(id)) || new Set(correct).size !== correct.length)
+			problems.push(`The correct answer of ${field.id} must name its options.`);
+	}
+	return problems;
+}
+export const questionSchema = questionDraftSchema.superRefine((q, ctx) => {
+	for (const message of questionProblems(q)) ctx.addIssue({ code: 'custom', message });
+});
 /** How a question is answered, as offered when creating a quiz or lesson. */
 export const QUESTION_STYLES = {
 	choice: 'Multiple choice',

@@ -189,6 +189,41 @@ describe('lesson writing', () => {
 		expect(vi.mocked(ask).mock.calls[2][0]).toContain('Illustrations are switched off');
 		expect(lesson.images).toEqual([]);
 	});
+	it('drops a broken question of a section instead of writing the section again', async () => {
+		const single = {
+			...outline,
+			chapters: [{ title: 'Rentability', parts: [outline.chapters[0].parts[0]] }]
+		};
+		const asked = (body: string) => ({
+			id: 'q',
+			body,
+			fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
+			explanation: '',
+			feedback: { correct: 'Right.', incorrect: 'Not quite.' },
+			citations: [ref('page:1')]
+		});
+		const draft = batch('Profit and capital', 'page:1');
+		const written = {
+			sections: [
+				{
+					...draft.sections[0],
+					beats: [draft.sections[0].beats[1]],
+					questions: [
+						asked('Profit relates to capital: {{t}}'),
+						asked('![Chart](https://example.com/chart.png) {{t}}')
+					]
+				}
+			]
+		};
+		const answers = [single, written];
+		const ask = vi.fn(async () => answers.shift()) as unknown as LessonRun['ask'];
+		const { lesson } = await writeLesson(run(ask));
+		expect(ask).toHaveBeenCalledTimes(2);
+		const [kept] = lesson.chapters[0].parts[0].sections;
+		expect(kept.questions.map((question) => question.body)).toEqual([
+			'Profit relates to capital: {{t}}'
+		]);
+	});
 	it('asks the exercises a section left out before the section is saved', async () => {
 		const job = {
 			id: jobId,

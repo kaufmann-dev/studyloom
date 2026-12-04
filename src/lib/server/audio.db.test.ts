@@ -753,9 +753,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 						]
 					})
 				)
-				// A question of Claude's own is sent back.
-				.mockResolvedValueOnce(result({ questions: [own, exercise] }))
-				.mockResolvedValueOnce(result({ questions: [exercise] }));
+				// A question of Claude's own is dropped; the exercise is kept.
+				.mockResolvedValueOnce(result({ questions: [own, exercise] }));
 
 			const response = await practice({
 				kind: 'quiz',
@@ -766,10 +765,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			const { jobId } = await response.json();
 			await waitFor(jobId, 'succeeded');
 			const prompts = vi.mocked(claudeRun).mock.calls.map(([options]) => options.prompt);
-			expect(prompts).toHaveLength(3);
+			expect(prompts).toHaveLength(2);
 			expect(prompts[0]).toContain("practises for an exam with the sources' own exercises");
 			expect(prompts[1]).toContain('nothing else');
-			expect(prompts[2]).toContain('has no sourceExercise');
 
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
 			expect(details.output.options).toEqual({ questionSource: 'sources', sourceFigures: true });
