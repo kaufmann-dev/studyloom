@@ -6,6 +6,7 @@ import * as t from '../db/schema';
 import { idSchema, modelInput, processInput, UPLOAD_CHUNK_SIZE } from '../../domain';
 import { safeError } from '../config';
 import { validateModel } from '../claude';
+import { exercisesOf } from '../jobs';
 import { assemble, originalPath, putChunk, removeMaterialFiles } from '../storage';
 import { accepted, boundedBody, download, ok, readJson, type Handler } from './http';
 import {
@@ -60,7 +61,8 @@ export const materials: Handler = async ({ event, method, id: rawId, action, seq
 				.from(t.assets)
 				.where(eq(t.assets.materialId, id))
 		]);
-		return Response.json({ material: source, chunks, turns, assets });
+		const exercises = (await exercisesOf([id])).get(id) ?? [];
+		return Response.json({ material: source, chunks, exercises, turns, assets });
 	}
 	if (!action && method === 'DELETE') {
 		await db().transaction(async (tx) => {

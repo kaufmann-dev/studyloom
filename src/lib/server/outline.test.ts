@@ -4,8 +4,10 @@ import { ClaudeRunFailed } from './claude';
 import {
 	InvalidResult,
 	askLeftOut,
+	batchData,
 	checkQuestions,
 	checked,
+	exerciseOutline,
 	figuresIn,
 	sectionBatches,
 	sectionsIn,
@@ -29,7 +31,26 @@ const snapshot: Snapshot = [
 			{ locator: 'page:2', kind: 'text', text: 'Companies and their partners.' },
 			{ locator: 'page:3#1', kind: 'exercise', text: '1. Which market?' },
 			{ locator: 'page:3#2', kind: 'exercise', text: '2. Which partner?' },
+			{ locator: 'page:5', kind: 'exercise', text: '2. (continued) Which customer?' },
 			{ locator: 'page:9', kind: 'solution', text: '1. - [x] Sales market' }
+		],
+		exercises: [
+			{
+				set: 'Chapter exercises',
+				chapter: 'Markets',
+				label: 'Exercise 1',
+				chunks: ['page:3#1'],
+				solutions: ['page:9'],
+				context: []
+			},
+			{
+				set: 'Case work',
+				chapter: 'Partners',
+				label: 'Exercise 2',
+				chunks: ['page:3#2', 'page:5'],
+				solutions: [],
+				context: ['page:2']
+			}
 		],
 		figures: [{ id: figure, label: 'Cycle', locator: 'page:1', mimeType: 'image/png' }]
 	}
@@ -96,11 +117,99 @@ describe('outlines', () => {
 			['Review', []]
 		]);
 	});
-	it('ask every exercise and drop sections without one when only exercises are asked', () => {
-		const practice = outline(['page:3#1']);
-		repairOutline(practice, snapshot, 'light', true);
-		expect(practice.chapters.map((chapter) => chapter.title)).toEqual(['Partners']);
-		expect(exercisesOf(practice)).toEqual([['Review', ['page:3#1', 'page:3#2']]]);
+	it('name an exercise by its first chunk when a later chunk or its solution is assigned', () => {
+		const named = outline(['page:9', 'page:5', 'page:3#2']);
+		repairOutline(named, snapshot, 'standard');
+		expect(exercisesOf(named)).toEqual([
+			['Basics', []],
+			['Review', ['page:3#1', 'page:3#2']]
+		]);
+	});
+	it('of exercises alone hold a chapter per run of a source chapter and a part per set', () => {
+		const exercise = (locator: string, chapter: string, set: string) => ({
+			set,
+			chapter,
+			label: locator,
+			chunks: [locator],
+			solutions: [],
+			context: []
+		});
+		const practice = exerciseOutline([
+			{
+				...snapshot[0],
+				exercises: [
+					snapshot[0].exercises[0],
+					exercise('page:3#2', 'Markets', 'Case work'),
+					exercise('page:5', 'Markets', 'Chapter exercises'),
+					exercise('page:9', 'Partners', 'Chapter exercises')
+				]
+			}
+		]);
+		expect(practice.title).toBe('Script: Chapter exercises, Case work');
+		expect(
+			practice.chapters.map((chapter) => [
+				chapter.title,
+				chapter.parts.map((part) => [part.title, part.sections.map((item) => item.title)])
+			])
+		).toEqual([
+			[
+				'Markets',
+				[
+					['Chapter exercises', ['Exercise 1', 'page:5']],
+					['Case work', ['page:3#2']]
+				]
+			],
+			['Partners', [['Chapter exercises', ['page:9']]]]
+		]);
+		// A section names the exercise, its chunks, its solution and the text it relies on.
+		expect(exerciseOutline(snapshot).chapters[1].parts[0].sections[0]).toEqual({
+			title: 'Exercise 2',
+			locators: [ref('page:3#2'), ref('page:5'), ref('page:2')],
+			exercises: [ref('page:3#2')]
+		});
+		expect(() => exerciseOutline([{ ...snapshot[0], exercises: [] }])).toThrow('no exercises');
+	});
+});
+
+describe('part.json', () => {
+	it('holds the text of every chunk its sections and exercises name, once and in order', () => {
+		const written: Outline = {
+			title: 'Script',
+			chapters: [
+				{
+					title: 'Partners',
+					parts: [
+						{
+							title: 'Partners',
+							sections: [section('Cases', 0, ['page:2', 'page:1'], ['page:3#2'])]
+						}
+					]
+				}
+			]
+		};
+		const [batch] = sectionBatches(written);
+		const data = batchData(written, batch, snapshot);
+		expect(data.chunks.map((chunk) => chunk.locator)).toEqual([
+			'page:1',
+			'page:2',
+			'page:3#2',
+			'page:5'
+		]);
+		expect(data.chunks[2]).toEqual({
+			materialId,
+			locator: 'page:3#2',
+			kind: 'exercise',
+			text: '2. Which partner?'
+		});
+		expect(data.sections[0].exercises).toEqual([
+			{
+				...ref('page:3#2'),
+				label: 'Exercise 2',
+				chunks: ['page:3#2', 'page:5'],
+				solutions: [],
+				context: ['page:2']
+			}
+		]);
 	});
 });
 
@@ -305,18 +414,35 @@ describe('study material', () => {
 			]
 		}
 	];
+	const sets = ['Chapter exercises', 'Case work'];
 	it('keeps the sources as they are when both are used', () => {
-		expect(studyMaterial(pictured, { exercises: true, figures: true })).toEqual(pictured);
+		expect(studyMaterial(pictured, { exercises: true, sets, figures: true })).toEqual(pictured);
 	});
 	it('leaves out exercises with their solutions', () => {
-		const [source] = studyMaterial(pictured, { exercises: false, figures: true });
+		const [source] = studyMaterial(pictured, { exercises: false, sets, figures: true });
 		expect(source.chunks.map((chunk) => chunk.locator)).toEqual(['page:1', 'page:2', 'page:4']);
+		expect(source.exercises).toEqual([]);
 		expect(source.figures).toEqual(pictured[0].figures);
 	});
+	it('keeps only the exercises of the chosen sets', () => {
+		const [source] = studyMaterial(pictured, {
+			exercises: true,
+			sets: ['Case work'],
+			figures: true
+		});
+		expect(source.chunks.map((chunk) => chunk.locator)).toEqual([
+			'page:1',
+			'page:2',
+			'page:3#2',
+			'page:5',
+			'page:4'
+		]);
+		expect(source.exercises.map((exercise) => exercise.label)).toEqual(['Exercise 2']);
+	});
 	it('leaves out figures and their references', () => {
-		const [source] = studyMaterial(pictured, { exercises: true, figures: false });
+		const [source] = studyMaterial(pictured, { exercises: true, sets, figures: false });
 		expect(source.figures).toEqual([]);
-		expect(source.chunks).toHaveLength(6);
+		expect(source.chunks).toHaveLength(7);
 		expect(source.chunks.at(-1)!.text).toBe('Before.\n\n\n\nThe cycle of money and goods.');
 	});
 });

@@ -84,6 +84,7 @@ export const publicJob = async (job: Job) => ({
 	projectId: job.projectId,
 	materialId: job.materialId,
 	kind: job.kind,
+	...(job.payload.sortOnly === true && { sortOnly: true }),
 	status: job.status,
 	progress: publicActivity(job),
 	...(job.review && { review: job.review, resetsAt: job.resetsAt?.toISOString() ?? null }),

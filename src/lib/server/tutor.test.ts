@@ -100,6 +100,7 @@ describe('Tutor prompts', () => {
 					{ locator: 'page:2', text: 'x'.repeat(10_000), kind: 'text' as const },
 					{ locator: 'page:3', text: 'Not cited.', kind: 'text' as const }
 				],
+				exercises: [],
 				figures: []
 			}
 		];

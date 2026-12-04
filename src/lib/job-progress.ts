@@ -44,7 +44,9 @@ function savedStage(job: Job) {
 /** The counts describe reusable work in this stage. Queuing a retry preserves them. */
 export function jobProgressLines(job: Job) {
 	const stopped = ['failed', 'cancelled', 'paused'].includes(job.status);
-	const [initial, retry] = initialStage[job.kind];
+	const [initial, retry] = job.sortOnly
+		? ['Sorting exercises', 'Retry sorts the exercises again.']
+		: initialStage[job.kind];
 	let stage = initial;
 	let saved = '';
 	let next = stopped ? retry : '';

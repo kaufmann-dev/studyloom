@@ -17,6 +17,7 @@
 		type QuestionStyle,
 		type StudyOutput,
 		type ClaudeModel,
+		type ExerciseSetCount,
 		type SpeechModel,
 		type Voice
 	} from '#lib/domain.js';
@@ -35,15 +36,15 @@
 		projectId,
 		kind,
 		materialIds,
-		exercises,
+		exerciseSets,
 		models,
 		onCreated
 	}: {
 		projectId: string;
 		kind: StudyOutput['kind'];
 		materialIds: string[];
-		/** How many exercises the selected sources contain. */
-		exercises: number;
+		/** The sets of exercises the selected sources contain. */
+		exerciseSets: ExerciseSetCount[];
 		models: ClaudeModel[];
 		/** Called once the job is queued. */
 		onCreated: () => void | Promise<void>;
@@ -54,6 +55,7 @@
 		questionStyles: true,
 		questionSource: true,
 		sourceFigures: true,
+		exerciseSets: true,
 		voiceId: true,
 		learnerVoiceId: true,
 		speechModelId: true,
@@ -69,6 +71,7 @@
 				questionStyles: [...QUESTION_STYLE_NAMES],
 				questionSource: 'both',
 				sourceFigures: true,
+				exerciseSets: [],
 				voiceId: '',
 				learnerVoiceId: '',
 				speechModelId: '',
@@ -88,6 +91,7 @@
 	let busy = $state(false);
 	let error = $state('');
 	let copy = $derived(STUDY_TOOLS[kind]);
+	let exercises = $derived(exerciseSets.reduce((sum, set) => sum + set.exercises, 0));
 	/** Only a quiz asks nothing but the sources' exercises, and only when the sources have some. */
 	let questionSource = $derived<QuestionSource>(
 		$form.questionSource === 'sources' && !(kind === 'quiz' && exercises > 0)
@@ -95,6 +99,15 @@
 			: $form.questionSource
 	);
 	let exercisesOnly = $derived(questionSource === 'sources');
+	/** Whether questions come from the sources' exercises, so their sets can be chosen. */
+	let asksExercises = $derived(
+		(kind === 'quiz' || kind === 'lesson') && questionSource !== 'new' && exercises > 0
+	);
+	/** The sets left out; a set added by selecting more sources starts chosen. */
+	let leftOut = $state<string[]>([]);
+	let chosenSets = $derived(
+		exerciseSets.map((set) => set.name).filter((name) => !leftOut.includes(name))
+	);
 
 	type SpeechCatalog = { voices: Voice[]; models: SpeechModel[] };
 	let catalog = $state.raw<SpeechCatalog | null>(null);
@@ -124,7 +137,8 @@
 		offered(catalog?.models.map((model) => model.modelId) ?? [], $form.speechModelId)
 	);
 	let ready = $derived(
-		!spoken || Boolean(voiceId && speechModelId && (!dialogue || learnerVoiceId))
+		(!spoken || Boolean(voiceId && speechModelId && (!dialogue || learnerVoiceId))) &&
+			(!asksExercises || chosenSets.length > 0)
 	);
 	async function loadCatalog() {
 		catalogError = '';
@@ -156,6 +170,7 @@
 				body: {
 					...$form,
 					questionSource,
+					exerciseSets: asksExercises ? chosenSets : [],
 					modelId: availableModel(models, $form.modelId),
 					voiceId,
 					learnerVoiceId: dialogue ? learnerVoiceId : '',
@@ -217,6 +232,37 @@
 			<Form.Description>{QUESTION_SOURCES[questionSource].hint}</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
+	{/if}
+	{#if asksExercises}
+		<Form.Fieldset form={editor} name="exerciseSets" class="space-y-2">
+			<Form.Legend>Exercise sets</Form.Legend>
+			{#each exerciseSets as set (set.name)}
+				<Form.Control>
+					{#snippet children({ props })}
+						<div class="flex items-center gap-2">
+							<Checkbox
+								{...props}
+								value={set.name}
+								disabled={busy}
+								checked={!leftOut.includes(set.name)}
+								onCheckedChange={(checked) =>
+									(leftOut = checked
+										? leftOut.filter((name) => name !== set.name)
+										: [...leftOut, set.name])}
+							/>
+							<Form.Label class="font-normal">
+								{set.name} · {plural(set.exercises, 'exercise')}
+							</Form.Label>
+						</div>
+					{/snippet}
+				</Form.Control>
+			{/each}
+			<Form.Description class={[!chosenSets.length && 'text-warning']}>
+				{chosenSets.length
+					? 'Questions come from the exercises of the chosen sets.'
+					: 'Choose at least one set.'}
+			</Form.Description>
+		</Form.Fieldset>
 	{/if}
 	{#if kind !== 'summary' && !exercisesOnly}
 		<Form.Field form={editor} name="coverage">

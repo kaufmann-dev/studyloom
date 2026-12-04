@@ -65,7 +65,7 @@ export function optionList(
 	models: ClaudeModel[]
 ): { label: string; value: string }[] {
 	const { kind, audio, study, lesson } = output;
-	const { coverage, questionStyles, questionSource, sourceFigures } = output.options;
+	const { coverage, questionStyles, questionSource, sourceFigures, exerciseSets } = output.options;
 	const figures = {
 		label: 'Figures from your sources',
 		value: sourceFigures === undefined ? undefined : sourceFigures ? 'Used' : 'Left out'
@@ -78,6 +78,7 @@ export function optionList(
 				models.find((model) => model.modelId === output.modelId)?.displayLabel ?? output.modelId
 		},
 		{ label: 'Questions', value: questionSource && QUESTION_SOURCES[questionSource].label },
+		{ label: 'Exercise sets', value: exerciseSets?.join(', ') },
 		{ label: 'Coverage', value: coverage && COVERAGES[coverage].label },
 		{
 			label: 'Question types',

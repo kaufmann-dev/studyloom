@@ -1,5 +1,5 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, like } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, like, min } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db, type Transaction } from '../db';
 import * as t from '../db/schema';
@@ -13,7 +13,8 @@ import {
 	recordingInput,
 	UPLOAD_CHUNK_SIZE,
 	webSourceInput,
-	type AudioVoice
+	type AudioVoice,
+	type ExerciseSetCount
 } from '../../domain';
 import { ClientError, maxUploadBytes, safeError } from '../config';
 import { removeAudioFiles } from '../audio';
@@ -149,11 +150,16 @@ export async function projectWorkspace(rawId: string | undefined) {
 				.where(inProject)
 				.groupBy(t.sourceChunks.materialId),
 			db()
-				.select({ materialId: t.sourceChunks.materialId, total: count() })
-				.from(t.sourceChunks)
-				.innerJoin(t.materials, eq(t.materials.id, t.sourceChunks.materialId))
-				.where(and(inProject, eq(t.sourceChunks.kind, 'exercise')))
-				.groupBy(t.sourceChunks.materialId),
+				.select({
+					materialId: t.sourceExercises.materialId,
+					name: t.sourceExercises.exerciseSet,
+					total: count()
+				})
+				.from(t.sourceExercises)
+				.innerJoin(t.materials, eq(t.materials.id, t.sourceExercises.materialId))
+				.where(inProject)
+				.groupBy(t.sourceExercises.materialId, t.sourceExercises.exerciseSet)
+				.orderBy(min(t.sourceExercises.ordinal)),
 			db()
 				.select({ materialId: t.assets.materialId, total: count() })
 				.from(t.assets)
@@ -165,7 +171,12 @@ export async function projectWorkspace(rawId: string | undefined) {
 		new Map(rows.map((row) => [row.materialId, row.total]));
 	const chunks = totals(chunkCounts);
 	const figures = totals(figureCounts);
-	const exercises = totals(exerciseCounts);
+	const exerciseSets = new Map<string, ExerciseSetCount[]>();
+	for (const { materialId, name, total } of exerciseCounts)
+		exerciseSets.set(materialId, [
+			...(exerciseSets.get(materialId) ?? []),
+			{ name, exercises: total }
+		]);
 	return {
 		project,
 		materials: materials.map((material) => ({
@@ -173,7 +184,7 @@ export async function projectWorkspace(rawId: string | undefined) {
 			counts: {
 				chunks: chunks.get(material.id) ?? 0,
 				figures: figures.get(material.id) ?? 0,
-				exercises: exercises.get(material.id) ?? 0
+				exerciseSets: exerciseSets.get(material.id) ?? []
 			}
 		})),
 		conversations,
@@ -311,10 +322,20 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 		if (input.questionSource === 'sources' && input.kind !== 'quiz')
 			throw new ClientError(400, "Only a quiz can ask nothing but your sources' exercises.");
 		const sources = await sourceSnapshot(id, input.materialIds);
+		const asksExercises =
+			(input.kind === 'quiz' || input.kind === 'lesson') && input.questionSource !== 'new';
+		const sets = new Set(sources.flatMap((source) => source.exercises.map((e) => e.set)));
+		if (asksExercises && sets.size) {
+			const unknown = input.exerciseSets.find((name) => !sets.has(name));
+			if (unknown) throw new ClientError(400, `The selected sources have no set ${unknown}.`);
+			if (!input.exerciseSets.length)
+				throw new ClientError(400, 'Choose at least one set of exercises.');
+		}
 		const snapshot =
 			input.kind === 'quiz' || input.kind === 'lesson'
 				? studyMaterial(sources, {
-						exercises: input.questionSource !== 'new',
+						exercises: asksExercises,
+						sets: input.exerciseSets,
 						figures: input.sourceFigures
 					})
 				: sources;
@@ -333,7 +354,12 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 					projectId: id,
 					kind: input.kind,
 					queue: 'background',
-					payload: { ...input, ...speech, snapshot }
+					payload: {
+						...input,
+						...speech,
+						exerciseSets: asksExercises && sets.size ? input.exerciseSets : [],
+						snapshot
+					}
 				})
 				.returning();
 			return job;

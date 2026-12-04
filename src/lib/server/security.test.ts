@@ -202,6 +202,7 @@ describe('source and tool boundaries', () => {
 					{ locator: 'page:1', text: 'Evidence supports A.', kind: 'text' as const },
 					{ locator: 'page:2', text: 'Margins follow from prices.', kind: 'text' as const }
 				],
+				exercises: [],
 				figures: []
 			}
 		];

@@ -447,7 +447,7 @@ describe('Audio summary form', () => {
 			projectId: 'project-1',
 			kind: 'audio',
 			materialIds: ['material-1'],
-			exercises: 0,
+			exerciseSets: [],
 			models: [
 				{
 					modelId: 'opus',

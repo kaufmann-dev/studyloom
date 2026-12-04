@@ -18,6 +18,7 @@ const snapshot: Snapshot = [
 			{ locator: 'page:1', kind: 'text', text: 'Rentability relates profit to capital.' },
 			{ locator: 'page:2', kind: 'text', text: 'Liquidity keeps a company able to pay.' }
 		],
+		exercises: [],
 		figures: []
 	}
 ];
@@ -278,7 +279,15 @@ describe('lesson writing', () => {
 				chunks: [
 					...snapshot[0].chunks,
 					...exercises.map((locator) => ({ locator, kind: 'exercise' as const, text: locator }))
-				]
+				],
+				exercises: exercises.map((locator) => ({
+					set: 'Exercises',
+					chapter: 'Practice',
+					label: locator,
+					chunks: [locator],
+					solutions: [],
+					context: []
+				}))
 			}
 		];
 		const review = { ...section('Practice', 'page:1'), exercises: exercises.map(ref) };

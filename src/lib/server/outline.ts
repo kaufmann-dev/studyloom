@@ -12,7 +12,8 @@ import {
 	type OutputImage,
 	type Question,
 	type QuestionStyle,
-	type Snapshot
+	type Snapshot,
+	type SourceExercise
 } from '../domain';
 import { supportedCitations } from './citations';
 import { ClaudeRunFailed } from './claude';
@@ -82,92 +83,131 @@ export const QUESTIONS_PER_SECTION: Record<Coverage, number> = {
 };
 
 const key = (ref: SourceRef) => `${ref.materialId} ${ref.locator}`;
-/** The exercises the selected sources contain. */
+/** The exercises the selected sources contain, each named by its first chunk. */
 export const sourceExercises = (snapshot: Snapshot) =>
 	snapshot.flatMap((source) =>
-		source.chunks
-			.filter((chunk) => chunk.kind === 'exercise')
-			.map((chunk) => ({ materialId: source.id, locator: chunk.locator }))
+		source.exercises.map((exercise) => ({ materialId: source.id, locator: exercise.chunks[0] }))
 	);
+/** Each exercise by the key of every chunk of it and of its solution. */
+function exercisesByChunk(snapshot: Snapshot) {
+	const owners = new Map<string, { ref: SourceRef; exercise: SourceExercise }>();
+	for (const source of snapshot)
+		for (const exercise of source.exercises) {
+			const ref = { materialId: source.id, locator: exercise.chunks[0] };
+			for (const locator of [...exercise.chunks, ...exercise.solutions])
+				owners.set(key({ materialId: source.id, locator }), { ref, exercise });
+		}
+	return owners;
+}
 /**
- * The sources as a quiz or lesson may use them: without exercises and their solutions, or
- * without figures, when the learner left them out.
+ * The sources as a quiz or lesson may use them: without exercises and their solutions, or with
+ * only the exercises of the chosen sets, and without figures when the learner left them out.
  */
 export function studyMaterial(
 	snapshot: Snapshot,
-	use: { exercises: boolean; figures: boolean }
+	use: { exercises: boolean; sets: string[]; figures: boolean }
 ): Snapshot {
-	return snapshot.map((source) => ({
-		...source,
-		chunks: source.chunks
-			.filter((chunk) => use.exercises || chunk.kind === 'text')
-			.map((chunk) =>
-				use.figures ? chunk : { ...chunk, text: chunk.text.replace(ASSET_IMAGE, '') }
-			),
-		figures: use.figures ? source.figures : []
-	}));
+	return snapshot.map((source) => {
+		const exercises = use.exercises
+			? source.exercises.filter((exercise) => use.sets.includes(exercise.set))
+			: [];
+		const kept = new Set(
+			exercises.flatMap((exercise) => [...exercise.chunks, ...exercise.solutions])
+		);
+		return {
+			...source,
+			chunks: source.chunks
+				.filter((chunk) => chunk.kind === 'text' || kept.has(chunk.locator))
+				.map((chunk) =>
+					use.figures ? chunk : { ...chunk, text: chunk.text.replace(ASSET_IMAGE, '') }
+				),
+			exercises,
+			figures: use.figures ? source.figures : []
+		};
+	});
 }
 
 /**
  * Mends what an outline gets wrong about the sources' chunks, so it need not be written again:
- * chunks the sources do not have are dropped, and so is anything assigned as an exercise that is
- * not one; an exercise assigned twice keeps its first section. Where every exercise is asked
- * (comprehensive coverage, or exercises only), one left out joins the section that names the
- * nearest chunk before it in its source, or else after it, and an outline of exercises only drops
- * its sections without one. Rejects only a section left without chunks, or an outline left empty.
+ * chunks the sources do not have are dropped; an exercise named by a later chunk or a solution of
+ * it is named by its first chunk, anything else assigned as an exercise is dropped, and an
+ * exercise assigned twice keeps its first section. At comprehensive coverage, where every
+ * exercise is asked, one left out joins the section that names the nearest chunk before it in
+ * its source, or else after it. Rejects only a section left without chunks.
  */
-export function repairOutline(
-	outline: Outline,
-	snapshot: Snapshot,
-	coverage: Coverage,
-	exercisesOnly = false
-) {
+export function repairOutline(outline: Outline, snapshot: Snapshot, coverage: Coverage) {
 	const known = new Set(
 		snapshot.flatMap((source) =>
 			source.chunks.map((chunk) => key({ materialId: source.id, locator: chunk.locator }))
 		)
 	);
-	const exercises = sourceExercises(snapshot);
-	const isExercise = new Set(exercises.map(key));
+	const owners = exercisesByChunk(snapshot);
 	const assigned = new Set<string>();
 	for (const section of outlineSections(outline)) {
 		section.locators = section.locators.filter((ref) => known.has(key(ref)));
 		if (!section.locators.length)
 			throw new Error(`The section ${section.title} names no chunk of sources.json.`);
-		section.exercises = section.exercises.filter((ref) => {
-			const fresh = isExercise.has(key(ref)) && !assigned.has(key(ref));
+		section.exercises = section.exercises.flatMap((named) => {
+			const ref = owners.get(key(named))?.ref;
+			if (!ref || assigned.has(key(ref))) return [];
 			assigned.add(key(ref));
-			return fresh;
+			return [ref];
 		});
 	}
-	if (coverage === 'comprehensive' || exercisesOnly) {
-		const owner = new Map<string, SectionOutline>();
-		for (const section of outlineSections(outline))
-			for (const ref of [...section.locators, ...section.exercises])
-				if (!owner.has(key(ref))) owner.set(key(ref), section);
-		for (const ref of exercises.filter((item) => !assigned.has(key(item)))) {
-			const chunks = snapshot.find((source) => source.id === ref.materialId)!.chunks;
-			const at = chunks.findIndex((chunk) => chunk.locator === ref.locator);
-			const section = [...chunks.slice(0, at).reverse(), ...chunks.slice(at + 1)]
-				.map((chunk) => owner.get(key({ materialId: ref.materialId, locator: chunk.locator })))
-				.find(Boolean);
-			if (!section)
-				throw new Error(
-					`No section teaches from the source of ${ref.locator}. Assign every exercise chunk to a section.`
-				);
-			section.exercises.push(ref);
-			owner.set(key(ref), section);
+	if (coverage !== 'comprehensive') return;
+	const owner = new Map<string, SectionOutline>();
+	for (const section of outlineSections(outline))
+		for (const ref of [...section.locators, ...section.exercises])
+			if (!owner.has(key(ref))) owner.set(key(ref), section);
+	for (const ref of sourceExercises(snapshot).filter((item) => !assigned.has(key(item)))) {
+		const chunks = snapshot.find((source) => source.id === ref.materialId)!.chunks;
+		const at = chunks.findIndex((chunk) => chunk.locator === ref.locator);
+		const section = [...chunks.slice(0, at).reverse(), ...chunks.slice(at + 1)]
+			.map((chunk) => owner.get(key({ materialId: ref.materialId, locator: chunk.locator })))
+			.find(Boolean);
+		if (!section)
+			throw new Error(
+				`No section teaches from the source of ${ref.locator}. Assign every exercise to a section.`
+			);
+		section.exercises.push(ref);
+		owner.set(key(ref), section);
+	}
+}
+
+/**
+ * The outline of a quiz that asks the sources' exercises and nothing else, built from how they
+ * were sorted: a chapter for each run of exercises of one source chapter, within it a part for
+ * each set, and a section for each exercise that names its chunks, solutions and context.
+ */
+export function exerciseOutline(snapshot: Snapshot): Outline {
+	const chapters: Outline['chapters'] = [];
+	for (const source of snapshot) {
+		const ref = (locator: string) => ({ materialId: source.id, locator });
+		for (const exercise of source.exercises) {
+			let chapter = chapters.at(-1);
+			if (chapter?.title !== exercise.chapter) {
+				chapter = { title: exercise.chapter, parts: [] };
+				chapters.push(chapter);
+			}
+			let part = chapter.parts.find((item) => item.title === exercise.set);
+			if (!part) {
+				part = { title: exercise.set, sections: [] };
+				chapter.parts.push(part);
+			}
+			part.sections.push({
+				title: exercise.label,
+				locators: [...exercise.chunks, ...exercise.solutions, ...exercise.context].map(ref),
+				exercises: [ref(exercise.chunks[0])]
+			});
 		}
 	}
-	if (exercisesOnly) {
-		for (const chapter of outline.chapters) {
-			for (const part of chapter.parts)
-				part.sections = part.sections.filter((section) => section.exercises.length);
-			chapter.parts = chapter.parts.filter((part) => part.sections.length);
-		}
-		outline.chapters = outline.chapters.filter((chapter) => chapter.parts.length);
-		if (!outline.chapters.length) throw new Error('The outline assigns no exercise.');
-	}
+	if (!chapters.length) throw new Error('The selected sources contain no exercises.');
+	const names = snapshot.filter((source) => source.exercises.length).map((source) => source.name);
+	const sets = [...new Set(snapshot.flatMap((source) => source.exercises.map((e) => e.set)))];
+	return outlineSchema.parse({
+		title: `${names.join(', ')}: ${sets.join(', ')}`.slice(0, 200),
+		chapters
+	});
 }
 
 /** A result of Claude's that does not fit the schema it was asked for. */
@@ -221,36 +261,27 @@ export async function checked<T>(
 export function planOutline(
 	ask: Ask,
 	snapshot: Snapshot,
-	options: { purpose: string; coverage: Coverage; exercisesOnly?: boolean }
+	options: { purpose: string; coverage: Coverage }
 ) {
 	const exercises = sourceExercises(snapshot).length;
-	const task = options.exercisesOnly
-		? exerciseOutlineTask(options.purpose, exercises)
-		: `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
+	const task = `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
 Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter, in their order and with their titles, so the learner can match them to the lectures. When the sources have no usable chapters, group the content into chapters by topic yourself.
 Sections: within a chapter, divide the content for understanding, not along the sources' subchapters. Each section is one idea or a few closely linked ideas that can be taught in a few minutes, and the sections are ordered so that each builds only on earlier ones. Split long passages into several sections and merge passages that only make sense together. The coverage decides what the sections include and how deep they go, and so how many there are.
 Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each a stretch that makes sense on its own, with its own title. Every other chapter has exactly one part, titled like the chapter.
 For every section list the chunks it teaches from as materialId and locator pairs (chunks of kind text and solution; a chunk may serve several sections). ${
-				exercises
-					? `The sources contain ${exercises} chunks of kind exercise. ${
-							options.coverage === 'comprehensive'
-								? 'Assign every one of them to exactly one section'
-								: 'Assign the most instructive ones, each to exactly one section'
-						}: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
-					: 'Leave exercises empty: the sources contain no exercise chunks.'
-			} Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
+		exercises
+			? `The sources hold ${exercises} exercises, listed under exercises in sources.json; each is named by its first chunk, and its other chunks, solutions and context belong to it. ${
+					options.coverage === 'comprehensive'
+						? 'Assign every one of them to exactly one section'
+						: 'Assign the most instructive ones, each to exactly one section'
+				}, as materialId and the locator of its first chunk: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
+			: 'Leave exercises empty: the sources hold no exercises.'
+	} Titles are in the language of the sources. Use run_command with Python to list locators, kinds and exercises from sources.json instead of typing them from memory.`;
 	return checked(
 		(feedback) => ask(task + feedback, outlineSchema),
-		(outline) => repairOutline(outline, snapshot, options.coverage, options.exercisesOnly)
+		(outline) => repairOutline(outline, snapshot, options.coverage)
 	);
 }
-/** The outline of a study tool that asks the sources' exercises and nothing else. */
-const exerciseOutlineTask = (purpose: string, exercises: number) =>
-	`Outline ${purpose} over all selected sources.json, for a learner who practises for an exam with the sources' own exercises.
-Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter that has exercises, in their order and with their titles. When the sources have no usable chapters, group the exercises into chapters by topic yourself.
-Sections: within a chapter, group its exercises by the topic they practise, in the order of the sources. Every section holds at least one exercise.
-Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each with its own title. Every other chapter has exactly one part, titled like the chapter.
-The sources contain ${exercises} chunks of kind exercise: assign every one of them to exactly one section. For every section list as locators the chunks that teach what its exercises ask and their solutions, as materialId and locator pairs. Titles are in the language of the sources. Use run_command with Python to list locators and kinds from sources.json instead of typing them from memory.`;
 
 /**
  * At most this many sections, and this many assigned exercises, are written in one call. That
@@ -338,8 +369,9 @@ export interface StagedRun {
 /**
  * Outlines the sources unless the plan already holds an outline, then has Claude write every
  * batch that is still missing. The plan is saved after each stage, so a retry pays for nothing
- * twice. Each call reads part.json: its sections and where they stand in their chapter. A batch
- * is saved only once `complete` has added what it left out.
+ * twice. Each call reads part.json: its sections, where they stand in their chapter and the text
+ * of every chunk they name. A batch is saved only once `complete` has added what it left out.
+ * A study tool of the sources' exercises alone takes its outline from how they were sorted.
  */
 export async function writeOutlined<S extends z.ZodType>(
 	run: StagedRun,
@@ -347,7 +379,7 @@ export async function writeOutlined<S extends z.ZodType>(
 	options: {
 		purpose: string;
 		coverage: Coverage;
-		/** Outline only the sources' exercises. */
+		/** Ask only the sources' exercises. */
 		exercisesOnly?: boolean;
 		schema: S;
 		task: (batch: SectionBatch, position: { first: boolean; last: boolean }) => string;
@@ -358,8 +390,11 @@ export async function writeOutlined<S extends z.ZodType>(
 ): Promise<{ outline: Outline; batches: SectionBatch[]; written: z.infer<S>[] }> {
 	const plan = await readPlan(run.jobId, options.schema);
 	if (!plan.outline) {
-		run.progress('Outlining');
-		plan.outline = await planOutline(run.ask, snapshot, options);
+		if (options.exercisesOnly) plan.outline = exerciseOutline(snapshot);
+		else {
+			run.progress('Outlining');
+			plan.outline = await planOutline(run.ask, snapshot, options);
+		}
 		await writePlan(run.jobId, plan);
 	}
 	const { outline } = plan;
@@ -370,7 +405,7 @@ export async function writeOutlined<S extends z.ZodType>(
 		run.signal.throwIfAborted();
 		const first = batch.sections[0].number;
 		run.progress(`Writing sections ${first} to ${first + batch.sections.length - 1} of ${total}`);
-		await run.writeData('part.json', batchData(outline, batch));
+		await run.writeData('part.json', batchData(outline, batch, snapshot));
 		const value = await checked(
 			(feedback) =>
 				run.ask(
@@ -384,12 +419,33 @@ export async function writeOutlined<S extends z.ZodType>(
 	}
 	return { outline, batches, written: plan.batches };
 }
-/** What Claude reads about one batch: its sections and where they stand. */
-function batchData(outline: Outline, batch: SectionBatch) {
+/**
+ * What Claude reads about one batch: its sections, where they stand, and the text of every chunk
+ * they name, of their exercises and of the exercises' solutions and context, each once.
+ */
+export function batchData(outline: Outline, batch: SectionBatch, snapshot: Snapshot) {
 	const chapter = outline.chapters[batch.chapter];
 	const titles = chapter.parts.flatMap((part) => part.sections.map((section) => section.title));
 	const first = batch.sections[0].index;
 	const end = first + batch.sections.length;
+	const owners = exercisesByChunk(snapshot);
+	const named = new Set<string>();
+	const name = (materialId: string, locators: string[]) =>
+		locators.forEach((locator) => named.add(key({ materialId, locator })));
+	const sections = batch.sections.map(({ index, section }) => {
+		section.locators.forEach((ref) => named.add(key(ref)));
+		return {
+			number: index + 1,
+			...section,
+			exercises: section.exercises.map((ref) => {
+				const exercise = owners.get(key(ref))?.exercise;
+				if (!exercise) return ref;
+				const { label, chunks, solutions, context } = exercise;
+				name(ref.materialId, [...chunks, ...solutions, ...context]);
+				return { ...ref, label, chunks, solutions, context };
+			})
+		};
+	});
 	return {
 		chapters: outline.chapters.map((item) => item.title),
 		chapter: {
@@ -407,10 +463,18 @@ function batchData(outline: Outline, batch: SectionBatch) {
 					}
 				: null,
 		sectionsBefore: titles.slice(0, first),
-		sections: batch.sections.map(({ index, section }) => ({ number: index + 1, ...section })),
-		sectionsAfter: titles.slice(end)
+		sections,
+		sectionsAfter: titles.slice(end),
+		chunks: snapshot.flatMap((source) =>
+			source.chunks
+				.filter((chunk) => named.has(key({ materialId: source.id, locator: chunk.locator })))
+				.map((chunk) => ({ materialId: source.id, ...chunk }))
+		)
 	};
 }
+/** How a task tells Claude where the text of a batch is. */
+export const PART_TEXT =
+	'The chunks of part.json hold the full text of every chunk its sections and exercises name: read part.json whole, in parts if it is long, and turn to sources.json only for what it does not hold.';
 
 /** What the written batches of one part hold, in order. */
 export const partBatches = <T>(batches: SectionBatch[], written: T[], c: number, p: number) =>
@@ -420,7 +484,7 @@ export const partBatches = <T>(batches: SectionBatch[], written: T[], c: number,
 export function questionRules(styles: QuestionStyle[], hasFigures: boolean) {
 	return `Each question: body is Markdown that holds every answer field as a {{id}} placeholder exactly once, inside a sentence, in a list or in the cells of a table, never inside code or a formula. fields describes each placeholder by type: select (one option; display "radio" for a stand-alone choice, "dropdown" inside text or a table), multiselect (any number of options as checkboxes; correct lists every right option and may be empty), toggle (a table cell to mark or leave empty), text (a word or short phrase; accepted lists every answer that counts), number (correct as a plain number, tolerance for rounding, unit if any), essay (free text with modelAnswer and rubric). Build matching and classification as a table with one dropdown per row, yes/no decisions as a table with a dropdown or toggle per cell, several true/false statements as one dropdown per statement, calculations as number fields. Options are shown in random order: no text names an option by its letter or position, even where the source's solution does, and no option refers to others, such as "all of the above". Field and option ids are short lowercase words or letters. why: a note on one decision the learner can get wrong, shown, and in a lesson read aloud, only when they get that decision wrong. Every option of a radio select or multiselect has a why saying whether it is right and why; every dropdown, toggle, text and number field has a why saying what belongs there and why; leave the other whys empty. A why is one or two sentences of plain text in the language of the sources, without Markdown, LaTeX, symbols or option letters, and names what it is about, such as the statement, row or blank, so it makes sense when heard on its own. explanation: Markdown shown after answering (tables and LaTeX math in $…$ are rendered) with the reasoning or worked solution as a whole, without repeating the whys. Every question cites its evidence in citations.
 Most questions you write yourself make the learner think, such as applying an idea to a case, explaining why, comparing, or spotting a misconception; a few ask for a key term or fact directly. Their wrong options are mistakes a learner could plausibly make, yet clearly wrong according to the sources. They use only these styles: ${styles.map((style) => `${style} (${STYLE_RULES[style]})`).join('; ')}.
-Assigned exercises (chunks of kind exercise): turn each one into at least one question that asks what the exercise asks, in the exercise's own format whatever the styles above, and set sourceExercise to its materialId and locator. Questions stand on their own without the source pages: an exercise that relies on how they look, such as marked words, headings, or page and figure numbers, is rewritten to practise the same thing on the content itself. Take the answer from the solution chunk of the same exercise number (kind solution; marked options are "- [x]", marked table cells "X"). If the sources hold no solution, work it out from the content and say so in the explanation. Tasks that cannot be answered by clicking or typing, such as drawing or group work, become essay fields.
+Assigned exercises (the exercises of the sections in part.json, each with its chunks, solutions and the context it relies on): turn each one into at least one question that asks what the exercise asks, in the exercise's own format whatever the styles above, and set sourceExercise to its materialId and locator. Questions stand on their own without the source pages: include the context an exercise relies on, and rewrite an exercise that relies on how the pages look, such as marked words, headings, or page and figure numbers, to practise the same thing on the content itself. Take the answer from the exercise's solutions (marked options are "- [x]", marked table cells "X"). If it has none, work it out from the content and say so in the explanation. Tasks that cannot be answered by clicking or typing, such as drawing or group work, become essay fields.
 ${
 	hasFigures
 		? 'To show a figure of the sources, write ![label](asset:<id>) with an id from the figures of sources.json; the image files are in figures/ under that id, so view one before you use it. Write no other images.'
@@ -546,7 +610,7 @@ export async function askLeftOut(
 		const { questions } = await checked(
 			(feedback) =>
 				ask(
-					`Write questions for these exercises of sources.json, which were assigned to the sections of part.json but not asked yet, and for nothing else: ${exercises.map((ref) => `${ref.materialId} ${ref.locator}`).join(', ')}. Ask each as the exercise asks it, in the language of the sources, and set its sourceExercise.\n${rules}${feedback}`,
+					`Write questions for these exercises of the sections of part.json, which were assigned to them but not asked yet, and for nothing else: ${exercises.map((ref) => `${ref.materialId} ${ref.locator}`).join(', ')}. Ask each as the exercise asks it, in the language of the sources, and set its sourceExercise. ${PART_TEXT}\n${rules}${feedback}`,
 					questionBatchSchema
 				),
 			(result) => {

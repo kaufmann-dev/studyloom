@@ -335,6 +335,25 @@ export const sourceChunks = pgTable(
 	},
 	(t) => [uniqueIndex('source_chunk_ordinal_idx').on(t.materialId, t.ordinal)]
 );
+/** The exercises of a source, sorted into the sets the source puts them in. */
+export const sourceExercises = pgTable(
+	'source_exercises',
+	{
+		id: pk(),
+		materialId: uuid('material_id')
+			.notNull()
+			.references(() => materials.id, { onDelete: 'cascade' }),
+		ordinal: integer('ordinal').notNull(),
+		exerciseSet: text('exercise_set').notNull(),
+		chapter: text('chapter').notNull(),
+		label: text('label').notNull(),
+		/** Locators of its chunks in order; the first holds the task and names the exercise. */
+		chunks: jsonb('chunks').$type<string[]>().notNull(),
+		solutions: jsonb('solutions').$type<string[]>().notNull().default([]),
+		context: jsonb('context').$type<string[]>().notNull().default([])
+	},
+	(t) => [uniqueIndex('source_exercise_ordinal_idx').on(t.materialId, t.ordinal)]
+);
 export const assets = pgTable(
 	'assets',
 	{

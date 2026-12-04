@@ -18,6 +18,7 @@ import {
 import { supportedCitations } from './citations';
 import { imageType } from './figures';
 import {
+	PART_TEXT,
 	QUESTIONS_PER_SECTION,
 	askLeftOut,
 	checkQuestions,
@@ -78,7 +79,7 @@ function batchTask(
 	hasFigures: boolean,
 	illustrated: boolean
 ) {
-	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
+	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${PART_TEXT} ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
 A section's narration teaches everything its questions need, including the exercises assigned to it. A question may follow any beat: a short check right after the beat that taught what it asks keeps the learner listening, while questions that combine several beats, and the assigned exercises, come after the last beat. No question needs anything a later beat teaches.
 beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
 		hasFigures

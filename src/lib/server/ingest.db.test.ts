@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { asc, eq } from 'drizzle-orm';
 import { claudeRun, ClaudeUsageLimit } from './claude';
 import { db, closeDatabase } from './db';
-import { assets, jobs, materials, projects, sourceChunks } from './db/schema';
+import { assets, jobs, materials, projects, sourceChunks, sourceExercises } from './db/schema';
 import { prepareSource } from './extract';
 import { ingest, runJob } from './jobs';
 import { materialDir, originalPath } from './storage';
@@ -76,6 +76,27 @@ const writesExtraction = (workspace: string) =>
 		);
 		return { text: 'Saved.', stderr: '' };
 	});
+
+/** Claude sorts the exercises with the result given. */
+const sorts = (result: object) =>
+	vi.mocked(claudeRun).mockImplementationOnce(async () => ({
+		text: 'Sorted.',
+		stderr: '',
+		structured: result
+	}));
+const sortedExercises = (materialId: string) =>
+	db()
+		.select({
+			set: sourceExercises.exerciseSet,
+			chapter: sourceExercises.chapter,
+			label: sourceExercises.label,
+			chunks: sourceExercises.chunks,
+			solutions: sourceExercises.solutions,
+			context: sourceExercises.context
+		})
+		.from(sourceExercises)
+		.where(eq(sourceExercises.materialId, materialId))
+		.orderBy(asc(sourceExercises.ordinal));
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 	it('stores text files directly, reviews prepared documents and leaves the rest to Claude', async () => {
@@ -178,6 +199,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 				);
 				return { text: 'Done', stderr: '' };
 			});
+			sorts({
+				exercises: [
+					{
+						set: 'Exercises',
+						chapter: 'Cycle',
+						label: 'Exercise 1',
+						chunks: ['page:1#2'],
+						context: ['page:1#1']
+					}
+				],
+				text: []
+			});
 			await source.run();
 		};
 		try {
@@ -199,6 +232,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(rows).toEqual([
 				{ kind: 'text', text: `The cycle:\n\n![Cycle](asset:${asset.id})` },
 				{ kind: 'exercise', text: '1. Who takes part?' }
+			]);
+			// The sort reads only the text and keeps the exercise with the text it relies on.
+			expect(vi.mocked(claudeRun).mock.calls[1][0].prompt).toContain('exercise-map.json');
+			expect(await sortedExercises(first.material.id)).toEqual([
+				{
+					set: 'Exercises',
+					chapter: 'Cycle',
+					label: 'Exercise 1',
+					chunks: ['page:1#2'],
+					solutions: [],
+					context: ['page:1#1']
+				}
 			]);
 			expect((await stored(first.material.id)).material.contentFormat).toBe('markdown');
 
@@ -233,7 +278,76 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(after).toHaveLength(1);
 			expect(after[0].id).not.toBe(asset.id);
 			expect(await readdir(join(materialDir(first.material.id), 'assets'))).toEqual([after[0].id]);
+			expect(await sortedExercises(first.material.id)).toHaveLength(1);
 		} finally {
+			await closeDatabase();
+			await environment.restore();
+		}
+	});
+	it('sorts the exercises of an extracted source again without reading it', async () => {
+		const environment = await useTestDatabase('sort-only');
+		const { material, job, workspace } = await queue(environment.data, 'script.pdf', '%PDF-1.7');
+		try {
+			await db()
+				.insert(sourceChunks)
+				.values(
+					[
+						['page:1#1', 'text', 'Case: a bakery.'],
+						['page:1#2', 'exercise', '1. Which market?'],
+						['page:2', 'exercise', '2. Explain all marked terms.'],
+						['page:9', 'solution', '1. - [x] Sales market']
+					].map(([locator, kind, text], ordinal) => ({
+						materialId: material.id,
+						ordinal,
+						locator,
+						kind: kind as 'text' | 'exercise' | 'solution',
+						text
+					}))
+				);
+			const sortOnly = {
+				...job,
+				payload: { sortOnly: true, previous: { status: 'partial', notes: 'Page 3 unreadable.' } }
+			};
+			vi.mocked(claudeRun).mockReset();
+			vi.mocked(prepareSource).mockClear();
+			sorts({
+				exercises: [
+					{
+						set: 'Exercises for the chapter',
+						chapter: 'Markets',
+						label: 'Question 1',
+						chunks: ['page:1#2'],
+						solutions: ['page:9'],
+						context: ['page:1#1']
+					}
+				],
+				text: ['page:2']
+			});
+			await ingest(sortOnly, workspace, AbortSignal.timeout(10_000), () => {});
+			expect(prepareSource).not.toHaveBeenCalled();
+			const rows = await db()
+				.select({ kind: sourceChunks.kind })
+				.from(sourceChunks)
+				.where(eq(sourceChunks.materialId, material.id))
+				.orderBy(asc(sourceChunks.ordinal));
+			expect(rows.map((row) => row.kind)).toEqual(['text', 'exercise', 'text', 'solution']);
+			expect(await sortedExercises(material.id)).toEqual([
+				{
+					set: 'Exercises for the chapter',
+					chapter: 'Markets',
+					label: 'Question 1',
+					chunks: ['page:1#2'],
+					solutions: ['page:9'],
+					context: ['page:1#1']
+				}
+			]);
+			expect(await stored(material.id)).toMatchObject({
+				material: { status: 'partial', notes: 'Page 3 unreadable.' }
+			});
+			const [done] = await db().select().from(jobs).where(eq(jobs.id, job.id));
+			expect(done.status).toBe('succeeded');
+		} finally {
+			await db().delete(projects).where(eq(projects.id, material.projectId));
 			await closeDatabase();
 			await environment.restore();
 		}

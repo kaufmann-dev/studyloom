@@ -11,6 +11,7 @@ import {
 	outputs,
 	projects,
 	sourceChunks,
+	sourceExercises,
 	studyAnswers
 } from './db/schema';
 import { silenceMp3 } from './audio';
@@ -49,6 +50,19 @@ const turns = [
 ];
 /** Claude's structured result for one call. */
 const result = (structured: unknown) => ({ text: 'done', stderr: '', structured });
+/** The exercise sorting found in a source, with its solution if any. */
+const sortedExercise = (materialId: string, locator: string, solutions: string[]) =>
+	db()
+		.insert(sourceExercises)
+		.values({
+			materialId,
+			ordinal: 0,
+			exerciseSet: 'Exercises',
+			chapter: 'Key figures',
+			label: 'Exercise 4',
+			chunks: [locator],
+			solutions
+		});
 /** An outline of one-section chapters, all drawing on the same chunk. */
 const chapters = (materialId: string, titles: string[]) => ({
 	title: 'How a compass works',
@@ -540,6 +554,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 						text: '4. - [x] 25 %'
 					}
 				]);
+			await sortedExercise(material.id, 'page:2#1', ['page:9']);
 			const citation = { materialId: material.id, locator: 'page:1' };
 			const own = {
 				id: 'a',
@@ -601,7 +616,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 					materialIds: [material.id],
 					modelId: 'test-model',
 					coverage: 'comprehensive',
-					questionStyles: ['choice']
+					questionStyles: ['choice'],
+					exerciseSets: ['Exercises']
 				}
 			});
 			const { jobId } = await response.json();
@@ -616,7 +632,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				coverage: 'comprehensive',
 				questionStyles: ['choice'],
 				questionSource: 'both',
-				sourceFigures: true
+				sourceFigures: true,
+				exerciseSets: ['Exercises']
 			});
 			const { quiz } = details.output;
 			expect(quiz.title).toBe('Rentability');
@@ -708,6 +725,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 					},
 					{ materialId: notes.id, ordinal: 0, locator: 'page:1', text: 'Liquidity.' }
 				]);
+			await sortedExercise(material.id, 'page:2#1', []);
 			const practice = (body: Record<string, unknown>) =>
 				call(`/api/projects/${project.id}/generate`, {
 					body: { modelId: 'test-model', questionSource: 'sources', ...body }
@@ -719,6 +737,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			expect(await practice({ kind: 'quiz', materialIds: [notes.id] })).toMatchObject({
 				status: 400
 			});
+			// A source's exercises are asked only from the sets chosen, and only from sets it has.
+			expect(await practice({ kind: 'quiz', materialIds: [material.id] })).toMatchObject({
+				status: 400,
+				body: { message: 'Choose at least one set of exercises.' }
+			});
+			expect(
+				await practice({ kind: 'quiz', materialIds: [material.id], exerciseSets: ['Exam'] })
+			).toMatchObject({ status: 400, body: { message: 'The selected sources have no set Exam.' } });
 
 			const citation = { materialId: material.id, locator: 'page:1' };
 			const exercise = {
@@ -732,49 +758,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				citations: [citation]
 			};
 			const own = { ...exercise, id: 'a', sourceExercise: undefined };
+			// The outline follows from the sorted exercises; a question of Claude's own is dropped.
 			vi.mocked(claudeRun)
 				.mockReset()
-				.mockResolvedValueOnce(
-					result({
-						title: 'Rentability',
-						chapters: [
-							{
-								title: 'Exercises',
-								parts: [
-									{
-										title: 'Exercises',
-										sections: [
-											{
-												title: 'Rentability',
-												locators: [citation],
-												exercises: [{ materialId: material.id, locator: 'page:2#1' }]
-											}
-										]
-									}
-								]
-							}
-						]
-					})
-				)
-				// A question of Claude's own is dropped; the exercise is kept.
 				.mockResolvedValueOnce(result({ questions: [own, exercise] }));
 
 			const response = await practice({
 				kind: 'quiz',
 				materialIds: [material.id],
 				coverage: 'light',
-				questionStyles: ['choice']
+				questionStyles: ['choice'],
+				exerciseSets: ['Exercises']
 			});
 			const { jobId } = await response.json();
 			await waitFor(jobId, 'succeeded');
 			const prompts = vi.mocked(claudeRun).mock.calls.map(([options]) => options.prompt);
-			expect(prompts).toHaveLength(2);
-			expect(prompts[0]).toContain("practises for an exam with the sources' own exercises");
-			expect(prompts[1]).toContain('nothing else');
+			expect(prompts).toHaveLength(1);
+			expect(prompts[0]).toContain('nothing else');
 
 			const details = await (await call(`/api/outputs/${jobId}`)).json();
-			expect(details.output.options).toEqual({ questionSource: 'sources', sourceFigures: true });
-			const [part] = details.output.quiz.chapters[0].parts;
+			expect(details.output.options).toEqual({
+				questionSource: 'sources',
+				sourceFigures: true,
+				exerciseSets: ['Exercises']
+			});
+			const { quiz } = details.output;
+			expect(quiz.title).toBe('Script: Exercises');
+			expect(quiz.chapters[0].title).toBe('Key figures');
+			const [part] = quiz.chapters[0].parts;
+			expect(part.title).toBe('Exercises');
 			expect(part.questions).toHaveLength(1);
 			expect(part.questions[0].sourceExercise.locator).toBe('page:2#1');
 		} finally {
@@ -828,6 +840,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 						text: 'Liquidity keeps a company able to pay.'
 					}
 				]);
+			await sortedExercise(material.id, 'page:2#1', []);
 			const ref = (locator: string) => ({ materialId: material.id, locator });
 			const beat = (text: string) => ({
 				narration: text,
@@ -930,7 +943,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					kind: 'lesson',
 					materialIds: [material.id],
 					modelId: 'test-model',
-					coverage: 'comprehensive'
+					coverage: 'comprehensive',
+					exerciseSets: ['Exercises']
 				}
 			});
 			const { jobId } = await response.json();
@@ -956,7 +970,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				coverage: 'comprehensive',
 				questionStyles: ['choice', 'embedded', 'written'],
 				questionSource: 'both',
-				sourceFigures: true
+				sourceFigures: true,
+				exerciseSets: ['Exercises']
 			});
 			const { lesson } = details.output.lesson;
 			expect(lesson.chapters.map((chapter: { id: string }) => chapter.id)).toEqual(['c01', 'c02']);

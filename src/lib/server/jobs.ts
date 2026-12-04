@@ -25,6 +25,7 @@ import {
 	type AudioStyle,
 	type AudioVoice,
 	type LessonVoice,
+	CHUNK_KINDS,
 	citedTextSchema,
 	ingestionSchema,
 	quizSchema,
@@ -38,7 +39,8 @@ import {
 	type Grade,
 	type Question,
 	type QuestionAnswer,
-	type Snapshot
+	type Snapshot,
+	type SourceExercise
 } from '../domain';
 import { supportedCitations } from './citations';
 import { summarise } from './grading';
@@ -47,6 +49,7 @@ import { finishLesson, writeLesson } from './lesson';
 import { beatKeys, ensureClip } from './lesson-voice';
 import {
 	InvalidResult,
+	PART_TEXT,
 	QUESTIONS_PER_SECTION,
 	askLeftOut,
 	checkQuestions,
@@ -64,6 +67,7 @@ import {
 	type SectionBatch,
 	type StagedRun
 } from './outline';
+import { sortExercises } from './exercises';
 import {
 	pageReviewSchema,
 	type ReviewedPage,
@@ -136,6 +140,28 @@ export async function completeJob<T>(
 		return write(tx);
 	});
 }
+/** The sorted exercises of some sources, by source and in the order of each source. */
+export async function exercisesOf(materialIds: string[]) {
+	const rows = await db()
+		.select()
+		.from(t.sourceExercises)
+		.where(inArray(t.sourceExercises.materialId, materialIds))
+		.orderBy(asc(t.sourceExercises.ordinal));
+	const bySource = new Map<string, SourceExercise[]>();
+	for (const row of rows)
+		bySource.set(row.materialId, [
+			...(bySource.get(row.materialId) ?? []),
+			{
+				set: row.exerciseSet,
+				chapter: row.chapter,
+				label: row.label,
+				chunks: row.chunks,
+				solutions: row.solutions,
+				context: row.context
+			}
+		]);
+	return bySource;
+}
 export async function sourceSnapshot(projectId: string, ids: string[]): Promise<Snapshot> {
 	const unique = [...new Set(ids)];
 	const selected = await db()
@@ -170,6 +196,7 @@ export async function sourceSnapshot(projectId: string, ids: string[]): Promise<
 		})
 		.from(t.assets)
 		.where(and(inArray(t.assets.materialId, unique), like(t.assets.mimeType, 'image/%')));
+	const exercises = await exercisesOf(unique);
 	return selected.map((m) => ({
 		id: m.id,
 		name: m.name,
@@ -178,6 +205,7 @@ export async function sourceSnapshot(projectId: string, ids: string[]): Promise<
 			text: c.text,
 			kind: c.kind
 		})),
+		exercises: exercises.get(m.id) ?? [],
 		figures: figures
 			.filter((figure) => figure.materialId === m.id)
 			.map(({ id, label, locator, mimeType }) => ({ id, label, locator, mimeType }))
@@ -247,11 +275,14 @@ export async function runClaudeWithArtifact(
 async function writeData(workspace: string, name: string, value: unknown) {
 	await writeFile(join(workspace, 'files', name), JSON.stringify(value), { mode: 0o600 });
 }
+/** Replaces a source's chunks and the exercises sorted from them; plain text has none. */
 export async function replaceSourceChunks(
 	tx: Transaction,
 	materialId: string,
-	chunks: { locator: string; text: string; kind: ChunkKind }[]
+	chunks: { locator: string; text: string; kind: ChunkKind }[],
+	exercises: SourceExercise[] = []
 ) {
+	await replaceSourceExercises(tx, materialId, exercises);
 	await tx.delete(t.sourceChunks).where(eq(t.sourceChunks.materialId, materialId));
 	for (let n = 0; n < chunks.length; n += SOURCE_CHUNK_BATCH)
 		await tx.insert(t.sourceChunks).values(
@@ -261,6 +292,26 @@ export async function replaceSourceChunks(
 				locator: chunk.locator,
 				kind: chunk.kind,
 				text: chunk.text
+			}))
+		);
+}
+async function replaceSourceExercises(
+	tx: Transaction,
+	materialId: string,
+	exercises: SourceExercise[]
+) {
+	await tx.delete(t.sourceExercises).where(eq(t.sourceExercises.materialId, materialId));
+	for (let n = 0; n < exercises.length; n += SOURCE_CHUNK_BATCH)
+		await tx.insert(t.sourceExercises).values(
+			exercises.slice(n, n + SOURCE_CHUNK_BATCH).map((exercise, i) => ({
+				materialId,
+				ordinal: n + i,
+				exerciseSet: exercise.set,
+				chapter: exercise.chapter,
+				label: exercise.label,
+				chunks: exercise.chunks,
+				solutions: exercise.solutions,
+				context: exercise.context
 			}))
 		);
 }
@@ -287,6 +338,17 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 		.from(t.materials)
 		.where(eq(t.materials.id, job.materialId!));
 	if (!material) throw new Error('Source was deleted.');
+	const modelId = String(job.payload.modelId || DEFAULT_MODEL);
+	// What extraction marked as exercises and solutions is sorted from the text alone.
+	const sort = <C extends { locator: string; kind: ChunkKind; text: string }>(chunks: C[]) => {
+		if (chunks.some((chunk) => chunk.kind !== 'text')) progress('Sorting exercises');
+		return sortExercises(
+			(task, schema) => claudeResult({ workspace, modelId, signal }, task, schema),
+			chunks,
+			(name, value) => writeData(workspace, name, value)
+		);
+	};
+	if (job.payload.sortOnly) return sortStoredExercises(job, material.id, sort, signal);
 	const fileName =
 		'input-' +
 		basename(material.filename)
@@ -311,8 +373,14 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 		throw new Error('The document can no longer be prepared for review.');
 	// Text and transcripts are stored as they came; what Claude extracts is Markdown.
 	if (prepared?.type === 'chunks')
-		return saveIngestion(job, material, prepared.result, 'plain', join(workspace, 'files'), signal);
-	const modelId = String(job.payload.modelId || DEFAULT_MODEL);
+		return saveIngestion(
+			job,
+			material,
+			{ ...prepared.result, exercises: [] },
+			'plain',
+			join(workspace, 'files'),
+			signal
+		);
 	const source = {
 		materialId: material.id,
 		filename: fileName,
@@ -408,7 +476,9 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 				}
 			}
 		}
-		await saveIngestion(job, material, assemblePages(reviewed), 'markdown', root, signal);
+		const assembled = assemblePages(reviewed);
+		const sorted = await sort(assembled.chunks);
+		await saveIngestion(job, material, { ...assembled, ...sorted }, 'markdown', root, signal);
 		await rm(root, { recursive: true, force: true });
 		return;
 	}
@@ -424,7 +494,61 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 	const result = ingestionSchema.parse(await readArtifact(workspace, 'extracted.json'));
 	const problem = figureProblem(result.chunks, result.assets);
 	if (problem) throw new Error(`${problem} Retry this job.`);
-	await saveIngestion(job, material, result, 'markdown', join(workspace, 'files'), signal);
+	const sorted = await sort(result.chunks);
+	await saveIngestion(
+		job,
+		material,
+		{ ...result, ...sorted },
+		'markdown',
+		join(workspace, 'files'),
+		signal
+	);
+}
+/**
+ * Sorts the exercises of a source that is already extracted, without reading it again, and puts
+ * the source back as it was. Its chunks keep their text; only their kinds follow the sort.
+ */
+async function sortStoredExercises(
+	job: Job,
+	materialId: string,
+	sort: (
+		chunks: { locator: string; kind: ChunkKind; text: string }[]
+	) => ReturnType<typeof sortExercises>,
+	signal: AbortSignal
+) {
+	const previous = z
+		.object({ status: z.enum(['ready', 'partial']), notes: z.string() })
+		.parse(job.payload.previous);
+	const chunks = await db()
+		.select({
+			locator: t.sourceChunks.locator,
+			kind: t.sourceChunks.kind,
+			text: t.sourceChunks.text
+		})
+		.from(t.sourceChunks)
+		.where(eq(t.sourceChunks.materialId, materialId))
+		.orderBy(asc(t.sourceChunks.ordinal));
+	const sorted = await sort(chunks);
+	signal.throwIfAborted();
+	await completeJob(job, async (tx) => {
+		await replaceSourceExercises(tx, materialId, sorted.exercises);
+		for (const kind of CHUNK_KINDS) {
+			const changed = sorted.chunks
+				.filter((chunk, i) => chunk.kind === kind && chunks[i].kind !== kind)
+				.map((chunk) => chunk.locator);
+			if (changed.length)
+				await tx
+					.update(t.sourceChunks)
+					.set({ kind })
+					.where(
+						and(eq(t.sourceChunks.materialId, materialId), inArray(t.sourceChunks.locator, changed))
+					);
+		}
+		await tx
+			.update(t.materials)
+			.set({ ...previous, updatedAt: new Date() })
+			.where(eq(t.materials.id, materialId));
+	});
 }
 /**
  * Stores an extraction: its chunks, the figures cut out for it and the source's new status.
@@ -433,7 +557,7 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 async function saveIngestion(
 	job: Job,
 	material: typeof t.materials.$inferSelect,
-	result: Ingestion,
+	result: Ingestion & { exercises: SourceExercise[] },
 	contentFormat: 'plain' | 'markdown',
 	files: string,
 	signal: AbortSignal
@@ -484,7 +608,7 @@ async function saveIngestion(
 		});
 		signal.throwIfAborted();
 		await completeJob(job, async (tx) => {
-			await replaceSourceChunks(tx, material.id, chunks);
+			await replaceSourceChunks(tx, material.id, chunks, result.exercises);
 			await tx.delete(t.assets).where(eq(t.assets.materialId, material.id));
 			if (assets.length) await tx.insert(t.assets).values(assets);
 			await tx
@@ -511,11 +635,22 @@ function questionStylesOf(job: Job) {
 	if (!styles.success) throw new Error('Choose at least one kind of question.');
 	return styles.data;
 }
-/** Where a quiz or lesson job's questions come from and whether it shows the sources' figures. */
-const sourceUseOf = (job: Job) => ({
-	questionSource: z.enum(QUESTION_SOURCE_NAMES).catch('both').parse(job.payload.questionSource),
-	sourceFigures: job.payload.sourceFigures !== false
-});
+/**
+ * Where a quiz or lesson job's questions come from, whether it shows the sources' figures and,
+ * when it asks the sources' exercises, the sets they were taken from.
+ */
+function sourceUseOf(job: Job) {
+	const questionSource = z
+		.enum(QUESTION_SOURCE_NAMES)
+		.catch('both')
+		.parse(job.payload.questionSource);
+	const exerciseSets = z.array(z.string()).catch([]).parse(job.payload.exerciseSets);
+	return {
+		questionSource,
+		sourceFigures: job.payload.sourceFigures !== false,
+		...(questionSource !== 'new' && exerciseSets.length > 0 && { exerciseSets })
+	};
+}
 export function coverageOf(job: Job): Coverage {
 	const coverage = String(job.payload.coverage);
 	if (!(coverage in COVERAGES)) throw new Error('Choose a coverage.');
@@ -530,7 +665,11 @@ export interface GenerationRun {
 	modelId: string;
 }
 /** Runs the task and returns Claude's structured result, validated against the schema. */
-async function claudeResult<S extends z.ZodType>(run: GenerationRun, task: string, schema: S) {
+async function claudeResult<S extends z.ZodType>(
+	run: Pick<GenerationRun, 'workspace' | 'modelId' | 'signal'>,
+	task: string,
+	schema: S
+) {
 	const result = await claudeRun({
 		workspace: run.workspace,
 		modelId: run.modelId,
@@ -767,20 +906,21 @@ async function createQuiz(run: GenerationRun) {
 	const { job, snapshot } = run;
 	const coverage = coverageOf(job);
 	const styles = questionStylesOf(job);
-	const { questionSource, sourceFigures } = sourceUseOf(job);
+	const sourceUse = sourceUseOf(job);
+	const { questionSource } = sourceUse;
 	// Exam practice: every exercise of the sources and nothing else, whatever the coverage.
 	const exercisesOnly = questionSource === 'sources';
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
 	const asked = exercisesOnly
 		? 'For each section write the questions for every exercise assigned to it and nothing else, in the order of the sections.'
 		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
-	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${asked}
+	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${PART_TEXT} ${asked}
 ${questionRules(styles, hasFigures)}`;
 	const staged = stagedRun(run);
 	const assigned = (batch: SectionBatch) =>
 		batch.sections.flatMap(({ section }) => section.exercises);
 	const { outline, batches, written } = await writeOutlined(staged, snapshot, {
-		purpose: exercisesOnly ? "a quiz of the sources' exercises" : 'a quiz',
+		purpose: 'a quiz',
 		coverage,
 		exercisesOnly,
 		schema: questionBatchSchema,
@@ -842,9 +982,7 @@ ${questionRules(styles, hasFigures)}`;
 		content: '',
 		quiz,
 		// Coverage and question types decide nothing when only the sources' exercises are asked.
-		options: exercisesOnly
-			? { questionSource, sourceFigures }
-			: { coverage, questionStyles: styles, questionSource, sourceFigures },
+		options: exercisesOnly ? sourceUse : { coverage, questionStyles: styles, ...sourceUse },
 		citations: quizQuestions(quiz).flatMap((question) => question.citations)
 	});
 	await removePlan(job.id);
@@ -935,7 +1073,7 @@ function audioPrompt(
 	coverage: Coverage,
 	position: { first: boolean; last: boolean }
 ) {
-	const staged = `The summary is scripted a few sections at a time: part.json holds the sections to script now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are scripted separately. Continue seamlessly from the sections before and do not repeat them. ${COVERAGE_BRIEFS[coverage]}`;
+	const staged = `The summary is scripted a few sections at a time: part.json holds the sections to script now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are scripted separately. ${PART_TEXT} Continue seamlessly from the sections before and do not repeat them. ${COVERAGE_BRIEFS[coverage]}`;
 	const chapter =
 		'When sectionsBefore in part.json is empty, open the chapter by saying its number, the number of chapters and its title.';
 	const parts =
@@ -1108,7 +1246,7 @@ const studyBatchSchema = z.object({
 });
 function studyPlanPrompt(coverage: Coverage, first: boolean) {
 	return `Plan part of an interactive spoken study session on all selected sources.json. A voice tutor will read each segment's explanation and question aloud, listen to the learner's spoken answer, and give spoken feedback. The learner may have ADHD: short segments, concrete examples, one idea at a time. Write in the language of the sources.
-The session is planned a few sections at a time: part.json holds the sections to plan now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are planned separately. The learner takes the session one part of a chapter at a time.
+The session is planned a few sections at a time: part.json holds the sections to plan now, each with the chunks it draws on (locators), along with the titles of all chapters, the chapter and part these sections belong to, and the titles of the chapter's sections before and after them, which are planned separately. ${PART_TEXT} The learner takes the session one part of a chapter at a time.
 ${
 	first
 		? 'intro: at most 60 words of spoken text that opens the whole session: what the learner will be able to do afterwards; that it goes chapter by chapter, one part at a time, and how many chapters there are; and one sentence explaining that after each segment they answer a question out loud and may take their time to think.'

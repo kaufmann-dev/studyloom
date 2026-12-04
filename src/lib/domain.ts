@@ -737,6 +737,8 @@ export const generationInput = z.object({
 	questionSource: z.enum(QUESTION_SOURCE_NAMES).default('both'),
 	/** Quizzes and lessons: show the sources' figures. */
 	sourceFigures: z.boolean().default(true),
+	/** Quizzes and lessons that ask the sources' exercises: the sets they are taken from. */
+	exerciseSets: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
 	/** ElevenLabs voices and speech model; audio summaries and study sessions only. */
 	voiceId: elevenLabsId.or(z.literal('')).default(''),
 	learnerVoiceId: elevenLabsId.or(z.literal('')).default(''),
@@ -783,11 +785,27 @@ export const chunkResultSchema = z.object({
 	kind: z.enum(CHUNK_KINDS).default('text'),
 	text: nonBlank(z.string().max(60000), 'Readable source text is required.')
 });
-/** The sources a job works from, frozen when it was queued: their text and their figures. */
+/**
+ * One exercise of a source, as sorting found it: the set the source puts it in, the chapter it
+ * belongs to and its chunks. The first chunk holds the task and names the exercise; the others
+ * continue it on later pages.
+ */
+export interface SourceExercise {
+	set: string;
+	chapter: string;
+	label: string;
+	chunks: string[];
+	/** The chunks of its answer key or worked solution. */
+	solutions: string[];
+	/** Text chunks it relies on, such as a case description shared by several tasks. */
+	context: string[];
+}
+/** The sources a job works from, frozen when it was queued: their text, exercises and figures. */
 export type Snapshot = {
 	id: string;
 	name: string;
 	chunks: { locator: string; text: string; kind: ChunkKind }[];
+	exercises: SourceExercise[];
 	/** Image assets of the source; `id` is what an `asset:` reference in the text names. */
 	figures: { id: string; label: string; locator: string; mimeType: string }[];
 }[];
@@ -1035,11 +1053,17 @@ export interface Material {
 	createdAt: string;
 	updatedAt: string;
 }
+/** A set of a source's exercises and how many it holds. */
+export interface ExerciseSetCount {
+	name: string;
+	exercises: number;
+}
 /** How much was extracted from a source. */
 export interface MaterialCounts {
 	chunks: number;
 	figures: number;
-	exercises: number;
+	/** Its sets of exercises, in the order of the source. */
+	exerciseSets: ExerciseSetCount[];
 }
 /** A source as the project overview lists it. */
 export interface ProjectMaterial extends Material {
@@ -1066,6 +1090,7 @@ export interface TranscriptTurn {
 export interface MaterialDetails {
 	material: Material;
 	chunks: SourceChunk[];
+	exercises: SourceExercise[];
 	turns: TranscriptTurn[];
 	assets: Asset[];
 }
@@ -1189,6 +1214,8 @@ export interface OutputOptions {
 	/** Quizzes and lessons; absent for study tools made before the choice existed. */
 	questionSource?: QuestionSource;
 	sourceFigures?: boolean;
+	/** Quizzes and lessons that ask the sources' exercises: the sets chosen. */
+	exerciseSets?: string[];
 }
 export interface StudyOutput {
 	id: string;
@@ -1275,6 +1302,8 @@ export interface Job {
 	projectId: string;
 	materialId: string | null;
 	kind: JobKind;
+	/** An ingest job that only sorts the exercises of a source already extracted. */
+	sortOnly?: boolean;
 	status: JobStatus;
 	review?: ReviewProgress;
 	checkpoint?: JobCheckpoint;

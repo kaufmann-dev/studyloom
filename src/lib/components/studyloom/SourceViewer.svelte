@@ -62,6 +62,16 @@
 	);
 	let action = $derived(listed ? processAction(listed, job) : '');
 	let hasKinds = $derived(data?.chunks.some((chunk) => chunk.kind !== 'text') ?? false);
+	/** Each chunk of an exercise or its solution, named by the exercise's set and label. */
+	let exerciseNames = $derived(
+		new Map(
+			(data?.exercises ?? []).flatMap((exercise) =>
+				[...exercise.chunks, ...exercise.solutions].map(
+					(locator) => [locator, `${exercise.set} · ${exercise.label}`] as const
+				)
+			)
+		)
+	);
 	// A cited passage is always listed, whatever the filter says.
 	let shown = $derived(
 		data?.chunks.filter(
@@ -251,7 +261,13 @@
 				>
 					<div class="mb-2 flex items-center gap-2">
 						<h3 class="text-xs font-semibold text-muted-foreground">
-							{chunk.locator}{chunk.kind === 'text' ? '' : ` · ${chunk.kind}`}
+							{[
+								chunk.locator,
+								...(chunk.kind === 'text' ? [] : [chunk.kind]),
+								exerciseNames.get(chunk.locator)
+							]
+								.filter(Boolean)
+								.join(' · ')}
 						</h3>
 						{#if page}
 							<Button

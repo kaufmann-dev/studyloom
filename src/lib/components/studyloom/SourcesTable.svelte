@@ -261,12 +261,14 @@
 							</Table.Cell>
 							<Table.Cell class="whitespace-nowrap text-muted-foreground">
 								{#if material.counts.chunks}
+									{@const exercises = material.counts.exerciseSets.reduce(
+										(sum, set) => sum + set.exercises,
+										0
+									)}
 									{[
 										plural(material.counts.chunks, 'section'),
 										...(material.counts.figures ? [plural(material.counts.figures, 'figure')] : []),
-										...(material.counts.exercises
-											? [plural(material.counts.exercises, 'exercise')]
-											: [])
+										...(exercises ? [plural(exercises, 'exercise')] : [])
 									].join(' · ')}
 								{:else}
 									–
