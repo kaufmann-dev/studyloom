@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { X } from '@lucide/svelte';
 	import { mount, unmount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import {
@@ -7,6 +8,7 @@
 		type Grade,
 		type Material,
 		type Question,
+		mistakeNotes,
 		shuffleOptions
 	} from '#lib/domain.js';
 	import { renderMarkdown } from '#lib/markdown.js';
@@ -46,6 +48,10 @@
 	const seed = Math.random().toString(36).slice(2);
 	let shown = $derived(shuffleOptions(question, seed));
 	let html = $derived(renderMarkdown(question.body, { outputId }));
+	/** The notes on fields answered wrong; choice lists show theirs beside their options. */
+	let fieldNotes = $derived(
+		grade ? mistakeNotes(question, values, grade).filter((note) => !note.optionId) : []
+	);
 
 	/** A field's name for assistive technology: its table row and column, or its position. */
 	function fieldLabel(slot: HTMLElement, index: number) {
@@ -136,6 +142,16 @@
 					{grade.score} / {grade.maxScore} {grade.maxScore === 1 ? 'point' : 'points'}
 				{/if}
 			</p>
+			{#if fieldNotes.length}
+				<ul class="space-y-1.5" aria-label="What was not right">
+					{#each fieldNotes as note (note.fieldId)}
+						<li class="flex items-start gap-1.5">
+							<X class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+							<span class="min-w-0">{note.text}</span>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			{#if question.explanation}
 				<Markdown text={question.explanation} {outputId} class="text-muted-foreground" />
 			{/if}

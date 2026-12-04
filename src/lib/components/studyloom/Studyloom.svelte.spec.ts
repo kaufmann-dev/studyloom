@@ -531,7 +531,6 @@ describe('Quiz attempt', () => {
 		body: 'Value: {{value}}',
 		fields: [{ id: 'value', type: 'number', correct: 25 }],
 		explanation: '',
-		feedback: { correct: '', incorrect: '' },
 		citations: [citation]
 	});
 	// The first chapter is not divided; the second has two parts.
@@ -729,21 +728,29 @@ describe('Question card', () => {
 		id: 'q1',
 		body: 'Which partner meets the company where? Rentability is {{rate}}.\n\n| Market | Partner |\n|---|---|\n| Absatzmarkt | {{sales}} |\n| Arbeitsmarkt | {{work}} |',
 		fields: [
-			{ id: 'rate', type: 'number' as const, points: 1, correct: 25, tolerance: 0, unit: '%' },
+			{
+				id: 'rate',
+				type: 'number' as const,
+				points: 1,
+				correct: 25,
+				tolerance: 0,
+				unit: '%',
+				why: 'Profit divided by capital is 25 percent.'
+			},
 			...(['sales', 'work'] as const).map((id) => ({
 				id,
 				type: 'select' as const,
 				display: 'dropdown' as const,
 				points: 1,
 				options: [
-					{ id: 'k', text: 'Kunden' },
-					{ id: 'm', text: 'Mitarbeitende' }
+					{ id: 'k', text: 'Kunden', why: '' },
+					{ id: 'm', text: 'Mitarbeitende', why: '' }
 				],
-				correct: id === 'sales' ? 'k' : 'm'
+				correct: id === 'sales' ? 'k' : 'm',
+				why: `On the ${id} market the company meets ${id === 'sales' ? 'customers' : 'staff'}.`
 			}))
 		],
 		explanation: 'Customers are met on the sales market.',
-		feedback: { correct: '', incorrect: '' },
 		citations: []
 	};
 	const props = {
@@ -788,6 +795,64 @@ describe('Question card', () => {
 		expect(expected).toEqual(['Expected:25 %', 'Expected:Mitarbeitende']);
 		await expect.element(page.getByLabelText('Absatzmarkt, Partner')).toBeDisabled();
 		expect(document.querySelectorAll('[aria-label="Not correct"]')).toHaveLength(2);
+		// Only the fields answered wrong are explained.
+		const notes = page.getByRole('list', { name: 'What was not right' }).getByRole('listitem');
+		await expect
+			.poll(() => notes.all().map((note) => note.element().textContent?.trim()))
+			.toEqual([
+				'Profit divided by capital is 25 percent.',
+				'On the work market the company meets staff.'
+			]);
+	});
+	const statements = {
+		id: 'q2',
+		body: 'Which apply to a matrix organisation? {{pick}}',
+		fields: [
+			{
+				id: 'pick',
+				type: 'multiselect' as const,
+				points: 1,
+				options: [
+					{ id: 'two', text: 'Two lines of authority', why: 'It applies: two bosses.' },
+					{ id: 'mix', text: 'Mixed principles', why: 'It applies: both are combined.' },
+					{ id: 'central', text: 'Centralisation', why: 'It does not apply: shared.' }
+				],
+				correct: ['two', 'mix']
+			}
+		],
+		explanation: '',
+		citations: []
+	};
+	const graded = (state: 'correct' | 'partial') => ({
+		questionId: 'q2',
+		score: state === 'correct' ? 1 : 0,
+		maxScore: 1,
+		state,
+		fields: [{ fieldId: 'pick', state, score: 0, max: 1, expected: '' }]
+	});
+	it('explains each option judged wrong beside it, and nothing when all are right', async () => {
+		const card = await render(QuestionCard, {
+			...props,
+			question: statements,
+			values: { pick: ['two', 'central'] },
+			locked: true,
+			grade: graded('partial')
+		});
+		// A wrong tick and a right option left empty; the option judged right says nothing.
+		await expect.element(page.getByText('It does not apply: shared.')).toBeInTheDocument();
+		await expect.element(page.getByText('It applies: both are combined.')).toBeInTheDocument();
+		expect(document.body.textContent).not.toContain('two bosses');
+		await card.unmount();
+		render(QuestionCard, {
+			...props,
+			question: statements,
+			values: { pick: ['mix', 'two'] },
+			locked: true,
+			grade: graded('correct')
+		});
+		await expect.element(page.getByText('1 / 1 point')).toBeInTheDocument();
+		expect(document.body.textContent).not.toContain('It applies');
+		expect(document.body.textContent).not.toContain('It does not apply');
 	});
 });
 

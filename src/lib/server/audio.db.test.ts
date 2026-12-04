@@ -541,7 +541,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 					}
 				]);
 			const citation = { materialId: material.id, locator: 'page:1' };
-			const feedback = { correct: 'Profit over capital.', incorrect: 'Divide profit by capital.' };
 			const own = {
 				id: 'a',
 				body: 'What does rentability relate?\n\n{{pick}}',
@@ -551,22 +550,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 						type: 'select',
 						display: 'radio',
 						options: [
-							{ id: 'a', text: 'Profit and capital' },
+							{
+								id: 'a',
+								text: 'Profit and capital',
+								why: 'Rentability relates profit to capital.'
+							},
 							{ id: 'b', text: 'Revenue and cost', why: 'That is economic efficiency.' }
 						],
 						correct: 'a'
 					}
 				],
 				explanation: 'See the definition.',
-				feedback,
 				citations: [citation]
 			};
 			const exercise = {
 				id: 'b',
 				body: 'Profit 1.000, equity 4.000. Rentability: {{value}}',
-				fields: [{ id: 'value', type: 'number', correct: 25, unit: '%' }],
+				fields: [
+					{ id: 'value', type: 'number', correct: 25, unit: '%', why: 'Divide profit by capital.' }
+				],
 				explanation: '1000 * 100 / 4000',
-				feedback,
 				sourceExercise: { materialId: material.id, locator: 'page:2#1' },
 				citations: [citation]
 			};
@@ -718,13 +721,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			});
 
 			const citation = { materialId: material.id, locator: 'page:1' };
-			const feedback = { correct: 'Profit over capital.', incorrect: 'Divide profit by capital.' };
 			const exercise = {
 				id: 'b',
 				body: 'Profit 1.000, equity 4.000. Rentability: {{value}}',
-				fields: [{ id: 'value', type: 'number', correct: 25, unit: '%' }],
+				fields: [
+					{ id: 'value', type: 'number', correct: 25, unit: '%', why: 'Divide profit by capital.' }
+				],
 				explanation: 'The sources hold no solution; 1000 * 100 / 4000.',
-				feedback,
 				sourceExercise: { materialId: material.id, locator: 'page:2#1' },
 				citations: [citation]
 			};
@@ -826,7 +829,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					}
 				]);
 			const ref = (locator: string) => ({ materialId: material.id, locator });
-			const feedback = { correct: 'Profit over capital.', incorrect: 'Divide profit by capital.' };
 			const beat = (text: string) => ({
 				narration: text,
 				slide: { kind: 'content', markdown: `- ${text}` }
@@ -868,10 +870,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 						questions: [
 							{
 								id: 'x',
-								body: 'Rentability: {{value}}',
-								fields: [{ id: 'value', type: 'number', correct: 25, unit: '%' }],
+								body: 'Rentability: {{profit_rate}}',
+								fields: [
+									{
+										id: 'profit_rate',
+										type: 'number',
+										correct: 25,
+										unit: '%',
+										why: 'Divide profit by capital.'
+									}
+								],
 								explanation: '1000 * 100 / 4000',
-								feedback,
 								sourceExercise: ref('page:2#1'),
 								citations: [ref('page:1')],
 								after: 1
@@ -902,7 +911,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 									}
 								],
 								explanation: 'See page 3.',
-								feedback,
 								citations: [ref('page:3')],
 								after: 2
 							}
@@ -967,13 +975,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 			// A closed question is graded at once, without Claude.
 			const closed = await (
 				await call(`/api/outputs/${jobId}/answers`, {
-					body: { questionId: exercise.id, values: { value: '20' } }
+					body: { questionId: exercise.id, values: { profit_rate: '20' } }
 				})
 			).json();
 			expect(closed.jobId).toBeUndefined();
 			expect(closed.answer).toMatchObject({ status: 'graded', result: { state: 'incorrect' } });
 			await call(`/api/outputs/${jobId}/answers`, {
-				body: { questionId: exercise.id, values: { value: '25 %' } }
+				body: { questionId: exercise.id, values: { profit_rate: '25 %' } }
 			});
 
 			// Free text waits for Claude, whose feedback is what the tutor says.
@@ -1058,12 +1066,31 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				expect(
 					await call(`/api/outputs/${jobId}/clips/${bad}`, { body: {} }).catch((cause) => cause)
 				).toMatchObject({ status: 404 });
-			// Prepared feedback and Claude's feedback on a written answer are clips too.
-			await call(`/api/outputs/${jobId}/clips/${exercise.id}-incorrect`, { body: {} });
+			// What the tutor says about an answer: the notes on its mistakes, each voiced once.
+			const answerClip = (id: string) => `/api/outputs/${jobId}/clips/answer-${id}`;
+			await call(answerClip(closed.answer.id), { body: {} });
+			expect((await call(answerClip(closed.answer.id))).status).toBe(200);
+			const again = await (
+				await call(`/api/outputs/${jobId}/answers`, {
+					body: { questionId: exercise.id, values: { profit_rate: '21' } }
+				})
+			).json();
+			await call(answerClip(again.answer.id), { body: {} });
+			await call(`/api/outputs/${jobId}/clips/${exercise.id}-profit_rate`, { body: {} });
+			// A closed answer without mistakes has nothing to say.
+			const right = await (
+				await call(`/api/outputs/${jobId}/answers`, {
+					body: { questionId: exercise.id, values: { profit_rate: '25' } }
+				})
+			).json();
+			expect(
+				await call(answerClip(right.answer.id), { body: {} }).catch((cause) => cause)
+			).toMatchObject({ status: 404 });
+			// Claude's feedback on a written answer is always said.
 			const writtenAnswer = after.answers.find(
 				(item: { questionId: string }) => item.questionId === written.id
 			);
-			await call(`/api/outputs/${jobId}/clips/answer-${writtenAnswer.id}`, { body: {} });
+			await call(answerClip(writtenAnswer.id), { body: {} });
 			expect(vi.mocked(speak).mock.calls.map(([request]) => request.text)).toEqual([
 				'Liquidity means bills can be paid.',
 				'Divide profit by capital.',

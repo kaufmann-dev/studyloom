@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { ArrowRight, Check, X } from '@lucide/svelte';
-	import type { FieldGrade, FieldValue, QuestionField } from '#lib/domain.js';
+	import {
+		misjudgedOptions,
+		type FieldGrade,
+		type FieldValue,
+		type QuestionField
+	} from '#lib/domain.js';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import Textarea from '#lib/components/ui/textarea/textarea.svelte';
@@ -36,6 +41,10 @@
 		const current = value();
 		return Array.isArray(current) ? current : [];
 	});
+	/** The options of a choice list the learner got wrong, which show their notes. */
+	let misjudged = $derived(
+		result && result.state !== 'pending' ? misjudgedOptions(field, value()) : []
+	);
 	const pick = (id: string, checked: boolean) =>
 		onValue(checked ? [...chosen, id] : chosen.filter((item) => item !== id));
 </script>
@@ -86,7 +95,7 @@
 					{/if}
 					<span class="min-w-0 flex-1 leading-relaxed">
 						{option.text}
-						{#if result && picked && !right.includes(option.id) && option.why}
+						{#if misjudged.includes(option.id) && option.why}
 							<span class="mt-1 block text-xs text-muted-foreground">{option.why}</span>
 						{/if}
 					</span>

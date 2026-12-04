@@ -149,9 +149,8 @@ describe('section batches', () => {
 const question = (exercise?: string): Question => ({
 	id: 'q',
 	body: 'Mark it: {{t}}',
-	fields: [{ id: 't', type: 'toggle', points: 1, correct: true }],
+	fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'The cell belongs marked.' }],
 	explanation: '',
-	feedback: { correct: 'Right.', incorrect: 'Not quite.' },
 	citations: [{ ...ref('page:1'), quote: 'Invented' }],
 	...(exercise && { sourceExercise: ref(exercise) })
 });
@@ -180,6 +179,47 @@ describe('questions', () => {
 		expect(() => checkQuestions([misplaced, question()], context)).toThrow(
 			'Question 1: The body must contain {{t}} exactly once. Question 2 has no sourceExercise'
 		);
+	});
+	it('drop questions without a note on each decision a learner can get wrong', () => {
+		const options = (whys: string[]) =>
+			whys.map((why, i) => ({ id: `o${i}`, text: `Option ${i}`, why }));
+		const choices = (whys: string[], dropdownWhy: string): Question => ({
+			...question(),
+			body: '{{pick}} {{row}} {{many}} {{essay}}',
+			fields: [
+				{
+					id: 'pick',
+					type: 'select',
+					display: 'radio',
+					points: 1,
+					options: options(whys),
+					correct: 'o0',
+					why: ''
+				},
+				{
+					id: 'row',
+					type: 'select',
+					display: 'dropdown',
+					points: 1,
+					options: options(['', '']),
+					correct: 'o1',
+					why: dropdownWhy
+				},
+				{ id: 'many', type: 'multiselect', points: 1, options: options(whys), correct: ['o1'] },
+				{ id: 'essay', type: 'essay', points: 1, modelAnswer: 'Because.', rubric: '' }
+			]
+		});
+		const noted = choices(['Right because.', 'Wrong because.'], 'The row belongs to o1.');
+		const context = { snapshot, styles, exercises, max: 8 };
+		expect(checkQuestions([noted], context)).toEqual([noted]);
+		const unnoted = { ...question(), fields: [{ ...question().fields[0], why: ' ' }] };
+		expect(() => checkQuestions([unnoted], context)).toThrow('Question 1: give t a why.');
+		expect(() =>
+			checkQuestions([choices(['Right because.', ''], 'The row belongs to o1.')], context)
+		).toThrow('Question 1: give every option of pick a why.');
+		expect(() =>
+			checkQuestions([choices(['Right because.', 'Wrong because.'], '')], context)
+		).toThrow('Question 1: give row a why.');
 	});
 	it('ask the exercises a batch left out, each call only those still missing', async () => {
 		const answers = [

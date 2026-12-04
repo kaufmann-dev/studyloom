@@ -15,7 +15,6 @@ const question = (body: string, fields: unknown[]) => ({
 	body,
 	fields,
 	explanation: '',
-	feedback: { correct: '', incorrect: '' },
 	citations: [citation]
 });
 

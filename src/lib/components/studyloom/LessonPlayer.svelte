@@ -73,7 +73,6 @@
 	let section = $derived(session.section);
 	let question = $derived(session.question);
 	let answer = $derived(question && session.answerOf(question.id));
-	let feedback = $derived(question ? session.feedbackOf(question) : '');
 	let total = $derived(session.score(lessonSections(lesson)));
 	/** The chapter above the section, and its part when the chapter is divided. */
 	let place = $derived(
@@ -415,13 +414,8 @@
 						{materials}
 					/>
 				{/key}
-				{#if feedback}
-					<div class="border-l-2 border-primary bg-muted px-4 py-3" role="status">
-						<p class="text-xs font-semibold text-muted-foreground">Feedback</p>
-						<p class="mt-1 max-w-3xl text-base leading-relaxed">{feedback}</p>
-					</div>
-					{@render audio()}
-				{/if}
+				<!-- The tutor speaks only about mistakes and written answers; the card shows the same notes. -->
+				{#if session.clipKey}{@render audio()}{/if}
 				{#if session.error}<p role="alert" class="text-sm text-destructive">{session.error}</p>{/if}
 			{/if}
 			<div class="flex flex-wrap items-center gap-2 border-t pt-4">

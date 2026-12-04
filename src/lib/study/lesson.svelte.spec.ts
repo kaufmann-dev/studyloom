@@ -6,9 +6,8 @@ const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 
 const question = (id: string) => ({
 	id,
 	body: 'Value: {{value}}',
-	fields: [{ id: 'value', type: 'number', correct: 25 }],
+	fields: [{ id: 'value', type: 'number', correct: 25, why: 'It is 25, because…' }],
 	explanation: '',
-	feedback: { correct: 'Right, because…', incorrect: 'It is 25, because…' },
 	citations: [citation]
 });
 const section = (id: string, beats: number, questions: string[]) => ({
@@ -56,15 +55,28 @@ const divided = lessonSchema.parse({
 		}
 	]
 });
-const answered = (questionId: string, state: 'correct' | 'incorrect'): LessonAnswer => ({
-	id: questionId,
-	questionId,
-	values: { value: '25' },
-	result: { questionId, score: state === 'correct' ? 1 : 0, maxScore: 1, state, fields: [] },
-	status: 'graded',
-	feedback: '',
-	createdAt: ''
-});
+const answered = (
+	questionId: string,
+	state: 'correct' | 'incorrect',
+	feedback = ''
+): LessonAnswer => {
+	const score = state === 'correct' ? 1 : 0;
+	return {
+		id: `answer-of-${questionId}`,
+		questionId,
+		values: { value: state === 'correct' ? '25' : '24' },
+		result: {
+			questionId,
+			score,
+			maxScore: 1,
+			state,
+			fields: [{ fieldId: 'value', state, score, max: 1, expected: '25' }]
+		},
+		status: 'graded',
+		feedback,
+		createdAt: ''
+	};
+};
 
 describe('Lesson session', () => {
 	beforeEach(() => localStorage.clear());
@@ -123,7 +135,7 @@ describe('Lesson session', () => {
 		const again = new LessonSession('lesson-2', lesson, [answered('q1', 'correct')]);
 		expect(again.section.id).toBe('c01s02');
 	});
-	it('knows what is done and what the tutor says', () => {
+	it('knows what is done and when the tutor says something', () => {
 		const session = new LessonSession('lesson-3', lesson, [answered('q1', 'incorrect')]);
 		const [one, two] = chapterSections(lesson.chapters[0]);
 		expect(session.isDone(one)).toBe(true);
@@ -131,7 +143,9 @@ describe('Lesson session', () => {
 		expect(session.isDone(two)).toBe(false);
 		session.goTo(0, 1);
 		expect(session.isDone(two)).toBe(true);
-		expect(session.feedbackOf(one.questions[0])).toBe('It is 25, because…');
+		session.goToStep(2);
+		// A mistake is explained.
+		expect(session.clipKey).toBe('answer-answer-of-q1');
 		expect(session.score(chapterSections(lesson.chapters[0]))).toEqual({ earned: 0, possible: 1 });
 		const stop = vi.spyOn(session, 'stop');
 		session.retry(one.questions[0]);
@@ -139,6 +153,18 @@ describe('Lesson session', () => {
 		expect(stop).toHaveBeenCalledOnce();
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
+	});
+	it('says nothing about a closed answer without mistakes, but comments on written ones', () => {
+		const right = new LessonSession('lesson-5', lesson, [answered('q1', 'correct')]);
+		right.goToStep(2);
+		expect(right.step.kind).toBe('question');
+		expect(right.clipKey).toBe('');
+		// Claude's feedback on a written answer is said even when it earned every point.
+		const written = new LessonSession('lesson-6', lesson, [
+			answered('q1', 'correct', 'Well argued.')
+		]);
+		written.goToStep(2);
+		expect(written.clipKey).toBe('answer-answer-of-q1');
 	});
 	it('walks across the parts of a divided chapter, numbering sections within the chapter', () => {
 		const session = new LessonSession('lesson-4', divided, []);

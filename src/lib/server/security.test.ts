@@ -37,7 +37,6 @@ const question = {
 		}
 	],
 	explanation: 'Evidence supports A.',
-	feedback: { correct: 'A is right.', incorrect: 'A would have been right.' },
 	citations: [citation]
 };
 describe('authentication boundaries', () => {

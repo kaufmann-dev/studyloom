@@ -12,7 +12,6 @@ const question = (id: string) => ({
 	body: 'How much is it? {{value}}',
 	fields: [{ id: 'value', type: 'number', points: 1, correct: 25 }],
 	explanation: '',
-	feedback: { correct: 'Right.', incorrect: 'It is 25.' },
 	citations: [citation]
 });
 const section = (id: string, beats: number, questions: string[]) => ({

@@ -1,8 +1,8 @@
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { lessonQuestions, lessonSections, type LessonInfo } from '../domain';
-import { MP3_FORMAT } from './audio';
+import { lessonQuestions, lessonSections, mistakeNotes, type LessonInfo } from '../domain';
+import { MP3_FORMAT, joinMp3 } from './audio';
 import { ClientError } from './config';
 import { db } from './db';
 import * as t from './db/schema';
@@ -15,8 +15,11 @@ import { isMissingFile, writeAtomic } from './voicing';
 
 const clipsDir = (outputId: string) => join(outputDir(outputId), 'clips');
 /** Clip keys are ids this app assigned; anything else never reaches the file system. */
-const SAFE_KEY = /^[A-Za-z0-9-]{1,80}$/;
-const ANSWER_KEY = /^answer-([0-9a-f-]{36})$/;
+const SAFE_KEY = /^[A-Za-z0-9_-]{1,80}$/;
+const ANSWER_KEY = /^(answer|written)-([0-9a-f-]{36})$/;
+const NOTE_KEY = /^([A-Za-z0-9]+)-([a-z][a-z0-9_]{0,23})(?:-([a-z][a-z0-9_]{0,23}))?$/;
+/** The silence between the notes on one answer. */
+const NOTE_PAUSE_MS = 500;
 const clipPath = (outputId: string, key: string) => join(clipsDir(outputId), `${key}.mp3`);
 export const removeClips = (outputId: string) =>
 	rm(clipsDir(outputId), { recursive: true, force: true });
@@ -25,27 +28,52 @@ export const removeClips = (outputId: string) =>
 export const beatKeys = (info: LessonInfo) =>
 	lessonSections(info.lesson).flatMap((section) => section.beats.map((beat) => beat.id));
 
+/** The clip of a note on a field (`<question>-<field>`) or on one of its options. */
+const noteKey = (questionId: string, note: { fieldId: string; optionId?: string }) =>
+	[questionId, note.fieldId, note.optionId].filter(Boolean).join('-');
+
+type ClipContent = { text: string } | { parts: string[] };
 /**
- * What a clip says: a beat's narration, a question's prepared feedback (`<question>-correct`,
- * `<question>-incorrect`) or Claude's feedback on a written answer (`answer-<id>`).
+ * What a clip says: a beat's narration, the note on a field or option (`<question>-<field>` or
+ * `<question>-<field>-<option>`), Claude's feedback on a written answer (`written-<id>`), or what
+ * the tutor says about one answer (`answer-<id>`): the notes on its mistakes and the feedback on
+ * its written fields, joined from their own clips. A closed answer without mistakes says nothing.
  */
-async function clipText(outputId: string, info: LessonInfo, key: string) {
+async function clipContent(
+	outputId: string,
+	info: LessonInfo,
+	key: string
+): Promise<ClipContent | undefined> {
 	const beat = lessonSections(info.lesson)
 		.flatMap((section) => section.beats)
 		.find((item) => item.id === key);
-	if (beat) return beat.narration;
-	const feedback = /^(.+)-(correct|incorrect)$/.exec(key);
-	if (feedback) {
-		const question = lessonQuestions(info.lesson).find((item) => item.id === feedback[1]);
-		return question?.feedback[feedback[2] as 'correct' | 'incorrect'];
+	if (beat) return { text: beat.narration };
+	const answerKey = ANSWER_KEY.exec(key);
+	if (answerKey) {
+		const [row] = await db()
+			.select()
+			.from(t.lessonAnswers)
+			.where(and(eq(t.lessonAnswers.id, answerKey[2]), eq(t.lessonAnswers.outputId, outputId)));
+		if (!row || row.status !== 'graded') return undefined;
+		if (answerKey[1] === 'written') return { text: row.feedback };
+		const question = lessonQuestions(info.lesson).find((item) => item.id === row.questionId);
+		if (!question) return undefined;
+		const parts = mistakeNotes(question, row.values, row.result).map((note) =>
+			noteKey(question.id, note)
+		);
+		if (row.feedback.trim()) parts.push(`written-${row.id}`);
+		return parts.length ? { parts } : undefined;
 	}
-	const answer = ANSWER_KEY.exec(key);
-	if (!answer) return undefined;
-	const [row] = await db()
-		.select({ feedback: t.lessonAnswers.feedback })
-		.from(t.lessonAnswers)
-		.where(and(eq(t.lessonAnswers.id, answer[1]), eq(t.lessonAnswers.outputId, outputId)));
-	return row?.feedback;
+	const note = NOTE_KEY.exec(key);
+	if (!note) return undefined;
+	const field = lessonQuestions(info.lesson)
+		.find((item) => item.id === note[1])
+		?.fields.find((item) => item.id === note[2]);
+	if (!field || field.type === 'essay') return undefined;
+	if (!note[3]) return 'why' in field ? { text: field.why } : undefined;
+	if (!('options' in field)) return undefined;
+	const option = field.options.find((item) => item.id === note[3]);
+	return option && { text: option.why };
 }
 
 /** The stored clip, or nothing while it has not been voiced. */
@@ -64,7 +92,8 @@ export async function existingClip(outputId: string, key: string) {
 const voicing = new Map<string, Promise<string>>();
 /**
  * Returns a clip's file, voicing it first if it does not exist yet. Requests for the same clip
- * share one call to ElevenLabs, whether they come from the player or from a voice job.
+ * share one call to ElevenLabs, whether they come from the player or from a voice job. A clip of
+ * several parts voices each part as its own clip, so a note said again costs nothing.
  */
 export async function ensureClip(
 	output: { id: string; lesson: LessonInfo | null },
@@ -77,12 +106,22 @@ export async function ensureClip(
 	if (!voice) throw new ClientError(409, 'This lesson has no voice. Choose one first.');
 	const existing = await existingClip(output.id, key);
 	if (existing) return existing;
-	const text = SAFE_KEY.test(key) ? (await clipText(output.id, info, key))?.trim() : undefined;
-	if (!text) throw new ClientError(404, 'There is nothing to say for this clip.');
+	const content = SAFE_KEY.test(key) ? await clipContent(output.id, info, key) : undefined;
+	const text = content && 'text' in content ? content.text.trim() : '';
+	if (!content || ('text' in content && !text))
+		throw new ClientError(404, 'There is nothing to say for this clip.');
 	const id = `${output.id}:${key}`;
 	let pending = voicing.get(id);
 	if (!pending) {
 		pending = (async () => {
+			const path = clipPath(output.id, key);
+			if ('parts' in content) {
+				const parts: string[] = [];
+				for (const part of content.parts) parts.push(await ensureClip(output, part, signal));
+				signal?.throwIfAborted();
+				await joinMp3(path, parts, (i) => (i < parts.length - 1 ? NOTE_PAUSE_MS : 0));
+				return path;
+			}
 			// Clips are voiced in any order, so none is stitched to a previous request.
 			const { audio } = await speak({
 				text,
@@ -93,7 +132,6 @@ export async function ensureClip(
 				signal
 			});
 			await mkdir(clipsDir(output.id), { recursive: true, mode: 0o700 });
-			const path = clipPath(output.id, key);
 			await writeAtomic(path, audio);
 			return path;
 		})().finally(() => voicing.delete(id));

@@ -32,7 +32,6 @@ const question = (id: string) => ({
 		}
 	],
 	explanation: 'Water follows salt.',
-	feedback: { correct: 'Right.', incorrect: 'Water follows salt.' },
 	citations: [citation]
 });
 const section = (id: string, title: string) => ({

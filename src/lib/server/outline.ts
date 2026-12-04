@@ -418,7 +418,7 @@ export const partBatches = <T>(batches: SectionBatch[], written: T[], c: number,
 
 /** How questions are written, for every job that generates them. */
 export function questionRules(styles: QuestionStyle[], hasFigures: boolean) {
-	return `Each question: body is Markdown that holds every answer field as a {{id}} placeholder exactly once, inside a sentence, in a list or in the cells of a table, never inside code or a formula. fields describes each placeholder by type: select (one option; display "radio" for a stand-alone choice, "dropdown" inside text or a table), multiselect (any number of options as checkboxes; correct lists every right option and may be empty), toggle (a table cell to mark or leave empty), text (a word or short phrase; accepted lists every answer that counts), number (correct as a plain number, tolerance for rounding, unit if any), essay (free text with modelAnswer and rubric). Build matching and classification as a table with one dropdown per row, yes/no decisions as a table with a dropdown or toggle per cell, several true/false statements as one dropdown per statement, calculations as number fields. Give each wrong option a short why. Options are shown in random order: no text names an option by its letter or position, and no option refers to others, such as "all of the above". Field and option ids are short lowercase words or letters. explanation: Markdown shown after answering (tables and LaTeX math in $…$ are rendered). feedback.correct: two or three sentences a tutor says when the answer is right, explaining why it is right. feedback.incorrect: two to four sentences giving the right answer and why, addressing the usual mistake. Both are plain spoken text in the language of the sources, without Markdown, symbols or option letters. Every question cites its evidence in citations.
+	return `Each question: body is Markdown that holds every answer field as a {{id}} placeholder exactly once, inside a sentence, in a list or in the cells of a table, never inside code or a formula. fields describes each placeholder by type: select (one option; display "radio" for a stand-alone choice, "dropdown" inside text or a table), multiselect (any number of options as checkboxes; correct lists every right option and may be empty), toggle (a table cell to mark or leave empty), text (a word or short phrase; accepted lists every answer that counts), number (correct as a plain number, tolerance for rounding, unit if any), essay (free text with modelAnswer and rubric). Build matching and classification as a table with one dropdown per row, yes/no decisions as a table with a dropdown or toggle per cell, several true/false statements as one dropdown per statement, calculations as number fields. Options are shown in random order: no text names an option by its letter or position, even where the source's solution does, and no option refers to others, such as "all of the above". Field and option ids are short lowercase words or letters. why: a note on one decision the learner can get wrong, shown, and in a lesson read aloud, only when they get that decision wrong. Every option of a radio select or multiselect has a why saying whether it is right and why; every dropdown, toggle, text and number field has a why saying what belongs there and why; leave the other whys empty. A why is one or two sentences of plain text in the language of the sources, without Markdown, LaTeX, symbols or option letters, and names what it is about, such as the statement, row or blank, so it makes sense when heard on its own. explanation: Markdown shown after answering (tables and LaTeX math in $…$ are rendered) with the reasoning or worked solution as a whole, without repeating the whys. Every question cites its evidence in citations.
 Most questions you write yourself make the learner think, such as applying an idea to a case, explaining why, comparing, or spotting a misconception; a few ask for a key term or fact directly. Their wrong options are mistakes a learner could plausibly make, yet clearly wrong according to the sources. They use only these styles: ${styles.map((style) => `${style} (${STYLE_RULES[style]})`).join('; ')}.
 Assigned exercises (chunks of kind exercise): turn each one into at least one question that asks what the exercise asks, in the exercise's own format whatever the styles above, and set sourceExercise to its materialId and locator. Questions stand on their own without the source pages: an exercise that relies on how they look, such as marked words, headings, or page and figure numbers, is rewritten to practise the same thing on the content itself. Take the answer from the solution chunk of the same exercise number (kind solution; marked options are "- [x]", marked table cells "X"). If the sources hold no solution, work it out from the content and say so in the explanation. Tasks that cannot be answered by clicking or typing, such as drawing or group work, become essay fields.
 ${
@@ -452,6 +452,17 @@ export const useOutputImages = (text: string) =>
 		(_, open: string, id: string, close: string) => `${open}image:${id}${close}`
 	);
 
+/** Which note on a decision the learner can get wrong a question lacks, if any. */
+function missingWhy(question: Question) {
+	for (const field of question.fields) {
+		if (field.type === 'essay') continue;
+		if (field.type === 'multiselect' || (field.type === 'select' && field.display === 'radio')) {
+			if (field.options.some((option) => !option.why.trim()))
+				return `give every option of ${field.id} a why.`;
+		} else if (!field.why.trim()) return `give ${field.id} a why.`;
+	}
+}
+
 /**
  * The questions that keep the rules a schema cannot express, with their citations repaired. A
  * broken question is dropped rather than the whole result; where every exercise must be asked,
@@ -477,8 +488,8 @@ export function checkQuestions<Q extends Question>(
 		if (problem) throw new Error(`${where}: ${problem}`);
 		question.citations = supportedCitations(question.citations, context.snapshot, where);
 		figuresIn(`${question.body}\n${question.explanation}`, context.snapshot);
-		if (!question.feedback.correct.trim() || !question.feedback.incorrect.trim())
-			throw new Error(`${where} needs feedback.correct and feedback.incorrect.`);
+		const unnoted = missingWhy(question);
+		if (unnoted) throw new Error(`${where}: ${unnoted}`);
 		if (question.sourceExercise) {
 			if (!assigned.has(key(question.sourceExercise)))
 				throw new Error(`${where} names a sourceExercise that was not assigned to this part.`);

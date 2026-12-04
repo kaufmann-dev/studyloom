@@ -361,11 +361,16 @@ export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 /** Field and option ids are written by the model and used as keys, so they stay simple. */
 const fieldId = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/, 'Use a short lowercase id.');
 const points = z.number().min(0.5).max(10).default(1);
+/**
+ * A note on one decision a learner can get wrong: what is right and why, in plain text that reads
+ * well aloud. It is shown, and in a lesson said, only when the learner gets that decision wrong.
+ */
+const why = z.string().max(600).default('');
 const optionSchema = z.object({
 	id: fieldId,
 	text: z.string().min(1).max(2000),
-	/** Why this option is wrong, shown to a learner who chose it. */
-	why: z.string().max(600).optional()
+	/** Whether this option is right and why; written for the options of choice lists only. */
+	why
 });
 /**
  * One answer field of a question. A question holds any mix of them inside its text or the cells
@@ -381,7 +386,9 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		points,
 		display: z.enum(['dropdown', 'radio']),
 		options: z.array(optionSchema).min(2).max(12),
-		correct: fieldId
+		correct: fieldId,
+		/** What belongs in a dropdown and why; a radio choice notes its options instead. */
+		why
 	}),
 	/** Any number of several options, as checkboxes. */
 	z.object({
@@ -392,13 +399,14 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		correct: z.array(fieldId).max(30)
 	}),
 	/** One cell that is marked or left empty. */
-	z.object({ id: fieldId, type: z.literal('toggle'), points, correct: z.boolean() }),
+	z.object({ id: fieldId, type: z.literal('toggle'), points, correct: z.boolean(), why }),
 	/** A word or short phrase; compared without case and outer spaces. */
 	z.object({
 		id: fieldId,
 		type: z.literal('text'),
 		points,
-		accepted: z.array(z.string().min(1).max(300)).min(1).max(10)
+		accepted: z.array(z.string().min(1).max(300)).min(1).max(10),
+		why
 	}),
 	z.object({
 		id: fieldId,
@@ -406,7 +414,8 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		points,
 		correct: z.number(),
 		tolerance: z.number().min(0).default(0),
-		unit: z.string().max(40).optional()
+		unit: z.string().max(40).optional(),
+		why
 	}),
 	/** Free text, graded by Claude against the model answer and rubric. */
 	z.object({
@@ -431,8 +440,6 @@ export const questionDraftSchema = z.object({
 	fields: z.array(fieldSchema).min(1).max(60),
 	/** Markdown shown after answering. */
 	explanation: z.string().max(6000),
-	/** What the tutor says after the answer: why it is right, or what would have been right. */
-	feedback: z.object({ correct: z.string().max(600), incorrect: z.string().max(600) }),
 	/** The source exercise this question asks, if it was taken from the sources. */
 	sourceExercise: z.object({ materialId: idSchema, locator: z.string().max(300) }).optional(),
 	citations: z.array(citationSchema).min(1).max(20)
@@ -514,6 +521,55 @@ export function shuffleOptions<Q extends { fields: QuestionField[] }>(
 		)
 	};
 }
+/**
+ * The options of a choice list the learner got wrong, in their written order: in a multiselect each
+ * one ticked or left empty against the answer; in a radio choice that is wrong, the one chosen and
+ * the right one. Other fields have none.
+ */
+export function misjudgedOptions(field: QuestionField, value: FieldValue | undefined): string[] {
+	if (field.type === 'multiselect') {
+		const ticked = Array.isArray(value) ? value : [];
+		return field.options
+			.filter((option) => ticked.includes(option.id) !== field.correct.includes(option.id))
+			.map((option) => option.id);
+	}
+	if (field.type !== 'select' || field.display !== 'radio' || value === field.correct) return [];
+	const chosen = field.options.find((option) => option.id === value);
+	return chosen ? [chosen.id, field.correct] : [field.correct];
+}
+/** One note on a mistake: an option's when it was misjudged, else its field's. */
+export interface MistakeNote {
+	fieldId: string;
+	optionId?: string;
+	text: string;
+}
+/**
+ * The notes on what an answer got wrong, in the order its fields stand in the question: the
+ * misjudged options of choice lists and every other closed field graded wrong. Written answers have
+ * none; Claude comments on them. Empty when every closed field is right.
+ */
+export function mistakeNotes(
+	question: { body: string; fields: QuestionField[] },
+	values: Record<string, FieldValue>,
+	grade: Pick<Grade, 'fields'>
+): MistakeNote[] {
+	const placed = [...question.body.matchAll(FIELD_PLACEHOLDER)].map((match) => match[1]);
+	const fields = question.fields.toSorted((a, b) => placed.indexOf(a.id) - placed.indexOf(b.id));
+	return fields.flatMap((field): MistakeNote[] => {
+		if (field.type === 'essay') return [];
+		// In a choice list each option carries its own note.
+		if (field.type === 'multiselect' || (field.type === 'select' && field.display === 'radio'))
+			return misjudgedOptions(field, values[field.id]).flatMap((id) => {
+				const text = field.options.find((option) => option.id === id)?.why.trim();
+				return text ? [{ fieldId: field.id, optionId: id, text }] : [];
+			});
+		const state = grade.fields.find((item) => item.fieldId === field.id)?.state;
+		const text = field.why.trim();
+		return text && (state === 'incorrect' || state === 'partial')
+			? [{ fieldId: field.id, text }]
+			: [];
+	});
+}
 /** An image an output shows: copied from a source figure or generated for it. */
 export const outputImageSchema = z.object({
 	id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
@@ -592,8 +648,8 @@ export const lessonSectionSchema = z.object({
 	title: z.string().min(1).max(200),
 	beats: z.array(beatSchema).min(1).max(5),
 	/**
-	 * Each asked after the beat it names and followed by feedback, in the order they are asked: a
-	 * short check between beats, what combines several beats after the last.
+	 * Each asked after the beat it names and followed by notes on its mistakes, in the order they
+	 * are asked: a short check between beats, what combines several beats after the last.
 	 */
 	questions: z.array(lessonQuestionSchema).max(200),
 	citations: z.array(citationSchema).min(1).max(20)

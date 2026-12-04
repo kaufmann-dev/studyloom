@@ -1,12 +1,12 @@
 import {
 	chapterSections,
+	mistakeNotes,
 	type FieldValue,
 	type Lesson,
 	type LessonAnswer,
 	type LessonSection,
 	type LessonVoice,
-	type Question,
-	type QuestionField
+	type Question
 } from '../domain';
 import { waitForJob } from '../polling';
 import { api, errorText } from '../ui';
@@ -24,7 +24,6 @@ export interface LessonStep {
 }
 type Values = Record<string, FieldValue>;
 
-const isEssay = (field: QuestionField) => field.type === 'essay';
 const PLAYER_SETTINGS = 'studyloom:lesson-player';
 export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
@@ -215,15 +214,6 @@ export class LessonSession {
 	setDraft(questionId: string, values: Values) {
 		this.drafts = { ...this.drafts, [questionId]: values };
 	}
-	/** What the tutor says about an answer: Claude's words for free text, else the prepared ones. */
-	feedbackOf(question: Question): string {
-		const answer = this.answers[question.id];
-		if (!answer || answer.status !== 'graded') return '';
-		if (question.fields.some(isEssay) && answer.feedback) return answer.feedback;
-		return answer.result.state === 'correct'
-			? question.feedback.correct
-			: question.feedback.incorrect;
-	}
 	/** A section is done when all its questions are answered, or once it was opened if it asks none. */
 	isDone(section: LessonSection) {
 		return section.questions.length
@@ -300,15 +290,20 @@ export class LessonSession {
 		this.goToStep(0);
 	}
 
-	/** The clip that belongs to the current screen: its narration, or the feedback on its answer. */
+	/**
+	 * The clip that belongs to the current screen: its narration, or what the tutor says about its
+	 * answer, which is the notes on its mistakes and Claude's feedback on written fields. A closed
+	 * answer without mistakes has none.
+	 */
 	get clipKey(): string {
 		if (this.finished) return '';
 		if (this.step.kind === 'beat') return this.section.beats[this.step.index].id;
 		const question = this.question;
 		const answer = question && this.answers[question.id];
 		if (!question || !answer || answer.status !== 'graded') return '';
-		if (question.fields.some(isEssay) && answer.feedback) return `answer-${answer.id}`;
-		return `${question.id}-${answer.result.state === 'correct' ? 'correct' : 'incorrect'}`;
+		const speaks =
+			answer.feedback.trim() || mistakeNotes(question, answer.values, answer.result).length;
+		return speaks ? `answer-${answer.id}` : '';
 	}
 	#clipUrl = (key: string) => `/api/outputs/${this.outputId}/clips/${key}`;
 	/** Has the server voice a clip, unless it already exists. */
