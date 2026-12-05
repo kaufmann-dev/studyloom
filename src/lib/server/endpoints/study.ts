@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { reviewDirectory } from '../review-checkpoints';
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../db';
 import * as t from '../db/schema';
 import {
@@ -32,9 +32,11 @@ import { ensureClip, existingClip, removeClips } from '../lesson-voice';
 import { offeredModel } from '../claude';
 import { jobCheckpoint } from '../job-checkpoints';
 import { audioFile, removeAudioFiles } from '../audio';
+import { safeError } from '../config';
 import { accepted, download, ok, readJson, type Handler } from './http';
 import {
 	JOBS_WITH_FILES,
+	hasActiveJob,
 	isUniqueViolation,
 	jobIsActive,
 	jobIsInterrupted,
@@ -243,6 +245,24 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 			.returning();
 		if (!renamed) error(404, 'This study tool was not found.');
 		return Response.json({ output: publicOutput(renamed) });
+	}
+	if (!action && method === 'DELETE') {
+		await db().transaction(async (tx) => {
+			if (!(await lockProject(tx, output.projectId))) error(404, 'Project not found.');
+			// The job that made it shares its id; grading and voicing jobs name it.
+			const ownJobs = or(eq(t.jobs.id, output.id), eq(t.jobs.outputId, output.id))!;
+			if (await hasActiveJob(tx, ownJobs))
+				error(409, 'Wait for the grading or voicing of this study tool, or cancel it, first.');
+			await tx.delete(t.jobs).where(ownJobs);
+			await tx.delete(t.outputs).where(eq(t.outputs.id, output.id));
+		});
+		for (const result of await Promise.allSettled([
+			removeOutputFiles(output.id),
+			removeAudioFiles(output.id)
+		]))
+			if (result.status === 'rejected')
+				console.error('Study tool file cleanup failed:', safeError(result.reason));
+		return ok();
 	}
 	if (action === 'audio' && method === 'GET') {
 		if (output.kind !== 'audio') error(404, 'This output has no audio.');

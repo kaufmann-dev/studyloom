@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Copy, Download } from '@lucide/svelte';
+	import { Copy, Download, Trash2 } from '@lucide/svelte';
+	import { toast } from 'svelte-sonner';
 	import type {
 		ClaudeModel,
 		Answer,
@@ -17,6 +18,7 @@
 	import { api, copyText, dateLabel, downloadText, errorText, plural } from '#lib/ui.js';
 	import AudioSummary from './AudioSummary.svelte';
 	import Citations from './Citations.svelte';
+	import ConfirmDialog from './ConfirmDialog.svelte';
 	import LessonPlayer from './LessonPlayer.svelte';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import Markdown from './Markdown.svelte';
@@ -28,13 +30,16 @@
 		outputId,
 		materials,
 		models,
-		onChanged
+		onChanged,
+		onDeleted
 	}: {
 		outputId: string;
 		materials: Material[];
 		models: ClaudeModel[];
 		/** Called after a rename, so lists show the new title. */
 		onChanged: () => void | Promise<void>;
+		/** Called after the study tool is deleted, to leave its page. */
+		onDeleted: () => void | Promise<void>;
 	} = $props();
 	type OutputData = {
 		output: StudyOutput;
@@ -44,6 +49,7 @@
 	};
 	let data = $state.raw<OutputData | null>(null);
 	let error = $state('');
+	let confirmingDelete = $state(false);
 	let exported = $derived.by(() => {
 		if (!data) return '';
 		const { title, quiz, content } = data.output;
@@ -64,6 +70,12 @@
 	});
 	async function renamed() {
 		await Promise.all([poller.run(true), onChanged()]);
+	}
+	async function remove(title: string) {
+		await api(`/api/outputs/${outputId}`, { method: 'DELETE' });
+		poller.stop();
+		toast.success(`Deleted “${title}”.`);
+		await onDeleted();
 	}
 	onMount(() => {
 		void poller.run(true);
@@ -126,6 +138,9 @@
 								? 'Download contents'
 								: 'Download Markdown'}
 			</Button>
+			<Button variant="ghost" size="sm" onclick={() => (confirmingDelete = true)}>
+				<Trash2 />Delete
+			</Button>
 		</div>
 		{#if output.kind === 'lesson'}
 			{#key output.id}
@@ -144,4 +159,10 @@
 			<Citations projectId={output.projectId} citations={output.citations} {materials} />
 		{/if}
 	</article>
+	<ConfirmDialog
+		bind:open={confirmingDelete}
+		title={`Delete “${output.title}”?`}
+		description="The study tool, your answers and its pictures and audio are removed permanently."
+		onConfirm={() => remove(output.title)}
+	/>
 {/if}

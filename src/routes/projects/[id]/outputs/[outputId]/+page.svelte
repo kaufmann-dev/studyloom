@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
@@ -24,5 +25,9 @@
 		materials={project.materials}
 		models={project.models}
 		onChanged={() => project.refresh()}
+		onDeleted={async () => {
+			await project.refresh();
+			await goto(resolve('/projects/[id]/study', { id: project.projectId }));
+		}}
 	/>
 {/key}

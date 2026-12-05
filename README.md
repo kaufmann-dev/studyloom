@@ -51,7 +51,7 @@ Good to know:
 | Style                         | Audio summaries                                 | One narrator, or a tutor and a learner.                                                                                                                                                                                                                                                |
 | Voices, speech model          | Audio summaries, study sessions, voiced lessons | Picked from your ElevenLabs account; models show their relative credit cost.                                                                                                                                                                                                           |
 
-A study tool's page lists the options it was made with and lets you rename it.
+A study tool's page lists the options it was made with and lets you rename or delete it.
 
 ## Run locally
 
