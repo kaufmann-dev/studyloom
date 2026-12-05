@@ -72,7 +72,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Exercise sorting migration', ()
 			const [output] = await db().select().from(outputs).where(eq(outputs.projectId, project.id));
 			expect(output.sourceSnapshot).toEqual([{ ...snapshot[0], exercises: [] }]);
 			const [failed] = await db().select().from(jobs).where(eq(jobs.id, quiz.id));
-			expect(failed.payload).toEqual({ modelId: 'default', snapshot: [{ ...snapshot[0], exercises: [] }] });
+			expect(failed.payload).toEqual({
+				modelId: 'default',
+				snapshot: [{ ...snapshot[0], exercises: [] }]
+			});
 			const sorting = await db().select().from(jobs).where(eq(jobs.materialId, script.id));
 			expect(sorting).toMatchObject([
 				{
