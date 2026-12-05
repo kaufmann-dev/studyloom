@@ -82,13 +82,13 @@ function batchTask(
 ) {
 	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${PART_TEXT} ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
 A section's narration teaches everything its questions need, including the exercises assigned to it. A question may follow any beat: a short check right after the beat that taught what it asks keeps the learner listening, while questions that combine several beats, and the assigned exercises, come after the last beat. No question needs anything a later beat teaches.
-beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. ${SPOKEN_STYLE} Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
+beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. ${SPOKEN_STYLE} Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at while listening to the narration, so it shows what this beat says and can be taken in at a glance, with nothing to read at length. Choose for each beat the slide that best supports its narration; an idea with something to see, such as a structure, a process, a relation or a comparison, is usually best shown as a picture or diagram.${
 		hasFigures
-			? 'Use a figure of the sources where one shows what the narration explains: kind "figure" with an id from the figures of sources.json and a one-sentence caption; the image files are in figures/ under that id, so view a figure before you use it. Otherwise use'
-			: 'Use'
-	} kind "content": Markdown with at most about sixty words that complements the narration instead of repeating it, such as three key points, a small table, a formula in LaTeX ($…$) or a \`\`\`mermaid diagram of a process or structure.${
+			? ' kind "figure": a figure of the sources, by its id from the figures of sources.json, with a one-sentence caption. The image files are in figures/ under that id: view a figure before you choose it, and choose it only when it is sharp enough to read easily and shows what the narration explains without much else. Imperfect quality is fine, but leave out blurry or heavily pixelated figures, figures that do not help with this beat, and crops of whole slides or pages crowded with text, tables, headers or logos.'
+			: ''
+	} kind "content": Markdown with at most about sixty words that complements the narration instead of repeating it, such as a few key points, a small table, a formula in LaTeX ($…$) or a \`\`\`mermaid diagram of a process or structure.${
 		illustrated
-			? ' Where a picture would explain an idea better than text and no figure of the sources shows it, use kind "illustration": prompt describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. Use at most one illustration per section.'
+			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. Use one wherever a picture would show the idea better than any fitting figure of the sources, a diagram or text.'
 			: ''
 	}
 questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
@@ -119,13 +119,13 @@ export function checkBatch(
 	batch: SectionBatch,
 	context: { snapshot: Snapshot; styles: QuestionStyle[]; illustrated: boolean }
 ) {
-	const illustrations = draft.sections.map(
-		(section) => section.beats.filter((beat) => beat.slide.kind === 'illustration').length
-	);
-	if (!context.illustrated && illustrations.some(Boolean))
+	if (
+		!context.illustrated &&
+		draft.sections.some((section) =>
+			section.beats.some((beat) => beat.slide.kind === 'illustration')
+		)
+	)
 		throw new Error('Illustrations are switched off; use a figure of the sources or content.');
-	if (illustrations.some((count) => count > 1))
-		throw new Error('Use at most one illustration per section.');
 	if (draft.sections.length !== batch.sections.length)
 		throw new Error(
 			`part.json has ${batch.sections.length} sections; you returned ${draft.sections.length}.`

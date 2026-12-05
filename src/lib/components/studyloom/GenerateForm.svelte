@@ -369,8 +369,8 @@
 			<Form.Description>
 				{canIllustrate
 					? $form.sourceFigures
-						? 'Figures from your sources come first; a picture is generated only where none fits.'
-						: 'A picture is generated where it explains an idea better than text.'
+						? 'Each slide shows what explains it best: a clear figure from your sources, a generated picture, a diagram or text.'
+						: 'A picture is generated wherever one explains a slide best.'
 					: $form.sourceFigures
 						? 'Slides use the figures of your sources. Set GEMINI_API_KEY to generate more.'
 						: 'Set GEMINI_API_KEY to generate pictures.'}
