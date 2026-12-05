@@ -94,7 +94,9 @@ async function drawDiagrams(blocks: HTMLElement[], dark: boolean, stale: () => b
 			startOnLoad: false,
 			securityLevel: 'strict',
 			suppressErrorRendering: true,
-			theme: next
+			theme: next,
+			// Mermaid 12 wraps node labels at 120px, which stacks longer labels into tall, narrow boxes.
+			flowchart: { wrappingWidth: 200 }
 		});
 	}
 	for (const block of blocks) {
