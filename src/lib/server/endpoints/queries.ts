@@ -127,6 +127,7 @@ export async function resumeReview(tx: Transaction, job: Job, payload: Job['payl
 			status: 'queued',
 			progress: 'Waiting to resume',
 			resetsAt: null,
+			limitProvider: null,
 			error: null,
 			tries: 0,
 			payload,

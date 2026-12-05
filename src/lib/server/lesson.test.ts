@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snapshot } from '../domain';
 import { writeLesson, type LessonRun } from './lesson';
+import { ProviderLimit } from './config';
 import { jobCheckpoint } from './job-checkpoints';
 import { outputDir, outputImagePath } from './outline';
 
@@ -103,7 +104,7 @@ describe('lesson writing', () => {
 		const answers: unknown[] = [
 			outline,
 			batch('Profit and capital', 'page:1'),
-			new Error('Your Claude usage limit is reached.'),
+			new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.'),
 			batch('Margins', 'page:1'),
 			batch('Able to pay', 'page:2')
 		];
@@ -313,7 +314,7 @@ describe('lesson writing', () => {
 		const answers: unknown[] = [
 			single,
 			written(),
-			new Error('Your Claude usage limit is reached.'),
+			new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.'),
 			written(),
 			{ questions: [asking('page:3#12')] },
 			{ questions: [asking('page:3#13')] }

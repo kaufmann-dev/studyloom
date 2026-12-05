@@ -153,11 +153,14 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Question notes migration', () =
 					{ ...output, kind: 'summary' }
 				]);
 			const read = async () =>
-				(await db().select().from(outputs).where(eq(outputs.projectId, project.id))).map((row) => [
-					row.kind,
-					row.lesson,
-					row.quiz
-				]);
+				(
+					await db()
+						.select()
+						.from(outputs)
+						.where(eq(outputs.projectId, project.id))
+						// Rewritten rows may come back in another order.
+						.orderBy(outputs.kind)
+				).map((row) => [row.kind, row.lesson, row.quiz]);
 
 			await migrate();
 			const first = await read();

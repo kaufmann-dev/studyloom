@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import type { LimitedProvider, ProviderLimitInfo } from '../domain';
 export class ClientError extends Error {
 	constructor(
 		readonly status: 400 | 404 | 409 | 413 | 503,
@@ -7,17 +8,32 @@ export class ClientError extends Error {
 		super(message);
 	}
 }
-/** A provider can include the time to try again on its final quota response. */
-export class ProviderQuotaError extends Error {
-	readonly resetsAt: Date | null;
-
-	constructor(message: string, response: Response) {
+/**
+ * A provider refused for lack of usage or credits. Every call fails the same way until the limit
+ * resets, so nothing retries it; the API answers 429 and jobs store the provider.
+ */
+export class ProviderLimit extends Error {
+	constructor(
+		readonly provider: LimitedProvider,
+		readonly resetsAt: Date | null,
+		message: string
+	) {
 		super(message);
+	}
+	/** A provider can include the time to try again on its final quota response. */
+	static fromResponse(provider: LimitedProvider, message: string, response: Response) {
 		const retry = response.headers.get('retry-after')?.trim();
 		const until =
 			retry && (/^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry));
 		const date = typeof until === 'number' ? new Date(until) : null;
-		this.resetsAt = date && Number.isFinite(date.getTime()) ? date : null;
+		return new ProviderLimit(
+			provider,
+			date && Number.isFinite(date.getTime()) ? date : null,
+			message
+		);
+	}
+	info(): ProviderLimitInfo {
+		return { provider: this.provider, resetsAt: this.resetsAt?.toISOString() ?? null };
 	}
 }
 export function required(name: string): string {

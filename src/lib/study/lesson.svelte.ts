@@ -6,10 +6,11 @@ import {
 	type LessonAnswer,
 	type LessonSection,
 	type LessonVoice,
+	type ProviderLimitInfo,
 	type Question
 } from '../domain';
 import { waitForJob } from '../polling';
-import { api, errorText } from '../ui';
+import { api, errorText, limitOf } from '../ui';
 
 /**
  * One screen of a lesson: a beat of an explanation or a question, within a section. `section`
@@ -50,12 +51,19 @@ export class LessonSession {
 	/** The question whose answer is on its way to the server. */
 	busy = $state('');
 	error = $state('');
+	/** Grading was refused by Claude's usage limit; the question can be answered again later. */
+	gradingLimit = $state.raw<ProviderLimitInfo | null>(null);
 	/** The voice the lesson is read in; without one it is read as text. */
 	voice = $state.raw<LessonVoice | null>(null);
 	playing = $state(false);
 	/** A clip is being voiced or fetched before it can play. */
 	preparing = $state(false);
 	audioError = $state('');
+	/**
+	 * Voicing was refused for lack of ElevenLabs credits. Until it resets nothing is voiced by
+	 * itself and the narration is shown as text; Play and Replay try again.
+	 */
+	voiceLimit = $state.raw<ProviderLimitInfo | null>(null);
 	/** Whether the next explanation starts by itself when one ends. */
 	autoplay = $state(true);
 	rate = $state(1);
@@ -183,10 +191,11 @@ export class LessonSession {
 	goToStep(position: number) {
 		this.position = Math.max(0, Math.min(this.steps.length, position));
 		this.error = '';
+		this.gradingLimit = null;
 		this.#arrive();
 		this.stop();
 		// Moving on is the learner's doing, so the next explanation may start speaking.
-		if (this.autoplay && !this.finished && this.step.kind === 'beat') void this.play();
+		if (this.autoplay && !this.finished && this.step.kind === 'beat') this.#playByItself();
 	}
 	next = () => this.goToStep(this.position + 1);
 	previous = () => this.goToStep(this.position - 1);
@@ -241,6 +250,7 @@ export class LessonSession {
 		if (this.busy) return;
 		this.busy = question.id;
 		this.error = '';
+		this.gradingLimit = null;
 		try {
 			const { answer, jobId } = await api<{ answer: LessonAnswer; jobId?: string }>(
 				`/api/outputs/${this.outputId}/answers`,
@@ -252,14 +262,17 @@ export class LessonSession {
 				if (!job) return;
 				await this.#reload();
 				if (job.status !== 'succeeded') {
-					this.error = job.error ?? 'Grading did not complete. Try the question again.';
+					this.gradingLimit = job.limit ?? null;
+					if (!job.limit)
+						this.error = job.error ?? 'Grading did not complete. Try the question again.';
 					return;
 				}
 			}
 			// The lesson may have been left while the answer was on its way.
-			if (!this.#lifetime.signal.aborted && this.question?.id === question.id) void this.play();
+			if (!this.#lifetime.signal.aborted && this.question?.id === question.id) this.#playByItself();
 		} catch (cause) {
-			this.error = errorText(cause);
+			this.gradingLimit = limitOf(cause) ?? null;
+			if (!this.gradingLimit) this.error = errorText(cause);
 		} finally {
 			this.busy = '';
 		}
@@ -280,6 +293,7 @@ export class LessonSession {
 			Object.entries(this.answers).filter(([id]) => id !== question.id)
 		);
 		this.error = '';
+		this.gradingLimit = null;
 	}
 	/** Forgets every answer and starts at the beginning. */
 	async reset() {
@@ -323,6 +337,15 @@ export class LessonSession {
 		};
 		return (this.#audio = audio);
 	}
+	/** Whether ElevenLabs refused for lack of credits and has not reset since. */
+	#voiceLimited() {
+		const limit = this.voiceLimit;
+		return !!limit && (!limit.resetsAt || Date.parse(limit.resetsAt) > Date.now());
+	}
+	/** Speaks without the learner asking, unless the credits are known to be used up. */
+	#playByItself() {
+		if (!this.#voiceLimited()) void this.play();
+	}
 	/** Speaks the current screen's clip from the start, voicing it first if it is new. */
 	async play() {
 		const key = this.clipKey;
@@ -332,6 +355,7 @@ export class LessonSession {
 		this.preparing = true;
 		try {
 			await this.#prepare(key);
+			this.voiceLimit = null;
 			if (this.#wanted !== key) return;
 			const audio = this.#player();
 			audio.src = this.#clipUrl(key);
@@ -340,7 +364,9 @@ export class LessonSession {
 			this.#prepareNext();
 		} catch (cause) {
 			// A browser may refuse to start sound before the first click; the Play button remains.
-			if (
+			const limit = limitOf(cause);
+			if (limit) this.voiceLimit = limit;
+			else if (
 				this.#wanted === key &&
 				!(cause instanceof DOMException && cause.name === 'NotAllowedError')
 			)
@@ -352,7 +378,7 @@ export class LessonSession {
 	/** While one explanation plays, the next one is voiced so it starts without a wait. */
 	#prepareNext() {
 		const next = this.steps[this.position + 1];
-		if (next?.kind !== 'beat') return;
+		if (next?.kind !== 'beat' || this.#voiceLimited()) return;
 		const beat = this.#sections[next.chapter][next.section].beats[next.index];
 		void this.#prepare(beat.id).catch(() => {});
 	}
@@ -389,6 +415,7 @@ export class LessonSession {
 	setVoice(voice: LessonVoice | null) {
 		this.stop();
 		this.voice = voice;
+		this.voiceLimit = null;
 	}
 	#restoreSettings() {
 		try {

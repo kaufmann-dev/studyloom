@@ -1,4 +1,5 @@
 import { toast } from 'svelte-sonner';
+import type { ProviderLimitInfo } from './domain';
 
 interface RequestOptions {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -10,6 +11,16 @@ interface RequestOptions {
 	signal?: AbortSignal;
 }
 
+/** A refused API request; `limit` says which provider's usage limit refused it. */
+export class ApiError extends Error {
+	constructor(
+		message: string,
+		readonly status: number,
+		readonly limit?: ProviderLimitInfo
+	) {
+		super(message);
+	}
+}
 export async function api<T = void>(path: string, options: RequestOptions = {}): Promise<T> {
 	const { body } = options;
 	const method = options.method ?? (body === undefined ? 'GET' : 'POST');
@@ -25,7 +36,11 @@ export async function api<T = void>(path: string, options: RequestOptions = {}):
 	});
 	if (!response.ok) {
 		const detail = await response.json().catch(() => null);
-		throw new Error(detail?.message ?? detail?.error ?? `Request failed (${response.status}).`);
+		throw new ApiError(
+			detail?.message ?? detail?.error ?? `Request failed (${response.status}).`,
+			response.status,
+			detail?.limit ?? undefined
+		);
 	}
 	if (response.status === 204) return undefined as T;
 	return response.json();
@@ -33,6 +48,8 @@ export async function api<T = void>(path: string, options: RequestOptions = {}):
 export function errorText(error: unknown): string {
 	return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
+/** The provider limit that refused a request, if one did. */
+export const limitOf = (error: unknown) => (error instanceof ApiError ? error.limit : undefined);
 export function downloadText(filename: string, text: string): void {
 	const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
 	const anchor = document.createElement('a');

@@ -1,8 +1,9 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { asc, eq } from 'drizzle-orm';
-import { claudeRun, ClaudeUsageLimit } from './claude';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { claudeRun } from './claude';
+import { ProviderLimit } from './config';
 import { db, closeDatabase } from './db';
 import { assets, jobs, materials, projects, sourceChunks, sourceExercises } from './db/schema';
 import { prepareSource } from './extract';
@@ -21,9 +22,16 @@ vi.mock('./extract', async (importOriginal) => {
 	return { ...actual, prepareSource: vi.fn(actual.prepareSource) };
 });
 
+/** Projects `queue` created; a test removes them, or their queued jobs reach the next run's workers. */
+const created: string[] = [];
+const removeCreated = () =>
+	db()
+		.delete(projects)
+		.where(inArray(projects.id, created.splice(0)));
 /** A source and its ingest job, leased by this test as a worker would. */
 async function queue(data: string, filename: string, content: string) {
 	const [project] = await db().insert(projects).values({ name: 'Biology' }).returning();
+	created.push(project.id);
 	const [material] = await db()
 		.insert(materials)
 		.values({
@@ -162,6 +170,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(agentic.prompt).not.toContain('prepared.json');
 			expect((await stored(odd.material.id)).material.status).toBe('ready');
 		} finally {
+			await removeCreated();
 			await closeDatabase();
 			await environment.restore();
 		}
@@ -280,6 +289,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(await readdir(join(materialDir(first.material.id), 'assets'))).toEqual([after[0].id]);
 			expect(await sortedExercises(first.material.id)).toHaveLength(1);
 		} finally {
+			await removeCreated();
 			await closeDatabase();
 			await environment.restore();
 		}
@@ -381,7 +391,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 				const first = Number(requiredImages![0].match(/(\d+)\.jpg$/)![1]);
 				firstPages.push(first);
 				if (first === stopAt)
-					throw new ClaudeUsageLimit('Usage exhausted', first === 1 ? null : limit);
+					throw new ProviderLimit('Claude', first === 1 ? null : limit, 'Usage exhausted');
 				const image = first === 1;
 				if (image) await writeFile(join(workspace, 'files', 'figure.png'), png);
 				const pages = units.slice(first - 1, first - 1 + requiredImages!.length).map((unit, i) => ({
@@ -402,6 +412,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(await current()).toMatchObject({
 				status: 'paused',
 				resetsAt: null,
+				limitProvider: 'Claude',
 				review: { saved: 0, total: 200, unit: 'pages' }
 			});
 			stopAt = 97;
@@ -425,7 +436,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 				);
 			const workspace = await (await callApi(`/api/projects/${material.projectId}`)).json();
 			expect(workspace.jobs).toContainEqual(
-				expect.objectContaining({ id: job.id, status: 'paused', resetsAt: limit.toISOString() })
+				expect.objectContaining({
+					id: job.id,
+					status: 'paused',
+					limit: { provider: 'Claude', resetsAt: limit.toISOString() }
+				})
 			);
 			// An uncommitted directory left by a crashed writer must be ignored.
 			await mkdir(join(root, '.pending-incomplete'));

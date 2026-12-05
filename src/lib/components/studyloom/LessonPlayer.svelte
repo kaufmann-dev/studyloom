@@ -30,6 +30,7 @@
 	import { plural } from '#lib/ui.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import LessonVoiceDialog from './LessonVoiceDialog.svelte';
+	import LimitNotice from './LimitNotice.svelte';
 	import Markdown from './Markdown.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 
@@ -263,7 +264,14 @@
 				</Button>
 			{/if}
 		</div>
-		{#if session.audioError}
+		{#if session.voiceLimit}
+			<LimitNotice
+				limit={session.voiceLimit}
+				note={step.kind === 'beat'
+					? 'The narration is shown as text. Play tries again.'
+					: 'The notes are shown on the question. Play tries again.'}
+			/>
+		{:else if session.audioError}
 			<p role="alert" class="text-sm text-destructive">{session.audioError}</p>
 		{/if}
 	{/if}
@@ -394,7 +402,7 @@
 							</div>
 						{/if}
 						{@render audio()}
-						{#if !session.voice || session.showText}
+						{#if !session.voice || session.showText || session.voiceLimit}
 							<p class="max-w-3xl text-base leading-relaxed">{beat.narration}</p>
 						{/if}
 					</div>
@@ -416,7 +424,11 @@
 				{/key}
 				<!-- The tutor speaks only about mistakes and written answers; the card shows the same notes. -->
 				{#if session.clipKey}{@render audio()}{/if}
-				{#if session.error}<p role="alert" class="text-sm text-destructive">{session.error}</p>{/if}
+				{#if session.gradingLimit}
+					<LimitNotice limit={session.gradingLimit} note="Try the question again then." />
+				{:else if session.error}
+					<p role="alert" class="text-sm text-destructive">{session.error}</p>
+				{/if}
 			{/if}
 			<div class="flex flex-wrap items-center gap-2 border-t pt-4">
 				<Button variant="outline" disabled={session.position === 0} onclick={session.previous}>

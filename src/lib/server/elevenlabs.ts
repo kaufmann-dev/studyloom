@@ -2,7 +2,7 @@ import { openAsBlob } from 'node:fs';
 import { basename } from 'node:path';
 import { WebSocket } from 'ws';
 import { z } from 'zod';
-import { ClientError, ProviderQuotaError, safeError } from './config';
+import { ClientError, ProviderLimit, safeError } from './config';
 import { MP3_FORMAT } from './audio';
 import type { SpeechModel, Voice } from '../domain';
 // ELEVENLABS_API_KEY stays in this module: never pass it to Claude, commands or the browser.
@@ -32,7 +32,8 @@ async function failure(response: Response) {
 	const status =
 		detail && typeof detail === 'object' && 'status' in detail ? String(detail.status) : '';
 	if (status === 'quota_exceeded' || response.status === 402)
-		return new ProviderQuotaError(
+		return ProviderLimit.fromResponse(
+			'ElevenLabs',
 			'ElevenLabs credits are used up. Retry after your credits renew or after upgrading.',
 			response
 		);

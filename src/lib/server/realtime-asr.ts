@@ -1,4 +1,5 @@
 import { WebSocket } from 'ws';
+import { ProviderLimit } from './config';
 import { openTranscriptionSocket } from './elevenlabs';
 
 export { requireTranscription } from './elevenlabs';
@@ -94,6 +95,8 @@ export function openRealtimeAsr(events: AsrEvents): RealtimeAsr {
 				if (!TRANSCRIPT_EVENTS.has(type)) {
 					if (typeof event.error !== 'string' && !type.endsWith('error')) return;
 					console.error('Transcription provider error:', JSON.stringify(event).slice(0, 1000));
+					if (type === 'quota_exceeded')
+						throw new ProviderLimit('ElevenLabs', null, 'ElevenLabs credits are used up.');
 					throw new Error(providerErrorMessage(event));
 				}
 				if (type === 'session_started') return events.onReady();

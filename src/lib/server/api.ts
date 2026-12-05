@@ -1,6 +1,6 @@
 import { error, type RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
-import { ClientError } from './config';
+import { ClientError, ProviderLimit } from './config';
 import { claudeStatus } from './claude';
 import { illustrationsAvailable } from './gemini';
 import { calendar } from './endpoints/calendar';
@@ -57,6 +57,8 @@ export async function api(event: RequestEvent) {
 		if (cause instanceof z.ZodError)
 			error(400, cause.issues.map((issue) => issue.message).join('; '));
 		if (cause instanceof ClientError) error(cause.status, cause.message);
+		// The browser shows which provider ran out and when it resets.
+		if (cause instanceof ProviderLimit) error(429, cause.message, { limit: cause.info() });
 		throw cause;
 	}
 	error(404, 'Endpoint not found.');

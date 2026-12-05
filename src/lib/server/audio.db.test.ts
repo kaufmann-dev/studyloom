@@ -18,6 +18,7 @@ import { silenceMp3 } from './audio';
 import { speak, speakAligned, speechCatalog } from './elevenlabs';
 import { startWorkers } from './jobs';
 import { claudeRun } from './claude';
+import { ProviderLimit } from './config';
 import { outputDir } from './outline';
 import { callApi, useTestDatabase } from './testing';
 
@@ -141,7 +142,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 				.mockResolvedValueOnce(result({ turns: turns.slice(2), citations }));
 			vi.mocked(speakAligned)
 				.mockResolvedValueOnce(aligned('one', 'req-1', turns[0].text))
-				.mockRejectedValueOnce(new Error('ElevenLabs credits are used up.'));
+				.mockRejectedValueOnce(
+					new ProviderLimit('ElevenLabs', null, 'ElevenLabs credits are used up.')
+				);
 
 			// An unknown voice is refused before anything is queued.
 			const unknown = await call(`/api/projects/${project.id}/generate`, {
@@ -178,7 +181,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Audio summaries', () => {
 			expect(await (await call(`/api/jobs/${jobId}`)).json()).toMatchObject({
 				job: {
 					checkpoint: { unit: 'clips', saved: 1, total: 4, next: 2 },
-					limit: { provider: 'ElevenLabs' }
+					limit: { provider: 'ElevenLabs', resetsAt: null }
 				}
 			});
 			const voices = [
@@ -936,7 +939,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				.mockReset()
 				.mockResolvedValueOnce(result(outline))
 				.mockResolvedValueOnce(result(first))
-				.mockRejectedValueOnce(new Error('Your Claude usage limit is reached.'));
+				.mockRejectedValueOnce(
+					new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.')
+				);
 
 			const response = await call(`/api/projects/${project.id}/generate`, {
 				body: {

@@ -977,6 +977,13 @@ export type Citation = z.infer<typeof citationSchema>;
 export type Quiz = z.infer<typeof quizSchema>;
 export type Question = z.infer<typeof questionSchema>;
 export type JobStatus = 'queued' | 'running' | 'paused' | 'succeeded' | 'failed' | 'cancelled';
+/** A provider whose usage limit or credits can stop work until they reset or are topped up. */
+export type LimitedProvider = 'Claude' | 'ElevenLabs' | 'Gemini';
+/** Which provider refused for lack of usage, and when it said it resets (ISO), if it did. */
+export interface ProviderLimitInfo {
+	provider: LimitedProvider;
+	resetsAt: string | null;
+}
 export interface ReviewProgress {
 	saved: number;
 	total: number;
@@ -1308,8 +1315,7 @@ export interface Job {
 	review?: ReviewProgress;
 	checkpoint?: JobCheckpoint;
 	checkpointUnavailable?: boolean;
-	limit?: { provider: 'Claude' | 'ElevenLabs' | 'Gemini'; resetsAt?: string | null };
-	resetsAt?: string | null;
+	limit?: ProviderLimitInfo;
 	progress: string;
 	error: string | null;
 	outputId: string | null;

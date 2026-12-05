@@ -13,7 +13,7 @@ import {
 	type SDKUserMessage
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { ClientError, dataDir, safeError } from './config';
+import { ClientError, dataDir, ProviderLimit, safeError } from './config';
 import { runCommand } from './commands';
 import { transcribeFile } from './elevenlabs';
 import { cropImage } from './figures';
@@ -289,15 +289,6 @@ export interface ClaudeResult {
 	structured?: unknown;
 	stderr: string;
 }
-export class ClaudeUsageLimit extends Error {
-	constructor(
-		message: string,
-		readonly resetsAt: Date | null
-	) {
-		super(message);
-	}
-}
-
 interface RunState {
 	result?: SDKResultMessage;
 	/** When a rejected rate limit resets, in epoch seconds; null when unknown. */
@@ -305,8 +296,9 @@ interface RunState {
 	assistantError?: SDKAssistantMessageError;
 	stderr: string;
 }
-const resetTime = (until: number) =>
-	new Date(until < 1e12 ? until * 1000 : until).toISOString().slice(0, 16).replace('T', ' ');
+/** The reset as a date; the SDK reports epoch seconds, older versions milliseconds. */
+const resetDate = (until: number) => new Date(until < 1e12 ? until * 1000 : until);
+const resetTime = (until: number) => resetDate(until).toISOString().slice(0, 16).replace('T', ' ');
 /** A run that ended without a result although another run of the same task may well succeed. */
 export class ClaudeRunFailed extends Error {}
 const limited = (state: RunState) =>
@@ -330,7 +322,7 @@ function refusal(state: RunState) {
 export function runFailure(state: RunState): string {
 	const { result, limitedUntil, assistantError } = state;
 	if (limited(state))
-		return `Your Claude usage limit is reached${limitedUntil ? ` until ${resetTime(limitedUntil)} UTC` : ''}. Retry this job then.`;
+		return `Your Claude usage limit is reached${limitedUntil ? ` until ${resetTime(limitedUntil)} UTC` : ''}.`;
 	const refused = refusal(state);
 	if (refused) return refused;
 	const detail = failureDetail(state);
@@ -341,6 +333,17 @@ export function runFailure(state: RunState): string {
 	if (result?.subtype === 'error_max_structured_output_retries')
 		return 'Claude could not produce a valid result. Retry this job.';
 	return `Claude could not complete this task.${detail ? ` ${detail.slice(-400)}` : ''} Retry this job.`;
+}
+/** The error for a run without a usable result: a usage limit, a refusal, or a failed run. */
+function runError(state: RunState): Error {
+	const message = runFailure(state);
+	if (limited(state))
+		return new ProviderLimit(
+			'Claude',
+			state.limitedUntil ? resetDate(state.limitedUntil) : null,
+			message
+		);
+	return refusal(state) ? new Error(message) : new ClaudeRunFailed(message);
 }
 /** Track the result and provider limits. Job stages come from the worker. */
 function observe(message: SDKMessage, state: RunState) {
@@ -411,17 +414,7 @@ export async function claudeRun(input: {
 	}
 	state.stderr = stderr.text;
 	const result = state.result;
-	if (result?.subtype !== 'success' || result.is_error) {
-		const message = runFailure(state);
-		if (limited(state)) {
-			const until = state.limitedUntil;
-			throw new ClaudeUsageLimit(
-				message,
-				until ? new Date(until < 1e12 ? until * 1000 : until) : null
-			);
-		}
-		throw refusal(state) ? new Error(message) : new ClaudeRunFailed(message);
-	}
+	if (result?.subtype !== 'success' || result.is_error) throw runError(state);
 	for (const image of input.requiredImages ?? []) {
 		if (!viewed.has(await scopedFile(files, image)))
 			throw new Error(`Visual review incomplete: ${image}`);
@@ -499,7 +492,7 @@ export class ClaudeConversation {
 			if (event.type !== 'result') continue;
 			if (event.subtype !== 'success' || event.is_error) {
 				this.state.stderr = this.stderr.text;
-				throw new Error(runFailure(this.state));
+				throw runError(this.state);
 			}
 			if (!reply && event.result) {
 				reply = event.result;

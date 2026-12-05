@@ -40,6 +40,8 @@ vi.mock('../lib/server/elevenlabs', () => ({
 	}
 }));
 const replies = vi.hoisted(() => [] as string[]);
+/** When set, the next reply is refused by Claude's usage limit. */
+const limited = vi.hoisted(() => ({ next: false }));
 const prompts = vi.hoisted(() => [] as string[]);
 vi.mock('../lib/server/tutor', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../lib/server/tutor')>();
@@ -54,6 +56,11 @@ vi.mock('../lib/server/tutor', async (importOriginal) => {
 		}
 		async ask(prompt: string, onDelta: (delta: string) => void) {
 			prompts.push(prompt);
+			if (limited.next) {
+				limited.next = false;
+				const { ProviderLimit } = await import('../lib/server/config');
+				throw new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.');
+			}
 			const reply = replies.shift() ?? '';
 			// Stream in small pieces, like Claude.
 			for (let i = 0; i < reply.length; i += 7) onDelta(reply.slice(i, i + 7));
@@ -336,6 +343,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 				type: 'error',
 				message: 'Unknown study session message.',
 				retryable: true
+			});
+		});
+	});
+	it('tells the browser which provider ran out when a usage limit stops the session', async () => {
+		await withSession(async (outputId, runId) => {
+			limited.next = true;
+			const client = browser(['Water moves to the salt.']);
+			await studySession(client as unknown as WebSocket, outputId, runId, 'token');
+			expect(client.sent).toContainEqual({
+				type: 'error',
+				message: 'Your Claude usage limit is reached.',
+				retryable: true,
+				limit: { provider: 'Claude', resetsAt: null }
 			});
 		});
 	});

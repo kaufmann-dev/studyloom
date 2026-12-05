@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ClientError, ProviderQuotaError } from './config';
+import { ClientError, ProviderLimit } from './config';
 import { imageType } from './figures';
 
 // GEMINI_API_KEY stays in this module: never pass it to Claude, commands or the browser.
@@ -40,7 +40,8 @@ async function failure(response: Response, key: string) {
 	if (status === 401 || status === 403 || invalidKey)
 		return new Error('Google rejected the API key. Check GEMINI_API_KEY.');
 	if (status === 429)
-		return new ProviderQuotaError(
+		return ProviderLimit.fromResponse(
+			'Gemini',
 			'The Gemini image quota is used up. Images made so far are kept; retry later.',
 			response
 		);

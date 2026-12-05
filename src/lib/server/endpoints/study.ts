@@ -19,6 +19,7 @@ import {
 	studyRunInput,
 	type LessonAnswer,
 	type LessonVoice,
+	type ProviderLimitInfo,
 	type StudyAnswer,
 	type StudyRun
 } from '../../domain';
@@ -42,18 +43,10 @@ import {
 	type Job
 } from './queries';
 
-function jobLimit(job: Job) {
-	if (job.status === 'paused' || job.error?.startsWith('Your Claude usage limit is reached')) {
-		// Earlier failed jobs carried the reported UTC reset only in their error.
-		const older = job.error?.match(/until (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) UTC/);
-		const resetsAt = job.resetsAt?.toISOString() ?? (older ? `${older[1]}T${older[2]}:00Z` : null);
-		return { provider: 'Claude', resetsAt };
-	}
-	if (job.error?.startsWith('ElevenLabs credits are used up'))
-		return { provider: 'ElevenLabs', resetsAt: job.resetsAt?.toISOString() };
-	if (job.error?.startsWith('The Gemini image quota is used up'))
-		return { provider: 'Gemini', resetsAt: job.resetsAt?.toISOString() };
-}
+const jobLimit = (job: Job): ProviderLimitInfo | undefined =>
+	job.limitProvider
+		? { provider: job.limitProvider, resetsAt: job.resetsAt?.toISOString() ?? null }
+		: undefined;
 
 // Some older rows contain model output. Expose only application-owned activity labels.
 function publicActivity(job: Job) {
@@ -87,7 +80,7 @@ export const publicJob = async (job: Job) => ({
 	...(job.payload.sortOnly === true && { sortOnly: true }),
 	status: job.status,
 	progress: publicActivity(job),
-	...(job.review && { review: job.review, resetsAt: job.resetsAt?.toISOString() ?? null }),
+	...(job.review && { review: job.review }),
 	error: job.error,
 	outputId: job.outputId,
 	conversationId: job.conversationId,
@@ -511,6 +504,7 @@ export const jobs: Handler = async ({ method, id, action }) => {
 						error: null,
 						tries: 0,
 						resetsAt: null,
+						limitProvider: null,
 						progress: 'Waiting to retry',
 						...released()
 					})

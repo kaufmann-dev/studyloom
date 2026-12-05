@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Question, QuestionStyle, Snapshot } from '../domain';
 import { ClaudeRunFailed } from './claude';
+import { ProviderLimit } from './config';
 import {
 	InvalidResult,
 	askLeftOut,
@@ -381,7 +382,7 @@ describe('checked calls', () => {
 	});
 	it('stop at once when the call fails in a way another try cannot fix', async () => {
 		const produce = vi.fn(async () => {
-			throw new Error('Your Claude usage limit is reached.');
+			throw new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.');
 		});
 		await expect(checked(produce, () => {})).rejects.toThrow('usage limit');
 		expect(produce).toHaveBeenCalledTimes(1);

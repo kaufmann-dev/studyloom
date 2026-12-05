@@ -78,8 +78,44 @@ const answered = (
 	};
 };
 
+const voice = {
+	voiceId: 'voice1',
+	voiceName: 'Rachel',
+	speechModelId: 'flash',
+	speechModelName: 'Flash',
+	mode: 'onDemand'
+} as const;
+
 describe('Lesson session', () => {
 	beforeEach(() => localStorage.clear());
+
+	it('stops voicing by itself once ElevenLabs credits are used up, until Play asks again', async () => {
+		const limit = { provider: 'ElevenLabs', resetsAt: null };
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () =>
+				Response.json({ message: 'ElevenLabs credits are used up.', limit }, { status: 429 })
+			);
+		try {
+			const session = new LessonSession('lesson-7', lesson, [], voice);
+			await session.play();
+			expect(session.voiceLimit).toEqual(limit);
+			expect(session.audioError).toBe('');
+			expect(fetchMock).toHaveBeenCalledOnce();
+			// Moving on neither voices the next beat nor hides the notice.
+			session.next();
+			await Promise.resolve();
+			expect(fetchMock).toHaveBeenCalledOnce();
+			expect(session.voiceLimit).toEqual(limit);
+			// Play is the learner's own try.
+			await session.play();
+			expect(fetchMock).toHaveBeenCalledTimes(2);
+			session.setVoice(null);
+			expect(session.voiceLimit).toBeNull();
+		} finally {
+			fetchMock.mockRestore();
+		}
+	});
 
 	it('walks every beat and question in order and jumps to sections', () => {
 		const session = new LessonSession('lesson-1', lesson, []);

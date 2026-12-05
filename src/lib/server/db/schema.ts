@@ -22,6 +22,7 @@ import type {
 	FeedbackHeader,
 	JobKind,
 	JobStatus,
+	LimitedProvider,
 	ReviewProgress,
 	LessonInfo,
 	OutputOptions,
@@ -546,6 +547,8 @@ export const jobs = pgTable(
 		payload: jsonb('payload').$type<Record<string, unknown>>().notNull().default({}),
 		review: jsonb('review').$type<ReviewProgress>(),
 		resetsAt: timestamp('resets_at', { withTimezone: true }),
+		/** The provider whose usage limit stopped the job; `resetsAt` says when it resets. */
+		limitProvider: text('limit_provider').$type<LimitedProvider>(),
 		progress: text('progress').notNull().default('Waiting to start'),
 		error: text('error'),
 		outputId: uuid('output_id'),

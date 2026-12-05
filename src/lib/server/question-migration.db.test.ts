@@ -46,8 +46,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Question field migration', () =
 		const migrate = async () => {
 			for (const statement of statements) await db().execute(sql.raw(statement));
 		};
+		const [project] = await db().insert(projects).values({ name: 'Biology' }).returning();
 		try {
-			const [project] = await db().insert(projects).values({ name: 'Biology' }).returning();
 			const [output] = await db()
 				.insert(outputs)
 				.values({
@@ -188,6 +188,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Question field migration', () =
 				questionStyles: ['choice', 'embedded', 'written']
 			});
 		} finally {
+			await db().delete(projects).where(eq(projects.id, project.id));
 			await closeDatabase();
 			await environment.restore();
 		}

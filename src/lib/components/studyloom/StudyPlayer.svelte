@@ -4,6 +4,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import type { TutorSession } from '#lib/study/tutor.svelte.js';
 	import ErrorAlert from './ErrorAlert.svelte';
+	import LimitNotice from './LimitNotice.svelte';
 
 	let { tutor, onResume }: { tutor: TutorSession; onResume: () => void } = $props();
 	const PHASES = {
@@ -58,7 +59,11 @@
 			<span class="sr-only">Your answer so far: </span>{tutor.partial}
 		</p>
 	{/if}
-	<ErrorAlert message={tutor.error} />
+	{#if tutor.limit}
+		<LimitNotice limit={tutor.limit} note="Your answers so far are saved. Resume this part then." />
+	{:else}
+		<ErrorAlert message={tutor.error} />
+	{/if}
 	<div class="flex flex-wrap gap-2">
 		{#if active}
 			<Button

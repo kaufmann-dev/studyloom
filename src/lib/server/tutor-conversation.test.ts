@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Step = 'reply' | 'fail' | 'failAfterDelta' | 'hang';
+type Step = 'reply' | 'fail' | 'limit' | 'failAfterDelta' | 'hang';
 const fake = vi.hoisted(() => ({
 	systems: [] as string[],
 	prompts: [] as string[],
@@ -20,6 +20,10 @@ vi.mock('./claude', () => ({
 					fake.prompts.push(prompt);
 					const step = fake.script.shift() ?? 'reply';
 					if (step === 'fail') throw new Error('Claude could not complete this task.');
+					if (step === 'limit') {
+						const { ProviderLimit } = await import('./config');
+						throw new ProviderLimit('Claude', null, 'Your Claude usage limit is reached.');
+					}
 					if (step === 'hang') return new Promise<string>(() => {});
 					onDelta('Feed');
 					if (step === 'failAfterDelta') throw new Error('The tutor session closed.');
@@ -76,6 +80,14 @@ describe('Tutor conversation', () => {
 		expect(fake.closed).toBe(1);
 		fake.script.push('fail', 'fail');
 		await expect(tutor.ask('Again.')).rejects.toThrow('could not complete');
+		await tutor.close();
+	});
+	it('does not retry a usage limit, which a fresh session would meet as well', async () => {
+		const tutor = new TutorConversation('run-5', 'opus', async () => 'PRIME');
+		fake.script.push('limit');
+		await expect(tutor.ask('Answer.')).rejects.toMatchObject({ provider: 'Claude' });
+		expect(fake.prompts).toEqual(['Answer.']);
+		expect(fake.systems).toHaveLength(1);
 		await tutor.close();
 	});
 	it('does not retry once part of the reply has been spoken', async () => {

@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ClaudeConversation } from './claude';
-import { dataDir } from './config';
+import { dataDir, ProviderLimit } from './config';
 import {
 	feedbackHeaderSchema,
 	planSegments,
@@ -54,9 +54,16 @@ export class TutorConversation {
 					);
 				} catch (error) {
 					// A fresh session starts from the saved answers, so retrying is safe until part
-					// of the reply has been spoken.
+					// of the reply has been spoken. A usage limit refuses the next session too.
 					this.reset();
-					if (signal?.aborted || this.closed || streamed.any || attempt >= 1) throw error;
+					if (
+						error instanceof ProviderLimit ||
+						signal?.aborted ||
+						this.closed ||
+						streamed.any ||
+						attempt >= 1
+					)
+						throw error;
 				}
 			}
 		});

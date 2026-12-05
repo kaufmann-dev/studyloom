@@ -1,5 +1,5 @@
-import type { StudyVerdict } from '#lib/domain.js';
-import { api } from '#lib/ui.js';
+import type { ProviderLimitInfo, StudyVerdict } from '#lib/domain.js';
+import { api, limitOf } from '#lib/ui.js';
 import { PcmPlayer } from './pcm-player.js';
 
 export type StudyPhase =
@@ -28,6 +28,8 @@ export class TutorSession {
 	verdict = $state<StudyVerdict | null>(null);
 	speaking = $state(false);
 	error = $state('');
+	/** Claude's usage limit or ElevenLabs' credits stopped the session; answers so far are saved. */
+	limit = $state.raw<ProviderLimitInfo | null>(null);
 	private context: AudioContext | undefined;
 	private player: PcmPlayer | undefined;
 	private processor: AudioWorkletNode | undefined;
@@ -44,6 +46,7 @@ export class TutorSession {
 	 */
 	async start(outputId: string, part: number) {
 		this.error = '';
+		this.limit = null;
 		this.phase = 'connecting';
 		try {
 			if (!navigator.mediaDevices || !window.isSecureContext)
@@ -74,6 +77,7 @@ export class TutorSession {
 			});
 			this.connect(outputId, runId);
 		} catch (cause) {
+			this.limit = limitOf(cause) ?? null;
 			this.error =
 				cause instanceof DOMException && cause.name === 'NotAllowedError'
 					? 'Allow microphone access to answer out loud.'
@@ -174,6 +178,7 @@ export class TutorSession {
 				break;
 			case 'error':
 				this.error = String(event.message ?? 'The study session stopped.');
+				this.limit = (event.limit as ProviderLimitInfo | undefined) ?? null;
 				break;
 		}
 	}

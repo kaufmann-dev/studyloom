@@ -21,6 +21,7 @@ import {
 	type Task
 } from '#lib/domain.js';
 import { addDays, dayLabel, localDate, monthGrid } from '#lib/calendar.js';
+import { resetTime } from '#lib/provider-limits.js';
 import MonthView from './calendar/MonthView.svelte';
 import TaskListFixture from './tasks/TaskListFixture.svelte';
 import Chat from './Chat.svelte';
@@ -1019,8 +1020,7 @@ describe('Resumable source processing', () => {
 		status: 'paused',
 		review: { saved: 64, total: 200, unit: 'pages' },
 		checkpoint: { saved: 64, total: 200, unit: 'pages', next: 65 },
-		limit: { provider: 'Claude' },
-		resetsAt: null,
+		limit: { provider: 'Claude', resetsAt: null },
 		progress: '',
 		error: null,
 		outputId: null,
@@ -1111,11 +1111,12 @@ describe('Interrupted study tool creation', () => {
 			.toBeVisible();
 		await expect.element(row.getByText('Resume from section 3.')).toBeVisible();
 		await expect
-			.element(row.getByText('Claude usage limit reached.', { exact: false }))
+			.element(
+				row.getByText(
+					`Claude usage limit reached. It resets at ${resetTime('2026-11-30T21:20:00Z')}.`
+				)
+			)
 			.toBeVisible();
-		await expect
-			.element(row.element().querySelector('time'))
-			.toHaveAttribute('datetime', '2026-11-30T21:20:00Z');
 		await expect
 			.element(
 				page

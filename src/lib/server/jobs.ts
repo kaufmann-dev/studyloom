@@ -5,7 +5,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'driz
 import { z } from 'zod';
 import { db, type Transaction } from './db';
 import * as t from './db/schema';
-import { ClientError, dataDir, ProviderQuotaError, safeError } from './config';
+import { ClientError, dataDir, ProviderLimit, safeError } from './config';
 import { originalPath, materialDir, scopedFile, assemble, chunkPath, wavHeader } from './storage';
 import {
 	AUDIO_STYLES,
@@ -83,7 +83,7 @@ import {
 	saveReviewBatch
 } from './review-checkpoints';
 import { sniffFile } from './extract';
-import { claudeRun, ClaudeUsageLimit, type ClaudeResult } from './claude';
+import { claudeRun, type ClaudeResult } from './claude';
 import { transcribeFile } from './elevenlabs';
 import { prepareSource, transcriptChunk, type Ingestion, type Prepared } from './extract';
 import { MP3_FORMAT, audioDir, audioFile, joinMp3, mp3DurationMs, tooMuchSilence } from './audio';
@@ -1627,13 +1627,15 @@ export async function settleJobTarget(
 }
 async function failJob(job: Job, cause: unknown) {
 	const message = safeError(cause);
+	const limit = cause instanceof ProviderLimit ? cause : undefined;
 	await db().transaction(async (tx) => {
-		if (job.kind === 'ingest' && cause instanceof ClaudeUsageLimit) {
+		if (job.kind === 'ingest' && limit?.provider === 'Claude') {
 			const [paused] = await tx
 				.update(t.jobs)
 				.set({
 					status: 'paused',
-					resetsAt: cause.resetsAt,
+					resetsAt: limit.resetsAt,
+					limitProvider: limit.provider,
 					progress: 'Paused · Claude usage limit',
 					error: null,
 					...released()
@@ -1650,10 +1652,8 @@ async function failJob(job: Job, cause: unknown) {
 			.set({
 				status: 'failed',
 				error: message,
-				resetsAt:
-					cause instanceof ClaudeUsageLimit || cause instanceof ProviderQuotaError
-						? cause.resetsAt
-						: null,
+				resetsAt: limit?.resetsAt ?? null,
+				limitProvider: limit?.provider ?? null,
 				...released()
 			})
 			.where(heldBy(job.id, job.leaseOwner))

@@ -45,6 +45,7 @@ const {
 	runFailure,
 	validateModel
 } = await import('./claude');
+const { ProviderLimit } = await import('./config');
 
 let data = '';
 beforeAll(async () => {
@@ -190,9 +191,13 @@ describe('Claude runs', () => {
 			} as never,
 			success({ is_error: true, result: 'Rate limited' })
 		);
-		await expect(run()).rejects.toThrow(
-			'Your Claude usage limit is reached until 2027-01-15 08:00 UTC. Retry this job then.'
-		);
+		const limit = await run().catch((error: unknown) => error);
+		expect(limit).toBeInstanceOf(ProviderLimit);
+		expect(limit).toMatchObject({
+			provider: 'Claude',
+			resetsAt: new Date(1_800_000_000 * 1000),
+			message: 'Your Claude usage limit is reached until 2027-01-15 08:00 UTC.'
+		});
 		// A run that ended without a result may be made again; one the account refused may not.
 		sdk.messages.length = 0;
 		sdk.messages.push(success({ subtype: 'error_max_turns', is_error: true } as never));

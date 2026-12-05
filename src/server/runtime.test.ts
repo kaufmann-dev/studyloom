@@ -46,11 +46,11 @@ describe('transcription provider errors', () => {
 	it('surfaces the provider reason instead of blaming the API key', () => {
 		expect(
 			providerErrorMessage({
-				message_type: 'quota_exceeded',
-				error: 'You have used all your transcription credits'
+				message_type: 'resource_exhausted',
+				error: 'Server resources are at capacity'
 			})
 		).toBe(
-			'Transcription stream interrupted: quota_exceeded — You have used all your transcription credits.'
+			'Transcription stream interrupted: resource_exhausted — Server resources are at capacity.'
 		);
 	});
 	it('falls back to the key guidance when the provider gives no detail', () => {

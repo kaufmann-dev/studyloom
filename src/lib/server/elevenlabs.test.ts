@@ -75,6 +75,7 @@ describe('ElevenLabs speech', () => {
 		quota.headers.set('retry-after', 'Mon, 30 Nov 2026 21:20:00 GMT');
 		fetchMock.mockResolvedValueOnce(quota);
 		await expect(speak(request)).rejects.toMatchObject({
+			provider: 'ElevenLabs',
 			message: expect.stringMatching(/credits are used up/),
 			resetsAt: new Date('2026-11-30T21:20:00Z')
 		});

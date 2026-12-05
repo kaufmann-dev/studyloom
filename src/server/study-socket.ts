@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../lib/server/db';
 import * as t from '../lib/server/db/schema';
-import { safeError } from '../lib/server/config';
+import { ProviderLimit, safeError } from '../lib/server/config';
 import { audioDir } from '../lib/server/audio';
 import { speakStream, speechCatalog } from '../lib/server/elevenlabs';
 import type { Snapshot } from '../lib/server/jobs';
@@ -33,7 +33,13 @@ import {
 	primerPrompt
 } from '../lib/server/tutor';
 import { clipPath } from '../lib/server/voicing';
-import { planSegments, planSittings, type StudyAnswer, type StudyInfo } from '../lib/domain';
+import {
+	planSegments,
+	planSittings,
+	type ProviderLimitInfo,
+	type StudyAnswer,
+	type StudyInfo
+} from '../lib/domain';
 import { send, watchSession } from './socket';
 
 /** PCM frames sent to the browser: 0.2 s at 24 kHz, 16-bit mono. */
@@ -63,15 +69,17 @@ export async function studySession(
 	let asr: RealtimeAsr | undefined;
 	let conversation: TutorConversation | undefined;
 	let closed = false;
-	const stop = (code: number, message?: string) => {
+	const stop = (code: number, message?: string, limit?: ProviderLimitInfo) => {
 		if (closed) return;
 		closed = true;
 		lifetime.abort();
 		asr?.terminate();
-		if (message) send(client, { type: 'error', message, retryable: code !== 1000 });
+		if (message)
+			send(client, { type: 'error', message, retryable: code !== 1000, ...(limit && { limit }) });
 		client.close(code, code === 1000 ? 'Session ended' : 'Session interrupted');
 	};
-	const fail = (e: unknown) => stop(1011, safeError(e));
+	const fail = (e: unknown) =>
+		stop(1011, safeError(e), e instanceof ProviderLimit ? e.info() : undefined);
 	current?.close('Session continued in another window.');
 	const self = { close: (message: string) => stop(4000, message) };
 	current = self;

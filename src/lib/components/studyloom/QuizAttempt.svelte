@@ -8,6 +8,7 @@
 		quizQuestions,
 		type FieldValue,
 		type Material,
+		type ProviderLimitInfo,
 		type Question,
 		type QuestionAnswer,
 		type QuizAttempt,
@@ -16,8 +17,9 @@
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { waitForJob } from '#lib/polling.js';
-	import { api, dateLabel, errorText, plural } from '#lib/ui.js';
+	import { api, dateLabel, errorText, limitOf, plural } from '#lib/ui.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
+	import LimitNotice from './LimitNotice.svelte';
 	import QuestionCard from './QuestionCard.svelte';
 
 	/**
@@ -104,8 +106,9 @@
 	});
 	const { form } = editor;
 	let busy = $state(false);
-	/** Why the last hand-in of a part failed, by part id. */
-	let errors = $state.raw<Record<string, string>>({});
+	/** Why the last hand-in of a part failed, by part id; `limit` when a usage limit refused it. */
+	let errors = $state.raw<Record<string, { message: string; limit?: ProviderLimitInfo }>>({});
+	const failure = (cause: unknown) => ({ message: errorText(cause), limit: limitOf(cause) });
 	let partIndex = $state(0);
 	/** The attempt each part shows in place of its draft, by part id. */
 	let viewing = $state.raw<Record<string, string>>({});
@@ -220,14 +223,14 @@
 			jobId = result.jobId;
 			await onRefresh();
 		} catch (cause) {
-			errors = { ...errors, [partId]: errorText(cause) };
+			errors = { ...errors, [partId]: failure(cause) };
 		} finally {
 			busy = false;
 		}
 		// Written answers are graded by a job; meanwhile the other parts can be answered.
 		if (!jobId) return;
 		const job = await waitForJob(jobId, lifetime.signal).catch((cause) => {
-			errors = { ...errors, [partId]: errorText(cause) };
+			errors = { ...errors, [partId]: failure(cause) };
 			return null;
 		});
 		if (!job) return;
@@ -238,7 +241,10 @@
 		saveDraft();
 		errors = {
 			...errors,
-			[partId]: job.error ?? 'Grading did not complete. You can submit these answers again.'
+			[partId]: {
+				message: job.error ?? 'Grading did not complete. You can submit these answers again.',
+				limit: job.limit
+			}
 		};
 	}
 	function submit(event: SubmitEvent) {
@@ -404,7 +410,14 @@
 				</Button>
 			</div>
 		{/if}
-		{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+		{#if error?.limit}
+			<LimitNotice
+				limit={error.limit}
+				note="Your answers are still in the form. Submit them again then."
+			/>
+		{:else if error}
+			<p role="alert" class="text-sm text-destructive">{error.message}</p>
+		{/if}
 		{#if current?.status !== 'complete'}
 			<div class="flex flex-wrap items-center gap-3">
 				<Button type="submit" disabled={locked}>

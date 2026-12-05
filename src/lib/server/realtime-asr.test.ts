@@ -166,4 +166,21 @@ describe('Realtime transcription stream', () => {
 		);
 		expect(providerErrorMessage({})).toMatch(/API key and usage limits/);
 	});
+	it('reports used-up credits as an ElevenLabs limit', async () => {
+		vi.spyOn(console, 'error').mockImplementation(() => {});
+		const onError = vi.fn();
+		const asr = openRealtimeAsr({
+			onReady: () => {},
+			onComplete: () => {},
+			onError,
+			onClose: () => {}
+		});
+		message(sockets[0], {
+			message_type: 'quota_exceeded',
+			error: 'You have used all your credits'
+		});
+		await asr.settled();
+		expect(onError).toHaveBeenCalledTimes(1);
+		expect(onError.mock.calls[0][0]).toMatchObject({ provider: 'ElevenLabs', resetsAt: null });
+	});
 });

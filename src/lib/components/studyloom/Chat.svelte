@@ -10,7 +10,8 @@
 		type Job,
 		type Material,
 		type Message,
-		type ClaudeModel
+		type ClaudeModel,
+		type ProviderLimitInfo
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -20,6 +21,7 @@
 	import { waitForJob } from '#lib/polling.js';
 	import { api, copyText, downloadText, errorText, plural } from '#lib/ui.js';
 	import Citations from './Citations.svelte';
+	import LimitNotice from './LimitNotice.svelte';
 	import Markdown from './Markdown.svelte';
 	import ModelSelect, { availableModel } from './ModelSelect.svelte';
 
@@ -54,6 +56,8 @@
 	let sending = $state(false);
 	let loading = $state(false);
 	let error = $state('');
+	/** The answer was refused by Claude's usage limit; it can be retried from Interrupted jobs. */
+	let limit = $state.raw<ProviderLimitInfo | null>(null);
 	let notice = $state('');
 	let activeJob = $state('');
 	// What is safely on screen, restored when opening another conversation fails.
@@ -97,6 +101,7 @@
 		messages = [];
 		syncedJob = '';
 		error = '';
+		limit = null;
 		if (!id) {
 			loaded = { id: '', messages: [] };
 			loading = false;
@@ -129,8 +134,11 @@
 			activeJob = '';
 			if (job.status === 'cancelled') notice = 'Response cancelled.';
 			if (conversationId === jobConversationId) await open(jobConversationId, false);
-			if (job.status === 'failed')
-				error = job.error ?? 'The response could not be generated. Retry it in Interrupted jobs.';
+			if (job.status === 'failed') {
+				limit = job.limit ?? null;
+				if (!limit)
+					error = job.error ?? 'The response could not be generated. Retry it in Interrupted jobs.';
+			}
 			await onChanged();
 		} catch (cause) {
 			error = errorText(cause);
@@ -147,6 +155,7 @@
 		}
 		sending = true;
 		error = '';
+		limit = null;
 		notice = '';
 		let accepted = false;
 		try {
@@ -267,7 +276,11 @@
 			{#if activeJob}<Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button>{/if}
 		</div>
 	{/if}
-	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	{#if limit}
+		<LimitNotice {limit} note="Retry the answer from Interrupted jobs then." />
+	{:else if error}
+		<p role="alert" class="text-sm text-destructive">{error}</p>
+	{/if}
 	{#if notice}<p role="status" class="text-xs text-muted-foreground">{notice}</p>{/if}
 	<form onsubmit={send} class="space-y-4 border-t pt-5" novalidate>
 		<Form.Field form={editor} name="message">

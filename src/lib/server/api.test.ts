@@ -1,7 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestEvent } from '@sveltejs/kit';
 import { api } from './api';
+import { ProviderLimit } from './config';
 
+vi.mock('./claude', async (importOriginal) => ({
+	...(await importOriginal<typeof import('./claude')>()),
+	claudeStatus: async () => {
+		throw new ProviderLimit(
+			'ElevenLabs',
+			new Date('2026-11-30T21:20:00Z'),
+			'ElevenLabs credits are used up.'
+		);
+	}
+}));
 vi.mock('./db', () => ({
 	db: () => {
 		throw new Error('Database connection failed.');
@@ -30,5 +41,16 @@ describe('API error classification', () => {
 		await expect(api(event('/api/projects', request))).rejects.toThrow(
 			'Database connection failed.'
 		);
+	});
+
+	it('answers a provider limit with 429, naming the provider and its reset', async () => {
+		const request = new Request('https://studyloom.test/api/claude');
+		await expect(api(event('/api/claude', request))).rejects.toMatchObject({
+			status: 429,
+			body: {
+				message: 'ElevenLabs credits are used up.',
+				limit: { provider: 'ElevenLabs', resetsAt: '2026-11-30T21:20:00.000Z' }
+			}
+		});
 	});
 });
