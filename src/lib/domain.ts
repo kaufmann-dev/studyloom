@@ -632,7 +632,7 @@ export type Slide = z.infer<typeof slideSchema>;
 export const beatSchema = z.object({
 	id: z.string().min(1).max(40),
 	/** Spoken text; it is also the text of the beat's voice clip. */
-	narration: z.string().trim().min(1).max(900),
+	narration: z.string().trim().min(1).max(1500),
 	slide: slideSchema
 });
 /** A lesson question as Claude writes it: asked after the beat numbered `after` (from 1). */

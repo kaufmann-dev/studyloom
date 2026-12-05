@@ -12,6 +12,7 @@ import {
 	type StudyPlan
 } from '../domain';
 import type { Snapshot } from './jobs';
+import { SPOKEN_STYLE } from './outline';
 
 const TURN_TIMEOUT_MS = 45_000;
 
@@ -267,7 +268,7 @@ Line 1: one JSON object without a code fence: {"verdict":"correct|partial|incorr
 - verdict: correct = the key points are there in substance, wording does not matter; partial = some key points right, an important one missing or vague; incorrect = the core idea is wrong or matches a listed misconception; none = no answer, "I don't know" or unrelated.
 - next: continue when correct, and always on attempt 2. followUp when partial on attempt 1. reexplain when incorrect or none on attempt 1.
 - gap: when not correct, at most twelve words naming what was missing or wrong, for the learner's review list; otherwise "".
-From line 2: the spoken feedback in the plan's language. Plain sentences only, no Markdown, lists, emoji or citations; spell out numbers and symbols; most sentences under twenty words; address the learner as "you"; no exaggerated praise.
+From line 2: the spoken feedback in the plan's language. Plain sentences only, no Markdown, lists, emoji or citations; spell out numbers and symbols; address the learner as "you"; no exaggerated praise. ${SPOKEN_STYLE}
 - correct: at most 40 words. Say specifically what was right, then add one useful detail or connection.
 - partial with followUp: at most 50 words. Name what was right, then end with one short question aimed at the missing key point.
 - incorrect or none with reexplain: at most 90 words. If incorrect, say kindly and plainly what is not right and why that idea is tempting. Explain the idea again with a new concrete example, different from the plan's, and end by asking the question again in simpler words.

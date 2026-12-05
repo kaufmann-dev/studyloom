@@ -51,6 +51,7 @@ import {
 	InvalidResult,
 	PART_TEXT,
 	QUESTIONS_PER_SECTION,
+	SPOKEN_STYLE,
 	askLeftOut,
 	checkQuestions,
 	checked,
@@ -810,7 +811,7 @@ async function gradeLessonAnswer(run: GenerationRun) {
 		[question],
 		[{ questionId: question.id, values: answer.values }],
 		[answer.result],
-		'The feedback is spoken to the learner: at most 70 words of plain text without Markdown or symbols, saying what was right and what a full answer adds.'
+		`The feedback is spoken to the learner: at most 70 words of plain text without Markdown or symbols, saying what was right and what a full answer adds. ${SPOKEN_STYLE}`
 	);
 	const feedback = result.fields
 		.map((field) => field.feedback ?? '')
@@ -1081,8 +1082,7 @@ function audioPrompt(
 	const close = position.last
 		? 'This is the end of the summary: after the last part, close it as the structure says.'
 		: 'More sections follow: do not close the summary.';
-	const spoken =
-		'Plain spoken text only: no Markdown, headings, lists, tables, URLs, emoji, citations or locators in the turns; spell out symbols, numbers, units and abbreviations as a speaker would say them. Mention gaps or contradictions in the sources where they matter.';
+	const spoken = `${SPOKEN_STYLE} Plain spoken text only: no Markdown, headings, lists, tables, URLs, emoji, citations or locators in the turns; spell out symbols, numbers, units and abbreviations as a speaker would say them. Mention gaps or contradictions in the sources where they matter.`;
 	if (style === 'dialogue')
 		return `Write part of the script for an audio summary of all selected sources.json as a conversation between a tutor and a learner, for a listener who learns by overhearing them. ${staged} The listener may have ADHD: hold attention through structure, concrete examples, short turns and real questions, never through banter. Write in the language of the sources.
 Roles: The tutor knows the material and explains it. The learner is a fellow student one step ahead of the listener. The learner asks the questions the listener would ask (why, how, what would happen if, how is this different from), and in each part states one typical misconception as something they honestly believe. The tutor corrects it directly, says why it is tempting, and gives the correct idea with an example. Nobody uses names, greetings, small talk, jokes or empty reactions such as "Wow", "Great question" or "Interesting". Every learner turn is a question, an attempt at an answer, a misconception or a short paraphrase that moves the explanation forward.
@@ -1092,7 +1092,7 @@ ${position.first ? '1. Hook: the learner opens with a concrete question or puzzl
 3. Retrieval in each part: the tutor asks the learner a question and invites the listener to pause and answer it themselves first; give that turn pauseAfterSeconds 4. Then the learner answers in their own words, sometimes incompletely, and the tutor confirms or completes the answer.
 4. Mini recap: the learner paraphrases the part's key point in one or two sentences; the tutor corrects anything imprecise.
 5. ${position.last ? 'Final recap: the tutor sums up three to five key points of the whole summary and links back to the hook.' : 'No final recap yet.'} ${close}
-Turns: tutor turns two to five sentences, learner turns one or two sentences, most sentences under twenty words. Define each technical term when it first appears. ${spoken}
+Turns: tutor turns two to five sentences, learner turns one or two sentences. ${spoken}
 Speakers are "tutor" and "learner"; both speak in every part. Use pauseAfterSeconds only after retrieval prompts. Put the evidence in citations only.`;
 	return `Write part of the script for an audio summary of all selected sources.json, read aloud by one narrator to one listener. ${staged} The listener may have ADHD: hold attention through clear structure, concrete examples and short segments, never through hype. Write in the language of the sources.
 Structure:
@@ -1101,7 +1101,7 @@ ${position.first ? '1. Hook: open with a concrete question, scenario or surprisi
 3. Retrieval: near the end of each part, ask the listener one open question about it and invite them to pause and answer it themselves; give that turn pauseAfterSeconds 4. The next turn begins with the answer in one to three sentences.
 4. Mini recap: end each part with a one-sentence recap; you may give it pauseAfterSeconds 1.
 5. ${position.last ? 'Final recap: three to five key points of the whole summary in plain sentences, then one sentence that links back to the hook.' : 'No final recap yet.'} ${close}
-Style: address the listener as "you". One idea per turn, two to five sentences per turn, most sentences under twenty words. Define each technical term when it first appears. No filler, no exaggerated praise, no "welcome to this episode". ${spoken}
+Style: address the listener as "you". One idea per turn, two to five sentences per turn. No filler, no exaggerated praise, no "welcome to this episode". ${spoken}
 Every turn has speaker "narrator". Use pauseAfterSeconds only as described. Put the evidence in citations only.`;
 }
 /** Silence between turns: the script's thinking pauses, and a short breath between speakers. */
@@ -1254,13 +1254,13 @@ ${
 }
 ${COVERAGE_BRIEFS[coverage]} segments: one to three for each section of part.json, as its content needs at this coverage, in the order of the sections, so later ones build on earlier ones. For each segment:
 - title: three to eight words.
-- explanation: 80 to 150 words of spoken text. Begin by naming its title. Give a concrete example or case first, then the general idea. Address the learner as "you", define new terms, and end with a one-sentence recap.
+- explanation: 80 to 150 words of spoken text. Begin by naming its title. Give a concrete example or case first, then the general idea. Address the learner as "you" and end with a one-sentence recap.
 - question: one open retrieval question answerable aloud in one to three sentences. Ask the learner to explain, compare, predict or apply. Never yes/no, never a list of more than three items, never recall of exact wording. It must be answerable from this and earlier segments.
 - keyPoints: two to four short statements a good answer contains; they are the grading standard.
 - modelAnswer: a complete spoken answer in one to three sentences.
 - misconceptions: up to three typical wrong ideas about this question, one sentence each.
 - citations: the evidence for the explanation and model answer.
-intro, explanation and question are spoken text only: no Markdown, lists, URLs, emoji, citations or locators; spell out symbols, numbers, units and abbreviations as a speaker would say them; most sentences under twenty words.`;
+intro, explanation and question are spoken text only: no Markdown, lists, URLs, emoji, citations or locators; spell out symbols, numbers, units and abbreviations as a speaker would say them. ${SPOKEN_STYLE}`;
 }
 /** A readable copy of the plan: each segment's question with what a good answer contains. */
 function planMarkdown(plan: StudyPlan) {

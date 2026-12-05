@@ -20,6 +20,7 @@ import { imageType } from './figures';
 import {
 	PART_TEXT,
 	QUESTIONS_PER_SECTION,
+	SPOKEN_STYLE,
 	askLeftOut,
 	checkQuestions,
 	figuresIn,
@@ -60,7 +61,7 @@ const slideDraftSchema = z.discriminatedUnion('kind', [
 const sectionDraftSchema = z.object({
 	title: z.string().min(1).max(200),
 	beats: z
-		.array(z.object({ narration: z.string().trim().min(1).max(900), slide: slideDraftSchema }))
+		.array(z.object({ narration: z.string().trim().min(1).max(1500), slide: slideDraftSchema }))
 		.min(1)
 		.max(5),
 	questions: z.array(lessonQuestionDraftSchema).max(200),
@@ -81,7 +82,7 @@ function batchTask(
 ) {
 	return `Write consecutive sections of one chapter of an illustrated lesson on the selected sources.json, in the language of the sources. part.json holds these sections, each with the chunks it teaches from (locators) and the exercises assigned to it, along with the chapter and part they belong to and the titles of the sections before and after them, which are written separately. ${PART_TEXT} ${COVERAGE_BRIEFS[coverage]} Return exactly one section per section of part.json, in the same order and with the same titles.
 A section's narration teaches everything its questions need, including the exercises assigned to it. A question may follow any beat: a short check right after the beat that taught what it asks keeps the learner listening, while questions that combine several beats, and the assigned exercises, come after the last beat. No question needs anything a later beat teaches.
-beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
+beats: one to five steps, each one idea shown on a slide while a tutor speaks. narration: 40 to 120 words of spoken text addressed to the learner as "you": a concrete example or case first, then the general idea. ${SPOKEN_STYLE} Plain spoken text only: no Markdown, lists, symbols, citations or mentions of the slide; write numbers, units and abbreviations as they are spoken. slide: what the learner looks at meanwhile. ${
 		hasFigures
 			? 'Use a figure of the sources where one shows what the narration explains: kind "figure" with an id from the figures of sources.json and a one-sentence caption; the image files are in figures/ under that id, so view a figure before you use it. Otherwise use'
 			: 'Use'
