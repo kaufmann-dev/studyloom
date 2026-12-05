@@ -4,9 +4,8 @@ import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
 import { db, closeDatabase } from './db';
 import {
-	attempts,
 	jobs,
-	lessonAnswers,
+	answers as answerRows,
 	materials,
 	outputs,
 	projects,
@@ -469,26 +468,35 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			// The exercise keeps its own format although only multiple choice was asked for.
 			expect(part.questions[1].sourceExercise.locator).toBe('page:2#1');
 
-			// A part is handed in on its own. A German decimal comma is read; the question left open
-			// scores nothing, and the other chapter's question is not part of this attempt.
-			const attempt = await callApi(`/api/outputs/${jobId}/attempts`, {
-				body: {
-					partId: 'c02p01',
-					answers: [{ questionId: 'c02p01q02', values: { value: '25,0 %' } }]
-				}
+			// A part is taken as an attempt and each question checked on its own. A German decimal
+			// comma is read, and a question of another part is not part of this attempt.
+			const started = await callApi(`/api/outputs/${jobId}/attempts`, {
+				body: { partId: 'c02p01' }
 			});
-			const { attemptId, jobId: gradeJob } = await attempt.json();
-			expect(gradeJob).toBeUndefined();
-			const [graded] = await db().select().from(attempts).where(eq(attempts.id, attemptId));
-			expect(graded).toMatchObject({ status: 'complete', score: 1, maxScore: 2 });
-			expect(graded.grades).toMatchObject([
-				{ questionId: 'c02p01q01', state: 'incorrect' },
-				{ questionId: 'c02p01q02', state: 'correct' }
-			]);
-			const otherPart = await callApi(`/api/outputs/${jobId}/attempts`, {
-				body: { partId: 'c02p01', answers: [{ questionId: 'c01p01q01', values: {} }] }
-			}).catch((cause) => cause);
-			expect(otherPart).toMatchObject({ status: 400 });
+			const { attempt } = await started.json();
+			const check = (questionId: string, values: Record<string, unknown>) =>
+				callApi(`/api/outputs/${jobId}/answers`, {
+					body: { attemptId: attempt.id, questionId, values }
+				}).catch((cause) => cause);
+			const checked = await (await check('c02p01q02', { value: '25,0 %' })).json();
+			expect(checked.jobId).toBeUndefined();
+			expect(checked.answer).toMatchObject({
+				attemptId: attempt.id,
+				status: 'graded',
+				result: { state: 'correct', score: 1 }
+			});
+			// A question is checked once per attempt; an empty answer shows the solution for nothing.
+			expect(await check('c02p01q02', { value: '25' })).toMatchObject({ status: 409 });
+			const shown = await (await check('c02p01q01', {})).json();
+			expect(shown.answer).toMatchObject({ result: { state: 'incorrect', score: 0 } });
+			expect(
+				await db().select().from(answerRows).where(eq(answerRows.attemptId, attempt.id))
+			).toHaveLength(2);
+			const details2 = await (await callApi(`/api/outputs/${jobId}`)).json();
+			expect(details2.attempts).toMatchObject([{ id: attempt.id, partId: 'c02p01' }]);
+			expect(details2.attempts[0].answers).toHaveLength(2);
+			const otherPart = await check('c01p01q01', {});
+			expect(otherPart).toMatchObject({ status: 404 });
 		}));
 
 	it("asks only the sources' exercises for exam practice, whatever the coverage", () =>
@@ -727,8 +735,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 						})
 					])
 				);
-				const given = () =>
-					db().select().from(lessonAnswers).where(eq(lessonAnswers.outputId, jobId));
+				const given = () => db().select().from(answerRows).where(eq(answerRows.outputId, jobId));
 				expect(await given()).toHaveLength(3);
 
 				// Without a voice nothing can be voiced; with one, each clip is voiced exactly once.

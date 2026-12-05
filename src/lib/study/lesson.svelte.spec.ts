@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { chapterSections, lessonSchema, type LessonAnswer } from '#lib/domain.js';
+import { chapterSections, lessonSchema, type Answer } from '#lib/domain.js';
 import { LessonSession } from './lesson.svelte.js';
 
 const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
@@ -55,14 +55,11 @@ const divided = lessonSchema.parse({
 		}
 	]
 });
-const answered = (
-	questionId: string,
-	state: 'correct' | 'incorrect',
-	feedback = ''
-): LessonAnswer => {
+const answered = (questionId: string, state: 'correct' | 'incorrect', feedback = ''): Answer => {
 	const score = state === 'correct' ? 1 : 0;
 	return {
 		id: `answer-of-${questionId}`,
+		attemptId: null,
 		questionId,
 		values: { value: state === 'correct' ? '25' : '24' },
 		result: {

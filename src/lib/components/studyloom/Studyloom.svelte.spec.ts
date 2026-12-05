@@ -11,6 +11,7 @@ import {
 	type LibraryEntry,
 	type LibraryFolder,
 	type Message,
+	type Answer,
 	type QuizAttempt,
 	type StudyOutput
 } from '#lib/domain.js';
@@ -434,59 +435,97 @@ describe('Quiz attempt', () => {
 			}
 		]
 	});
-	const grade = (questionId: string, score: number) => ({
+	const outputId = '33333333-3333-4333-8333-333333333333';
+	const answer = (attemptId: string, questionId: string, score: number): Answer => ({
+		id: `answer-${attemptId}-${questionId}`,
+		attemptId,
 		questionId,
-		score,
-		maxScore: 1,
-		state: score ? ('correct' as const) : ('incorrect' as const),
-		fields: []
-	});
-	// An attempt from before quizzes were handed in by part: it graded every question.
-	const whole: QuizAttempt = {
-		id: 'attempt-1',
-		outputId: '33333333-3333-4333-8333-333333333333',
-		answers: [],
-		grades: [grade('q1', 1), grade('q2', 0), grade('q3', 1)],
-		score: 2,
-		maxScore: 3,
-		status: 'complete',
+		values: { value: score ? '25' : '20' },
+		result: {
+			questionId,
+			score,
+			maxScore: 1,
+			state: score ? 'correct' : 'incorrect',
+			fields: [
+				{
+					fieldId: 'value',
+					state: score ? 'correct' : 'incorrect',
+					score,
+					max: 1,
+					expected: '25'
+				}
+			]
+		},
+		status: 'graded',
+		feedback: '',
 		createdAt: '2026-11-22T08:00:00Z'
-	};
+	});
+	const attempt = (id: string, partId: string, answers: Answer[]): QuizAttempt => ({
+		id,
+		outputId,
+		partId,
+		answers,
+		createdAt: '2026-11-22T08:00:00Z'
+	});
 
-	it('scores each part from its own grades and hands in only the chosen part', async () => {
+	it('scores each part from its newest finished attempt', async () => {
 		localStorage.clear();
-		const fetchMock = vi
-			.spyOn(globalThis, 'fetch')
-			.mockImplementation(async () => response({ attemptId: 'attempt-2' }, 202));
-		const onRefresh = vi.fn();
 		render(QuizAttemptView, {
 			output: studyOutput({ quiz }),
-			attempts: [whole],
+			attempts: [
+				attempt('a1', 'c01p01', [answer('a1', 'q1', 1)]),
+				attempt('a2', 'c02p01', [answer('a2', 'q2', 0)])
+			],
 			materials: [],
-			onRefresh
+			onRefresh: vi.fn()
 		});
-		await expect.element(page.getByText('Overall: 2 / 3 points', { exact: false })).toBeVisible();
+		await expect.element(page.getByText('Overall: 1 / 3 points', { exact: false })).toBeVisible();
 		const parts = page.getByRole('navigation', { name: 'Quiz parts' });
 		await expect
 			.element(parts.getByRole('button', { name: /Part 1 · Cost types.*0 \/ 1 points/ }))
 			.toBeVisible();
-		// A draft in another part stays out of the hand-in.
-		await page.getByLabelText('Answer 1').fill('20');
+		// A finished part opens on its results.
+		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
+	});
+
+	it('checks one question at a time and starts the attempt with the first check', async () => {
+		localStorage.clear();
+		const calls: [string, unknown][] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const path = String(input);
+			calls.push([path, JSON.parse(String(init?.body ?? 'null'))]);
+			if (path.endsWith('/attempts'))
+				return response({ attempt: attempt('a3', 'c02p02', []) }, 201);
+			return response({ answer: answer('a3', 'q3', 1) }, 202);
+		});
+		const onRefresh = vi.fn();
+		render(QuizAttemptView, {
+			output: studyOutput({ quiz }),
+			attempts: [],
+			materials: [],
+			onRefresh
+		});
+		const parts = page.getByRole('navigation', { name: 'Quiz parts' });
 		await parts.getByRole('button', { name: /Part 2 · Cost centres/ }).click();
 		await expect
 			.element(page.getByRole('heading', { name: '2. Cost accounting · Part 2: Cost centres' }))
 			.toBeVisible();
+		const check = page.getByRole('button', { name: 'Check answer' });
+		await expect.element(check).toBeDisabled();
 		await page.getByLabelText('Answer 1').fill('25');
-		await page.getByRole('button', { name: 'Submit answers' }).click();
-		await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
-		const [, init] =
-			fetchMock.mock.calls.find(
-				([path]) => path === '/api/outputs/33333333-3333-4333-8333-333333333333/attempts'
-			) ?? [];
-		expect(JSON.parse(String(init?.body))).toEqual({
-			partId: 'c02p02',
-			answers: [{ questionId: 'q3', values: { value: '25' } }]
-		});
+		await check.click();
+		await expect.element(page.getByText('Correct', { exact: true })).toBeVisible();
+		await expect.element(page.getByRole('button', { name: 'Question 1, correct' })).toBeVisible();
+		expect(calls).toEqual([
+			[`/api/outputs/${outputId}/attempts`, { partId: 'c02p02' }],
+			[
+				`/api/outputs/${outputId}/answers`,
+				{ attemptId: 'a3', questionId: 'q3', values: { value: '25' } }
+			]
+		]);
+		expect(onRefresh).toHaveBeenCalledOnce();
+		await page.getByRole('button', { name: 'See results' }).click();
+		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
 	});
 });
 
@@ -612,8 +651,7 @@ describe('Resumable source processing', () => {
 		error: null,
 		outputId: null,
 		conversationId: null,
-		attemptId: null,
-		lessonAnswerId: null,
+		answerId: null,
 		createdAt: '2026-11-22T08:00:00Z',
 		updatedAt: '2026-11-22T09:00:00Z'
 	};
@@ -654,8 +692,7 @@ describe('Interrupted study tool creation', () => {
 			error: 'Interrupted',
 			outputId: null,
 			conversationId: null,
-			attemptId: null,
-			lessonAnswerId: null,
+			answerId: null,
 			createdAt: '2026-11-22T08:00:00Z',
 			updatedAt: '2026-11-22T09:00:00Z'
 		};

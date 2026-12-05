@@ -714,53 +714,34 @@ export async function gradeEssays(
 		)
 	);
 }
-async function gradeAttempt(run: GenerationRun) {
+/**
+ * Grades the written fields of one lesson or quiz answer. A lesson's tutor then says the feedback,
+ * so it is written to be heard.
+ */
+async function gradeAnswer(run: GenerationRun) {
 	const { job } = run;
-	const [attempt] = await db().select().from(t.attempts).where(eq(t.attempts.id, job.attemptId!));
-	const [output] = await db().select().from(t.outputs).where(eq(t.outputs.id, attempt.outputId));
-	const quiz = quizSchema.parse(output.quiz);
-	if (attempt.status === 'complete') {
-		await completeJob(job, async () => {});
-		return;
-	}
-	const grades = await gradeEssays(
-		run,
-		quizQuestions(quiz),
-		attempt.answers,
-		attempt.grades,
-		'Say what was right, what was missing and what a full answer contains.'
-	);
-	run.signal.throwIfAborted();
-	await completeJob(job, async (tx) => {
-		await tx
-			.update(t.attempts)
-			.set({ grades, score: grades.reduce((s, g) => s + g.score, 0), status: 'complete' })
-			.where(eq(t.attempts.id, attempt.id));
-	});
-}
-/** Grades the written fields of one lesson answer; the feedback is what the tutor then says. */
-async function gradeLessonAnswer(run: GenerationRun) {
-	const { job } = run;
-	const [answer] = await db()
-		.select()
-		.from(t.lessonAnswers)
-		.where(eq(t.lessonAnswers.id, job.lessonAnswerId!));
+	const [answer] = await db().select().from(t.answers).where(eq(t.answers.id, job.answerId!));
 	if (!answer) throw new Error('The answer was deleted.');
 	if (answer.status === 'graded') {
 		await completeJob(job, async () => {});
 		return;
 	}
 	const [output] = await db().select().from(t.outputs).where(eq(t.outputs.id, answer.outputId));
-	const question = lessonQuestions(lessonSchema.parse(output.lesson?.lesson)).find(
-		(item) => item.id === answer.questionId
-	);
+	const spoken = output.kind === 'lesson';
+	const question = (
+		spoken
+			? lessonQuestions(lessonSchema.parse(output.lesson?.lesson))
+			: quizQuestions(quizSchema.parse(output.quiz))
+	).find((item) => item.id === answer.questionId);
 	if (!question) throw new Error('The question no longer exists.');
 	const [result] = await gradeEssays(
 		run,
 		[question],
 		[{ questionId: question.id, values: answer.values }],
 		[answer.result],
-		`The feedback is spoken to the learner: at most 70 words of plain text without Markdown or symbols, saying what was right and what a full answer adds. ${SPOKEN_STYLE}`
+		spoken
+			? `The feedback is spoken to the learner: at most 70 words of plain text without Markdown or symbols, saying what was right and what a full answer adds. ${SPOKEN_STYLE}`
+			: 'Say what was right, what was missing and what a full answer contains.'
 	);
 	const feedback = result.fields
 		.map((field) => field.feedback ?? '')
@@ -769,9 +750,9 @@ async function gradeLessonAnswer(run: GenerationRun) {
 	run.signal.throwIfAborted();
 	await completeJob(job, async (tx) => {
 		await tx
-			.update(t.lessonAnswers)
+			.update(t.answers)
 			.set({ result, score: result.score, status: 'graded', feedback })
-			.where(eq(t.lessonAnswers.id, answer.id));
+			.where(eq(t.answers.id, answer.id));
 	});
 }
 async function answerChat(run: GenerationRun) {
@@ -1352,7 +1333,7 @@ async function generate(job: Job, workspace: string, signal: AbortSignal, progre
 	};
 	switch (job.kind) {
 		case 'grade':
-			return job.lessonAnswerId ? gradeLessonAnswer(run) : gradeAttempt(run);
+			return gradeAnswer(run);
 		case 'chat':
 			return answerChat(run);
 		case 'quiz':
@@ -1547,28 +1528,14 @@ export async function settleJobTarget(
 			)
 			.where(eq(t.materials.id, job.materialId));
 	}
-	if (job.lessonAnswerId)
+	if (job.answerId)
 		await tx
-			.update(t.lessonAnswers)
+			.update(t.answers)
 			.set({ status: outcome === 'retried' ? 'grading' : 'failed' })
 			.where(
 				and(
-					eq(t.lessonAnswers.id, job.lessonAnswerId),
-					outcome === 'retried'
-						? ne(t.lessonAnswers.status, 'graded')
-						: eq(t.lessonAnswers.status, 'grading')
-				)
-			);
-	if (job.attemptId)
-		await tx
-			.update(t.attempts)
-			.set({ status: outcome === 'retried' ? 'grading' : 'failed' })
-			.where(
-				and(
-					eq(t.attempts.id, job.attemptId),
-					outcome === 'retried'
-						? ne(t.attempts.status, 'complete')
-						: eq(t.attempts.status, 'grading')
+					eq(t.answers.id, job.answerId),
+					outcome === 'retried' ? ne(t.answers.status, 'graded') : eq(t.answers.status, 'grading')
 				)
 			);
 }

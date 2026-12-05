@@ -3,7 +3,7 @@
 	import { Copy, Download } from '@lucide/svelte';
 	import type {
 		ClaudeModel,
-		LessonAnswer,
+		Answer,
 		Material,
 		QuizAttempt,
 		StudyOutput,
@@ -40,7 +40,7 @@
 		output: StudyOutput;
 		attempts: QuizAttempt[];
 		runs: StudyRun[];
-		answers: LessonAnswer[];
+		answers: Answer[];
 	};
 	let data = $state.raw<OutputData | null>(null);
 	let error = $state('');
@@ -54,7 +54,9 @@
 		error = '';
 		try {
 			data = await api<OutputData>(`/api/outputs/${outputId}`, { interaction });
-			return data.attempts.some((attempt) => attempt.status === 'grading');
+			return data.attempts.some((attempt) =>
+				attempt.answers.some((answer) => answer.status === 'grading')
+			);
 		} catch (cause) {
 			error = errorText(cause);
 			return false;

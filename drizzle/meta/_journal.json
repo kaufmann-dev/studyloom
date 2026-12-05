@@ -225,6 +225,27 @@
       "when": 1796470239633,
       "tag": "0031_provider_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796485511276,
+      "tag": "0032_quiz_answers",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796485514006,
+      "tag": "0033_quiz_answers_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796485538385,
+      "tag": "0034_quiz_answers_final",
+      "breakpoints": true
     }
   ]
 }

@@ -52,8 +52,8 @@ async function clipContent(
 	if (answerKey) {
 		const [row] = await db()
 			.select()
-			.from(t.lessonAnswers)
-			.where(and(eq(t.lessonAnswers.id, answerKey[2]), eq(t.lessonAnswers.outputId, outputId)));
+			.from(t.answers)
+			.where(and(eq(t.answers.id, answerKey[2]), eq(t.answers.outputId, outputId)));
 		if (!row || row.status !== 'graded') return undefined;
 		if (answerKey[1] === 'written') return { text: row.feedback };
 		const question = lessonQuestions(info.lesson).find((item) => item.id === row.questionId);

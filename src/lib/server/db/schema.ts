@@ -457,6 +457,7 @@ export const outputs = pgTable(
 	},
 	(t) => [index('outputs_project_idx').on(t.projectId)]
 );
+/** One go at a part of a quiz; its answers are checked one question at a time. */
 export const attempts = pgTable(
 	'attempts',
 	{
@@ -464,24 +465,23 @@ export const attempts = pgTable(
 		outputId: uuid('output_id')
 			.notNull()
 			.references(() => outputs.id, { onDelete: 'cascade' }),
-		answers: jsonb('answers').$type<QuestionAnswer[]>().notNull(),
-		grades: jsonb('grades').$type<Grade[]>().notNull().default([]),
-		// Fields may carry half points.
-		score: real('score'),
-		maxScore: real('max_score').notNull(),
-		status: text('status').$type<'grading' | 'complete' | 'failed'>().notNull(),
+		partId: text('part_id').notNull(),
 		createdAt: time('created_at')
 	},
 	(t) => [index('attempts_output_idx').on(t.outputId)]
 );
-/** Every answer a learner gave in a lesson; the newest one per question is the current one. */
-export const lessonAnswers = pgTable(
-	'lesson_answers',
+/**
+ * Every answer checked in a lesson or a quiz. A quiz answer belongs to an attempt at one part and
+ * is checked once there; in a lesson the newest one per question is the current one.
+ */
+export const answers = pgTable(
+	'answers',
 	{
 		id: pk(),
 		outputId: uuid('output_id')
 			.notNull()
 			.references(() => outputs.id, { onDelete: 'cascade' }),
+		attemptId: uuid('attempt_id').references(() => attempts.id, { onDelete: 'cascade' }),
 		questionId: text('question_id').notNull(),
 		values: jsonb('values').$type<QuestionAnswer['values']>().notNull(),
 		result: jsonb('result').$type<Grade>().notNull(),
@@ -491,7 +491,10 @@ export const lessonAnswers = pgTable(
 		feedback: text('feedback').notNull().default(''),
 		createdAt: time('created_at')
 	},
-	(t) => [index('lesson_answers_question_idx').on(t.outputId, t.questionId, t.createdAt)]
+	(t) => [
+		index('answers_question_idx').on(t.outputId, t.questionId, t.createdAt),
+		uniqueIndex('answers_attempt_question_idx').on(t.attemptId, t.questionId)
+	]
 );
 /**
  * One spoken pass through a sitting (a part of a chapter) of a study session; its position, a
@@ -553,8 +556,7 @@ export const jobs = pgTable(
 		error: text('error'),
 		outputId: uuid('output_id'),
 		conversationId: uuid('conversation_id'),
-		attemptId: uuid('attempt_id'),
-		lessonAnswerId: uuid('lesson_answer_id'),
+		answerId: uuid('answer_id'),
 		leaseOwner: text('lease_owner'),
 		leaseUntil: timestamp('lease_until', { withTimezone: true }),
 		tries: integer('tries').notNull().default(0),

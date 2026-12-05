@@ -21,8 +21,7 @@ const job = (fields: Partial<Job>): Job => ({
 	error: 'Failed',
 	outputId: null,
 	conversationId: null,
-	attemptId: null,
-	lessonAnswerId: null,
+	answerId: null,
 	createdAt: new Date(Date.UTC(2026, 10, 22, 10, clock)).toISOString(),
 	updatedAt: '',
 	...fields

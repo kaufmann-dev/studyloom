@@ -773,8 +773,10 @@ export const questionAnswerSchema = z.object({
 });
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
 export const answersSchema = z.object({ answers: z.array(questionAnswerSchema).max(5000) });
-/** One quiz part handed in: its answers, graded on their own. */
-export const attemptInput = answersSchema.extend({ partId: z.string().min(1).max(40) });
+/** Starts an attempt at one part of a quiz. */
+export const attemptInput = z.object({ partId: z.string().min(1).max(40) });
+/** One question checked: in a lesson on its own, in a quiz within an attempt at its part. */
+export const answerInput = questionAnswerSchema.extend({ attemptId: idSchema.optional() });
 /** Starts or resumes a study session's run through one sitting, by its index in `planSittings`. */
 export const studyRunInput = z.object({ part: z.number().int().min(0).max(4000) });
 /** What a piece of extracted text is: teaching text, a task for the learner, or its answer key. */
@@ -1006,8 +1008,7 @@ export const isActiveJob = (job: { status: JobStatus }) =>
 const jobTarget = (job: Job) =>
 	(job.materialId && `material:${job.materialId}`) ||
 	(job.conversationId && `conversation:${job.conversationId}`) ||
-	(job.attemptId && `attempt:${job.attemptId}`) ||
-	(job.lessonAnswerId && `answer:${job.lessonAnswerId}`) ||
+	(job.answerId && `answer:${job.answerId}`) ||
 	(job.kind === 'voice' && job.outputId && `voice:${job.outputId}`) ||
 	undefined;
 /** Failed and cancelled jobs, newest first, without those a later job for the same thing replaced. */
@@ -1256,14 +1257,16 @@ export interface LessonInfo {
 	/** Whether slides without a fitting source figure were illustrated. */
 	illustrations: boolean;
 }
-/** One answer to a lesson question, graded at once except for free text. */
-export interface LessonAnswer {
+/** One checked answer to a lesson or quiz question, graded at once except for free text. */
+export interface Answer {
 	id: string;
+	/** The quiz attempt it belongs to; null in a lesson. */
+	attemptId: string | null;
 	questionId: string;
 	values: Record<string, FieldValue>;
 	result: Grade;
 	status: 'graded' | 'grading' | 'failed';
-	/** What the tutor says about a written answer once Claude has graded it. */
+	/** Claude's feedback on a written answer; a lesson's tutor says it. */
 	feedback: string;
 	createdAt: string;
 }
@@ -1285,14 +1288,12 @@ export interface Grade {
 	state: FieldGrade['state'];
 	fields: FieldGrade[];
 }
+/** One go at a part of a quiz, with the answers checked so far, at most one per question. */
 export interface QuizAttempt {
 	id: string;
 	outputId: string;
-	answers: QuestionAnswer[];
-	grades: Grade[];
-	score: number | null;
-	maxScore: number;
-	status: 'grading' | 'complete' | 'failed';
+	partId: string;
+	answers: Answer[];
 	createdAt: string;
 }
 export interface JobCheckpoint {
@@ -1318,8 +1319,8 @@ export interface Job {
 	error: string | null;
 	outputId: string | null;
 	conversationId: string | null;
-	attemptId: string | null;
-	lessonAnswerId: string | null;
+	/** The lesson or quiz answer a `grade` job grades. */
+	answerId: string | null;
 	createdAt: string;
 	updatedAt: string;
 }

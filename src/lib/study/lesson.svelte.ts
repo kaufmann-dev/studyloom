@@ -3,7 +3,7 @@ import {
 	mistakeNotes,
 	type FieldValue,
 	type Lesson,
-	type LessonAnswer,
+	type Answer,
 	type LessonSection,
 	type LessonVoice,
 	type ProviderLimitInfo,
@@ -43,7 +43,7 @@ export class LessonSession {
 	/** The current screen; one past the last screen is the summary. */
 	position = $state(0);
 	/** The newest answer to each question, by question id. */
-	answers = $state.raw<Record<string, LessonAnswer>>({});
+	answers = $state.raw<Record<string, Answer>>({});
 	/** What is typed into questions that have no answer yet, by question id. */
 	drafts = $state.raw<Record<string, Values>>({});
 	/** Ids of the sections that were opened, which is all a section without questions asks. */
@@ -86,7 +86,7 @@ export class LessonSession {
 	constructor(
 		outputId: string,
 		lesson: Lesson,
-		answers: LessonAnswer[],
+		answers: Answer[],
 		voice: LessonVoice | null = null
 	) {
 		this.outputId = outputId;
@@ -213,7 +213,7 @@ export class LessonSession {
 			? this.#questionAt(this.step)
 			: undefined;
 	}
-	answerOf(questionId: string): LessonAnswer | undefined {
+	answerOf(questionId: string): Answer | undefined {
 		return this.answers[questionId];
 	}
 	/** What a question shows in its fields: the given answer, or what is being typed. */
@@ -252,7 +252,7 @@ export class LessonSession {
 		this.error = '';
 		this.gradingLimit = null;
 		try {
-			const { answer, jobId } = await api<{ answer: LessonAnswer; jobId?: string }>(
+			const { answer, jobId } = await api<{ answer: Answer; jobId?: string }>(
 				`/api/outputs/${this.outputId}/answers`,
 				{ body: { questionId: question.id, values: this.valuesOf(question.id) } }
 			);
@@ -278,7 +278,7 @@ export class LessonSession {
 		}
 	}
 	async #reload() {
-		const { answers } = await api<{ answers: LessonAnswer[] }>(`/api/outputs/${this.outputId}`);
+		const { answers } = await api<{ answers: Answer[] }>(`/api/outputs/${this.outputId}`);
 		this.answers = Object.fromEntries(answers.map((answer) => [answer.questionId, answer]));
 	}
 	/** Opens a question again; the earlier answer stays what was entered until it is replaced. */

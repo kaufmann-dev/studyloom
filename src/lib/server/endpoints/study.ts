@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { db } from '../db';
 import * as t from '../db/schema';
 import {
+	answerInput,
 	attemptInput,
 	idSchema,
 	lessonQuestions,
@@ -12,13 +13,13 @@ import {
 	lessonVoiceInput,
 	outputPatchInput,
 	planSittings,
-	questionAnswerSchema,
 	quizParts,
 	quizSchema,
 	studyPlanSchema,
 	studyRunInput,
-	type LessonAnswer,
+	type Answer,
 	type LessonVoice,
+	type QuizAttempt,
 	type ProviderLimitInfo,
 	type StudyAnswer,
 	type StudyRun
@@ -83,8 +84,7 @@ export const publicJob = async (job: Job) => ({
 	error: job.error,
 	outputId: job.outputId,
 	conversationId: job.conversationId,
-	attemptId: job.attemptId,
-	lessonAnswerId: job.lessonAnswerId,
+	answerId: job.answerId,
 	createdAt: job.createdAt,
 	updatedAt: job.updatedAt
 });
@@ -171,8 +171,9 @@ export async function studyRuns(outputId: string): Promise<StudyRun[]> {
 		answers: answers.filter((answer) => answer.runId === run.id).map(publicAnswer)
 	}));
 }
-export const publicLessonAnswer = (row: typeof t.lessonAnswers.$inferSelect): LessonAnswer => ({
+export const publicQuestionAnswer = (row: typeof t.answers.$inferSelect): Answer => ({
 	id: row.id,
+	attemptId: row.attemptId,
 	questionId: row.questionId,
 	values: row.values,
 	result: row.result,
@@ -184,13 +185,35 @@ export const publicLessonAnswer = (row: typeof t.lessonAnswers.$inferSelect): Le
 async function lessonAnswers(outputId: string) {
 	const rows = await db()
 		.select()
-		.from(t.lessonAnswers)
-		.where(eq(t.lessonAnswers.outputId, outputId))
-		.orderBy(desc(t.lessonAnswers.createdAt));
-	const newest = new Map<string, LessonAnswer>();
+		.from(t.answers)
+		.where(eq(t.answers.outputId, outputId))
+		.orderBy(desc(t.answers.createdAt));
+	const newest = new Map<string, Answer>();
 	for (const row of rows)
-		if (!newest.has(row.questionId)) newest.set(row.questionId, publicLessonAnswer(row));
+		if (!newest.has(row.questionId)) newest.set(row.questionId, publicQuestionAnswer(row));
 	return [...newest.values()];
+}
+/** A quiz's attempts, newest first, each with the answers checked in it. */
+async function quizAttempts(outputId: string): Promise<QuizAttempt[]> {
+	const [attempts, answers] = await Promise.all([
+		db()
+			.select()
+			.from(t.attempts)
+			.where(eq(t.attempts.outputId, outputId))
+			.orderBy(desc(t.attempts.createdAt)),
+		db()
+			.select()
+			.from(t.answers)
+			.where(eq(t.answers.outputId, outputId))
+			.orderBy(asc(t.answers.createdAt))
+	]);
+	return attempts.map((attempt) => ({
+		id: attempt.id,
+		outputId: attempt.outputId,
+		partId: attempt.partId,
+		createdAt: attempt.createdAt.toISOString(),
+		answers: answers.filter((answer) => answer.attemptId === attempt.id).map(publicQuestionAnswer)
+	}));
 }
 /** An output with what was done with it: quiz attempts, study runs or lesson answers. */
 export async function outputDetails(id: string | undefined) {
@@ -198,11 +221,7 @@ export async function outputDetails(id: string | undefined) {
 	return {
 		output: publicOutput(output),
 		answers: output.kind === 'lesson' ? await lessonAnswers(output.id) : [],
-		attempts: await db()
-			.select()
-			.from(t.attempts)
-			.where(eq(t.attempts.outputId, output.id))
-			.orderBy(desc(t.attempts.createdAt)),
+		attempts: output.kind === 'quiz' ? await quizAttempts(output.id) : [],
 		runs: output.kind === 'session' ? await studyRuns(output.id) : []
 	};
 }
@@ -344,34 +363,70 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	if (action === 'answers' && method === 'DELETE') {
 		if (output.kind !== 'lesson') error(404, 'This output is not a lesson.');
 		// Starting over forgets every answer; grading that is still running has nothing to save to.
-		await db().delete(t.lessonAnswers).where(eq(t.lessonAnswers.outputId, output.id));
+		await db().delete(t.answers).where(eq(t.answers.outputId, output.id));
 		return ok();
 	}
 	if (action === 'answers' && method === 'POST') {
-		if (!output.lesson) error(404, 'This output is not a lesson.');
-		const answer = questionAnswerSchema.parse(await readJson(event));
-		const question = lessonQuestions(lessonSchema.parse(output.lesson.lesson)).find(
-			(item) => item.id === answer.questionId
-		);
+		const { attemptId, ...answer } = answerInput.parse(await readJson(event));
+		let attempt: typeof t.attempts.$inferSelect | undefined;
+		let questions;
+		if (output.kind === 'lesson' && output.lesson && !attemptId) {
+			questions = lessonQuestions(lessonSchema.parse(output.lesson.lesson));
+		} else if (output.kind === 'quiz' && attemptId) {
+			// A quiz answer is checked within an attempt, against the questions of its part.
+			[attempt] = await db()
+				.select()
+				.from(t.attempts)
+				.where(and(eq(t.attempts.id, attemptId), eq(t.attempts.outputId, output.id)));
+			if (!attempt) error(404, 'This attempt was not found.');
+			const partId = attempt.partId;
+			questions = quizParts(quizSchema.parse(output.quiz)).find(
+				(part) => part.id === partId
+			)?.questions;
+		} else error(404, 'This output takes no answers.');
+		const question = questions?.find((item) => item.id === answer.questionId);
 		if (!question) error(404, 'Question not found.');
-		// Everything but free text is graded here and now, without Claude.
+		// Everything but free text is graded here and now, without Claude; an empty answer scores
+		// nothing and shows the solution.
 		const result = gradeQuestion(question, answer.values);
 		const written = result.state === 'pending';
 		const modelId = written ? await offeredModel(output.modelId) : output.modelId;
 		const saved = await db().transaction(async (tx) => {
 			await lockProject(tx, output.projectId);
-			const [row] = await tx
-				.insert(t.lessonAnswers)
-				.values({
-					outputId: output.id,
-					questionId: question.id,
-					values: answer.values,
-					result,
-					score: result.score,
-					maxScore: result.maxScore,
-					status: written ? 'grading' : 'graded'
-				})
-				.returning();
+			const values = {
+				values: answer.values,
+				result,
+				score: result.score,
+				maxScore: result.maxScore,
+				status: written ? ('grading' as const) : ('graded' as const),
+				feedback: ''
+			};
+			let row: typeof t.answers.$inferSelect | undefined;
+			if (attempt) {
+				const [checked] = await tx
+					.select()
+					.from(t.answers)
+					.where(and(eq(t.answers.attemptId, attempt.id), eq(t.answers.questionId, question.id)));
+				// A quiz question is checked once per attempt; only failed grading may be redone.
+				if (checked && checked.status !== 'failed')
+					error(409, 'This question was already checked.');
+				if (checked)
+					[row] = await tx
+						.update(t.answers)
+						.set(values)
+						.where(eq(t.answers.id, checked.id))
+						.returning();
+			}
+			if (!row)
+				[row] = await tx
+					.insert(t.answers)
+					.values({
+						outputId: output.id,
+						attemptId: attempt?.id ?? null,
+						questionId: question.id,
+						...values
+					})
+					.returning();
 			if (!written) return { row, job: undefined };
 			const [job] = await tx
 				.insert(t.jobs)
@@ -379,57 +434,37 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 					projectId: output.projectId,
 					kind: 'grade',
 					queue: 'interactive',
-					lessonAnswerId: row.id,
+					answerId: row.id,
 					payload: { snapshot: output.sourceSnapshot, modelId }
 				})
 				.returning();
 			return { row, job };
 		});
-		return accepted({ answer: publicLessonAnswer(saved.row), jobId: saved.job?.id });
+		return accepted({ answer: publicQuestionAnswer(saved.row), jobId: saved.job?.id });
 	}
 	if (action === 'attempts' && method === 'POST') {
-		const { partId, answers } = attemptInput.parse(await readJson(event));
-		const quiz = quizSchema.parse(output.quiz);
-		// A quiz is handed in part by part: an attempt grades the questions of one part only.
-		const questions = quizParts(quiz).find((part) => part.id === partId)?.questions;
-		if (!questions) error(404, 'This part of the quiz was not found.');
-		const given = new Map(answers.map((answer) => [answer.questionId, answer.values]));
-		if (
-			given.size !== answers.length ||
-			answers.some((a) => !questions.some((q) => q.id === a.questionId))
-		)
-			error(400, 'Answer each question of this part at most once.');
-		// Everything but free text is graded here; a question left open scores nothing.
-		const grades = questions.map((question) => gradeQuestion(question, given.get(question.id)));
-		const written = grades.some((grade) => grade.state === 'pending');
-		const modelId = written ? await offeredModel(output.modelId) : output.modelId;
-		const { attempt, job } = await db().transaction(async (tx) => {
+		if (output.kind !== 'quiz') error(404, 'This output is not a quiz.');
+		const { partId } = attemptInput.parse(await readJson(event));
+		// A quiz is taken part by part: an attempt holds the answers to one part's questions.
+		if (!quizParts(quizSchema.parse(output.quiz)).some((part) => part.id === partId))
+			error(404, 'This part of the quiz was not found.');
+		const attempt = await db().transaction(async (tx) => {
 			await lockProject(tx, output.projectId);
-			const [attempt] = await tx
-				.insert(t.attempts)
-				.values({
-					outputId: output.id,
-					answers,
-					grades,
-					maxScore: grades.reduce((sum, grade) => sum + grade.maxScore, 0),
-					status: written ? 'grading' : 'complete',
-					score: written ? null : grades.reduce((sum, grade) => sum + grade.score, 0)
-				})
-				.returning();
-			if (!written) return { attempt, job: undefined };
-			const [job] = await tx
-				.insert(t.jobs)
-				.values({
-					projectId: output.projectId,
-					kind: 'grade',
-					queue: 'interactive',
-					attemptId: attempt.id,
-					payload: { snapshot: output.sourceSnapshot, modelId }
-				})
-				.returning();
-			return { attempt, job };
+			const [row] = await tx.insert(t.attempts).values({ outputId: output.id, partId }).returning();
+			return row;
 		});
-		return accepted({ attemptId: attempt.id, jobId: job?.id });
+		return Response.json(
+			{
+				attempt: {
+					id: attempt.id,
+					outputId: attempt.outputId,
+					partId: attempt.partId,
+					createdAt: attempt.createdAt.toISOString(),
+					answers: []
+				} satisfies QuizAttempt
+			},
+			{ status: 201 }
+		);
 	}
 };
 

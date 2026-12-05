@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { BookOpen, Sparkles, X } from '@lucide/svelte';
+	import { BookOpen, Check, LoaderCircle, Sparkles, X } from '@lucide/svelte';
 	import { mount, unmount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -30,6 +30,7 @@
 		outputId,
 		projectId,
 		materials = [],
+		seed = Math.random().toString(36).slice(2),
 		onChange
 	}: {
 		question: Question;
@@ -41,12 +42,12 @@
 		outputId: string;
 		projectId: string;
 		materials?: Material[];
+		/** Orders the options; without one they appear in a new order each time a card is made. */
+		seed?: string;
 		onChange?: () => void;
 	} = $props();
 
-	// Options appear in a new order each time a card is created, so the place of the right answer
-	// cannot be learned.
-	const seed = Math.random().toString(36).slice(2);
+	// Options are shuffled, so the place of the right answer cannot be learned.
 	let shown = $derived(shuffleOptions(question, seed));
 	let html = $derived(renderMarkdown(question.body, { outputId }));
 	/** The notes on fields answered wrong; choice lists show theirs beside their options. */
@@ -150,11 +151,24 @@
 	{/key}
 	{#if grade}
 		<div class="space-y-2 bg-muted p-4 text-sm">
-			<p class="font-semibold">
+			<p class="flex items-center gap-1.5 font-semibold">
 				{#if grade.state === 'pending'}
+					<LoaderCircle class="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
 					Being graded…
 				{:else}
-					{grade.score} / {grade.maxScore} {grade.maxScore === 1 ? 'point' : 'points'}
+					{#if grade.state === 'correct'}
+						<Check class="size-4 text-primary" aria-hidden="true" />
+						<span class="text-primary">Correct</span>
+					{:else}
+						<X class="size-4 text-warning" aria-hidden="true" />
+						<span class="text-warning">
+							{grade.state === 'partial' ? 'Partly right' : 'Not quite'}
+						</span>
+					{/if}
+					<span class="font-normal text-muted-foreground">
+						· {grade.score} / {grade.maxScore}
+						{grade.maxScore === 1 ? 'point' : 'points'}
+					</span>
 				{/if}
 			</p>
 			{#if fieldNotes.length}

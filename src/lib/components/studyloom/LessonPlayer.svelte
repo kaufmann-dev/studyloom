@@ -14,7 +14,7 @@
 	import {
 		chapterSections,
 		lessonSections,
-		type LessonAnswer,
+		type Answer,
 		type LessonSection,
 		type Material,
 		type StudyOutput
@@ -45,7 +45,7 @@
 		onRefresh
 	}: {
 		output: StudyOutput;
-		answers: LessonAnswer[];
+		answers: Answer[];
 		materials: Material[];
 		/** Called when the voice was changed, so the page around the lesson shows it. */
 		onRefresh: () => void | Promise<void>;
