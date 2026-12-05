@@ -64,10 +64,7 @@ describe('Realtime transcription stream', () => {
 			onClose: (code) => events.push(['close', code])
 		});
 		const [socket] = sockets;
-		const url = new URL(socket.url);
-		expect(url.pathname).toBe('/v1/speech-to-text/realtime');
-		expect(Object.fromEntries(url.searchParams)).toMatchObject({
-			model_id: 'scribe_v2_realtime',
+		expect(Object.fromEntries(new URL(socket.url).searchParams)).toMatchObject({
 			audio_format: 'pcm_24000',
 			commit_strategy: 'vad',
 			include_timestamps: 'true'

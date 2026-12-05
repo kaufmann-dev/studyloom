@@ -41,7 +41,6 @@
 		voice: 'Lesson voice',
 		grade: 'Grading'
 	};
-	const labelOf = (job: Job) => (job.sortOnly ? 'Sorting exercises' : KIND_LABELS[job.kind]);
 	const isCreation = (job: Job) => ['lesson', 'quiz', 'audio', 'session'].includes(job.kind);
 	const nameOf = (job: Job) => materials.find((material) => material.id === job.materialId)?.name;
 	let discarding = $state.raw<Job | null>(null);
@@ -84,7 +83,9 @@
 							<Spinner class="size-3 shrink-0" role="presentation" />
 							<div class="min-w-0 flex-1 text-xs">
 								<p class="font-medium">
-									{labelOf(job)}{job.kind === 'ingest' && nameOf(job) ? ` · ${nameOf(job)}` : ''}
+									{KIND_LABELS[job.kind]}{job.kind === 'ingest' && nameOf(job)
+										? ` · ${nameOf(job)}`
+										: ''}
 									{#if job.status === 'queued'}
 										<span class="font-normal text-muted-foreground">· queued</span>
 									{/if}
@@ -140,7 +141,7 @@
 					{#each interrupted as job (job.id)}
 						<li class="flex flex-wrap items-center gap-3 px-3 py-2 text-xs">
 							<div class="min-w-40 flex-1">
-								<p class="font-medium">{labelOf(job)}</p>
+								<p class="font-medium">{KIND_LABELS[job.kind]}</p>
 								<JobProgress {job} />
 							</div>
 							<Button

@@ -1309,8 +1309,6 @@ export interface Job {
 	projectId: string;
 	materialId: string | null;
 	kind: JobKind;
-	/** An ingest job that only sorts the exercises of a source already extracted. */
-	sortOnly?: boolean;
 	status: JobStatus;
 	review?: ReviewProgress;
 	checkpoint?: JobCheckpoint;

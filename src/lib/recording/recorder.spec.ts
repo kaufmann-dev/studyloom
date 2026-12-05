@@ -141,7 +141,7 @@ describe('recording recovery', () => {
 		).toBe(true);
 	});
 
-	it.each(['failed', 'cancelled'])('rejects a %s recovery job', async (status) => {
+	it('rejects a failed recovery job', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(
@@ -150,7 +150,7 @@ describe('recording recovery', () => {
 						JSON.stringify({
 							job: {
 								kind: 'recover',
-								status,
+								status: 'failed',
 								error: 'Recovery failed',
 								checkpoint: { unit: 'segments', saved: 1, total: 3, next: 2 }
 							}

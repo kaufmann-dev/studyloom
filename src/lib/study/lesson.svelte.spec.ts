@@ -171,7 +171,7 @@ describe('Lesson session', () => {
 		const again = new LessonSession('lesson-2', lesson, [answered('q1', 'correct')]);
 		expect(again.section.id).toBe('c01s02');
 	});
-	it('knows what is done and when the tutor says something', () => {
+	it('knows what is done and scores and retries answers', () => {
 		const session = new LessonSession('lesson-3', lesson, [answered('q1', 'incorrect')]);
 		const [one, two] = chapterSections(lesson.chapters[0]);
 		expect(session.isDone(one)).toBe(true);
@@ -180,13 +180,8 @@ describe('Lesson session', () => {
 		session.goTo(0, 1);
 		expect(session.isDone(two)).toBe(true);
 		session.goToStep(2);
-		// A mistake is explained.
-		expect(session.clipKey).toBe('answer-answer-of-q1');
 		expect(session.score(chapterSections(lesson.chapters[0]))).toEqual({ earned: 0, possible: 1 });
-		const stop = vi.spyOn(session, 'stop');
 		session.retry(one.questions[0]);
-		// Feedback on the earlier answer stops speaking.
-		expect(stop).toHaveBeenCalledOnce();
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
 	});

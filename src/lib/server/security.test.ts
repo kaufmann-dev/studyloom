@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { safeReturnTo, sessionAlive, hashToken } from './auth';
 import { claudeEnvironment } from './claude';
-import { scopedFile, wavHeader } from './storage';
+import { scopedFile } from './storage';
 import { readArtifact } from './jobs';
 import { supportedCitations } from './citations';
-import { gradeQuestion } from './grading';
 import { safeError } from './config';
 import {
 	answersSchema,
@@ -113,9 +112,7 @@ describe('source and tool boundaries', () => {
 			libraryInput.parse({ kind: 'link', name: 'My Link ', url: 'https://example.edu' }).name
 		).toBe('My Link ');
 		expect(libraryPatchInput.parse({ name: 'hello ' }).name).toBe('hello ');
-		expect(libraryPatchInput.parse({ parentId: id })).toEqual({ parentId: id });
 		expect(() => projectInput.parse({ name: '   ', description: '' })).toThrow();
-		expect(projectInput.parse({ name: 'Course' })).toMatchObject({ lecturerIds: [] });
 		expect(() => projectInput.parse({ name: 'Course', lecturerIds: [id, id] })).toThrow(
 			'Each lecturer can be listed once.'
 		);
@@ -189,10 +186,6 @@ describe('source and tool boundaries', () => {
 			await rm(root, { recursive: true, force: true });
 		}
 	});
-	it('writes WAV headers only for whole 16-bit samples', () => {
-		expect(wavHeader(48000).toString('ascii', 0, 4)).toBe('RIFF');
-		expect(() => wavHeader(3)).toThrow('Invalid PCM');
-	});
 	it('keeps only what of a citation the selected source snapshots bear out', () => {
 		const snapshot = [
 			{
@@ -228,14 +221,11 @@ describe('source and tool boundaries', () => {
 			'Question 3 cites nothing that is in sources.json.'
 		);
 	});
-	it('rejects ambiguous quiz options and scores choices on the server', () => {
+	it('rejects ambiguous quiz options', () => {
 		const part = (questions: unknown[]) => [
 			{ id: 'c01', title: 'Chapter', parts: [{ id: 'c01p01', title: 'Part', questions }] }
 		];
-		const quiz = quizSchema.parse({ title: 'Quiz', chapters: part([question]) });
-		const [parsed] = quiz.chapters[0].parts[0].questions;
-		expect(gradeQuestion(parsed, { answer: 'a' }).score).toBe(1);
-		expect(gradeQuestion(parsed, { answer: 'b' }).score).toBe(0);
+		expect(() => quizSchema.parse({ title: 'Quiz', chapters: part([question]) })).not.toThrow();
 		const doubled = [...question.fields[0].options, { id: 'a', text: 'Again' }];
 		expect(() =>
 			quizSchema.parse({

@@ -39,7 +39,7 @@ export async function attachRuntime(server: Server) {
 			notes: 'Recording interrupted. Resume or save from the browser that recorded it.'
 		})
 		.where(eq(t.materials.status, 'recording'));
-	// Files of outputs and jobs that are gone, such as audio summaries made before read-along.
+	// Files of outputs and jobs that are gone.
 	void removeOrphanFiles().catch((cause) =>
 		console.error('Removing orphaned files failed:', safeError(cause))
 	);

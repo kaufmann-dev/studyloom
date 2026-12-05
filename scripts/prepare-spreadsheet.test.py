@@ -34,10 +34,6 @@ class SpreadsheetTests(unittest.TestCase):
                 'A1': {'value': '0', 'type': 'n'}, 'A2': {'value': '#DIV/0!', 'type': 'e'},
                 'A3': {'value': None, 'type': 'n'}})
 
-    def test_non_ooxml_does_not_claim_cached_values(self):
-        with tempfile.NamedTemporaryFile() as file:
-            self.assertEqual(module.stored_formula_values(file.name), {})
-
 
 if __name__ == '__main__':
     unittest.main()

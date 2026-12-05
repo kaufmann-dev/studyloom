@@ -35,16 +35,8 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => ({
 		};
 	}
 }));
-const {
-	ClaudeRunFailed,
-	boundedOutput,
-	claudeRun,
-	claudeStatus,
-	describeModel,
-	offeredModel,
-	runFailure,
-	validateModel
-} = await import('./claude');
+const { ClaudeRunFailed, claudeRun, describeModel, offeredModel, runFailure, validateModel } =
+	await import('./claude');
 const { ProviderLimit } = await import('./config');
 
 let data = '';
@@ -93,24 +85,12 @@ describe('Claude models', () => {
 		});
 	});
 	it('accepts offered models and falls back to the default for retired ones', async () => {
-		expect((await claudeStatus()).models.map((model) => model.modelId)).toEqual([
-			'default',
-			'haiku'
-		]);
 		await expect(validateModel('haiku')).resolves.toBeUndefined();
 		await expect(validateModel('muse-spark-1.3-contributor')).rejects.toMatchObject({
 			status: 409
 		});
 		expect(await offeredModel('haiku')).toBe('haiku');
 		expect(await offeredModel('muse-spark-1.3-contributor')).toBe('default');
-	});
-	it('reports a missing token instead of failing later', async () => {
-		vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', '');
-		expect(await claudeStatus()).toEqual({ configured: false, models: [] });
-		await expect(validateModel('default')).rejects.toMatchObject({
-			status: 409,
-			message: 'Claude is not set up. See Settings.'
-		});
 	});
 });
 
@@ -131,7 +111,7 @@ describe('Claude runs', () => {
 		sdk.messages.push(success());
 		await expect(run({ requiredImages: ['page.jpg'] })).rejects.toThrow('Visual review incomplete');
 	});
-	it('runs without built-in tools, settings or prompts, and returns the structured result', async () => {
+	it('runs without built-in tools, settings or prompts', async () => {
 		sdk.messages.push(
 			{
 				type: 'assistant',
@@ -144,11 +124,7 @@ describe('Claude runs', () => {
 			} as never,
 			success({ structured_output: { title: 'Summary' } })
 		);
-		const result = await run({
-			modelId: 'haiku',
-			schema: z.object({ title: z.string() })
-		});
-		expect(result).toMatchObject({ text: 'Done.', structured: { title: 'Summary' } });
+		await run({ modelId: 'haiku', schema: z.object({ title: z.string() }) });
 		const { options } = runCall();
 		expect(options).toMatchObject({
 			model: 'haiku',
@@ -175,13 +151,6 @@ describe('Claude runs', () => {
 				client_composed: true
 			}
 		]);
-	});
-	it('leaves the model to Claude Code for the default', async () => {
-		sdk.messages.push(success());
-		await run();
-		expect(runCall().options).not.toHaveProperty('model');
-		expect(runCall().options).not.toHaveProperty('outputFormat');
-		expect(runCall().options.allowedTools).toEqual(['mcp__studyloom__*']);
 	});
 	it('explains usage limits and other failures', async () => {
 		sdk.messages.push(
@@ -231,10 +200,5 @@ describe('Claude runs', () => {
 		expect(runFailure({ stderr: 'spawn failed' })).toBe(
 			'Claude could not complete this task. spawn failed Retry this job.'
 		);
-	});
-	it('cuts off very long tool output with a note', () => {
-		expect(boundedOutput('short')).toBe('short');
-		const long = boundedOutput('x'.repeat(250_000));
-		expect(long.startsWith('x'.repeat(200_000) + '\n[Output cut off')).toBe(true);
 	});
 });

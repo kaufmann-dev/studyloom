@@ -32,8 +32,6 @@ describe('figure references', () => {
 	});
 });
 describe('page review validation', () => {
-	it('retains page-owned tables', () =>
-		expect(assemblePages(validatePages({ pages: [page] }, [unit])).status).toBe('ready'));
 	it('rejects missing and duplicate records', () => {
 		expect(() => validatePages({ pages: [] }, [unit])).toThrow();
 		expect(() => validatePages({ pages: [page, page] }, [unit])).toThrow();

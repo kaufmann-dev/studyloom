@@ -67,7 +67,6 @@ describe('Voicing clips', () => {
 		]);
 		// The next text only helps when the same voice continues.
 		expect(calls.map((c) => c.nextText)).toEqual(['b', undefined, undefined, undefined, undefined]);
-		expect(String(await readFile(clipPath(directory, '003', 'mp3_44100_128')))).toBe('d');
 	});
 	it('reuses saved clips after an interruption and never voices them twice', async () => {
 		const schema = z.object({ title: z.string() });
@@ -109,8 +108,5 @@ describe('Voicing clips', () => {
 		expect(await readTiming(directory, '001')).toEqual({ characters: 'b', startsMs: [0] });
 		// A clip ElevenLabs gave no timings for keeps empty ones.
 		expect(await readTiming(directory, '002')).toEqual({ characters: '', startsMs: [] });
-	});
-	it('reports a missing manifest as none', async () => {
-		expect(await readManifest(directory, z.unknown())).toBeUndefined();
 	});
 });

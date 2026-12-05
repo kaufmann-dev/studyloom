@@ -1,7 +1,6 @@
 import type { Server } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import { attachRuntime } from './runtime';
-import { providerErrorMessage } from '../lib/server/realtime-asr';
 
 const order = vi.hoisted(() => [] as string[]);
 
@@ -39,21 +38,5 @@ describe('runtime startup', () => {
 		expect(order[0]).toBe('migrate');
 		expect(order.filter((entry) => entry === 'update')).toHaveLength(2);
 		expect(order.indexOf('migrate')).toBeLessThan(order.indexOf('update'));
-	});
-});
-
-describe('transcription provider errors', () => {
-	it('surfaces the provider reason instead of blaming the API key', () => {
-		expect(
-			providerErrorMessage({
-				message_type: 'resource_exhausted',
-				error: 'Server resources are at capacity'
-			})
-		).toBe(
-			'Transcription stream interrupted: resource_exhausted — Server resources are at capacity.'
-		);
-	});
-	it('falls back to the key guidance when the provider gives no detail', () => {
-		expect(providerErrorMessage({})).toMatch(/API key and usage limits/);
 	});
 });

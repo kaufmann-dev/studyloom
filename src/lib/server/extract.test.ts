@@ -2,14 +2,7 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-	prepareSource,
-	sniff,
-	sniffFile,
-	splitPages,
-	textSections,
-	transcriptChunk
-} from './extract';
+import { prepareSource, sniff, sniffFile, textSections } from './extract';
 
 /** A minimal stored (uncompressed) ZIP archive with the given entries, in order. */
 function zip(entries: [name: string, content: string][]) {
@@ -104,25 +97,22 @@ describe('file sniffing', () => {
 	});
 });
 
-describe('document units', () => {
-	it('splits pdftotext output into pages', () => {
-		expect(splitPages('One\fTwo\f')).toEqual(['One', 'Two']);
-		expect(splitPages('One\f\f')).toEqual(['One', '']);
-		expect(splitPages('Only')).toEqual(['Only']);
-	});
-	it('locates transcript turns by their time span', () => {
-		expect(
-			transcriptChunk({ startMs: 0, endMs: 4200, speaker: 'Speaker 1', text: 'Hello.' })
-		).toEqual({
-			locator: 'time:0-4200',
-			kind: 'text',
-			text: '[Speaker 1] Hello.'
-		});
-		expect(transcriptChunk({ startMs: 5, endMs: 9, speaker: null, text: 'Hi.' }).text).toBe('Hi.');
-	});
-});
-
 describe('text sections', () => {
+	it('keeps whole paragraphs together in citable parts', () => {
+		const paragraph = (word: string) => `${word} `.repeat(300).trim();
+		const sections = textSections(
+			`${paragraph('alpha')}\r\n\r\n${paragraph('beta')}\n \n${paragraph('gamma')}`
+		);
+		expect(sections.map((s) => s.locator)).toEqual(['part:1', 'part:2']);
+		expect(sections[0].text).toBe(`${paragraph('alpha')}\n\n${paragraph('beta')}`);
+		expect(sections[1].text).toBe(paragraph('gamma'));
+	});
+	it('cuts an overlong paragraph at a word boundary and drops blank lines', () => {
+		const sections = textSections(`\n\n${'word '.repeat(2000)}\n\n`);
+		expect(sections.length).toBe(3);
+		expect(sections.every((s) => s.text.length <= 4000 && !s.text.startsWith(' '))).toBe(true);
+		expect(sections.map((s) => s.text).join(' ')).toBe('word '.repeat(2000).trim());
+	});
 	it('cuts long paragraphs at line breaks so rows stay whole', () => {
 		const rows = Array.from({ length: 200 }, (_, i) => `row ${i},${'x'.repeat(40)}`);
 		const sections = textSections(rows.join('\n'));

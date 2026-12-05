@@ -20,6 +20,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Orphaned files', () => {
 		const { data } = environment;
 		const [project] = await db().insert(projects).values({ name: 'Files' }).returning();
 		try {
+			// Before any data folder exists there is nothing to remove.
+			await expect(removeOrphanFiles()).resolves.toBeUndefined();
 			const [output] = await db()
 				.insert(outputs)
 				.values({
@@ -53,15 +55,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Orphaned files', () => {
 			expect(await Promise.all(folders.map(exists))).toEqual([true, true, false, false, true]);
 		} finally {
 			await db().delete(projects).where(eq(projects.id, project.id));
-			await closeDatabase();
-			await environment.restore();
-		}
-	});
-	it('does nothing when the data folders do not exist yet', async () => {
-		const environment = await useTestDatabase('orphans-empty');
-		try {
-			await expect(removeOrphanFiles()).resolves.toBeUndefined();
-		} finally {
 			await closeDatabase();
 			await environment.restore();
 		}

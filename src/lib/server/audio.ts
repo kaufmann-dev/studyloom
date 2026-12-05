@@ -56,7 +56,7 @@ export function stripHeaderFrames(data: Buffer) {
 	return Buffer.concat(kept);
 }
 /** A part's frames without its tag and header frames, ready to follow other parts. */
-export const mp3Body = (part: Buffer) => stripHeaderFrames(stripId3(part));
+const mp3Body = (part: Buffer) => stripHeaderFrames(stripId3(part));
 /**
  * Joins MP3 part files into one file: constant-bitrate frames play back to back, so parts join
  * byte for byte, with silence after a part where `pauseAfterMs` asks for it. Parts are read one

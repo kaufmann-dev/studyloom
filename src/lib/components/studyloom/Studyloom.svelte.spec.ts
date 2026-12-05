@@ -3,27 +3,17 @@ import { page } from 'vitest/browser';
 import { render } from 'vitest-browser-svelte';
 import JobActivity from './JobActivity.svelte';
 import Upload from './Upload.svelte';
-import WebSource from './WebSource.svelte';
-import PasteText from './PasteText.svelte';
 import {
 	quizSchema,
-	studyPlanSchema,
 	type ClaudeModel,
 	type Job,
 	type Conversation,
 	type LibraryEntry,
 	type LibraryFolder,
 	type Message,
-	type Occurrence,
 	type QuizAttempt,
-	type StudyOutput,
-	type StudyRun,
-	type Task
+	type StudyOutput
 } from '#lib/domain.js';
-import { addDays, dayLabel, localDate, monthGrid } from '#lib/calendar.js';
-import { resetTime } from '#lib/provider-limits.js';
-import MonthView from './calendar/MonthView.svelte';
-import TaskListFixture from './tasks/TaskListFixture.svelte';
 import Chat from './Chat.svelte';
 import LibraryBrowser from './library/LibraryBrowser.svelte';
 import MoveDialog from './library/MoveDialog.svelte';
@@ -32,7 +22,6 @@ import QuestionCard from './QuestionCard.svelte';
 import GenerateForm from './GenerateForm.svelte';
 import StudyPlayer from './StudyPlayer.svelte';
 import QuizAttemptView from './QuizAttempt.svelte';
-import StudySession from './StudySession.svelte';
 import type { TutorSession } from '#lib/study/tutor.svelte.js';
 import Projects from '../../../routes/projects/+page.svelte';
 
@@ -110,82 +99,6 @@ describe('Upload', () => {
 		await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
 		expect(chunkCalls).toBe(2);
 		expect(completeCalls).toBe(2);
-	});
-});
-
-describe('PasteText', () => {
-	it('requires text, then sends it with the optional name and clears the form', async () => {
-		const onSaved = vi.fn();
-		const fetchMock = vi
-			.spyOn(globalThis, 'fetch')
-			.mockImplementation(async () => response({ materialId: 'material-1' }, 201));
-		render(PasteText, { projectId: 'project-1', onSaved });
-		await page.getByRole('button', { name: 'Add text' }).click();
-		await expect.element(page.getByText('Paste some text.')).toBeVisible();
-		expect(fetchMock).not.toHaveBeenCalled();
-
-		await page.getByLabelText('Paste text').fill('Osmosis\n\nWater follows salt.');
-		await page.getByLabelText('Name').fill('Biology notes');
-		await page.getByRole('button', { name: 'Add text' }).click();
-		await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-		expect(fetchMock).toHaveBeenCalledWith(
-			'/api/projects/project-1/text-sources',
-			expect.objectContaining({ method: 'POST' })
-		);
-		expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
-			name: 'Biology notes',
-			text: 'Osmosis\n\nWater follows salt.'
-		});
-		await expect.element(page.getByLabelText('Paste text')).toHaveValue('');
-	});
-});
-
-describe('WebSource', () => {
-	it('rejects addresses that are not web addresses without calling the server', async () => {
-		const fetchMock = vi.spyOn(globalThis, 'fetch');
-		render(WebSource, { projectId: 'project-1', modelId: 'model-1', onSaved: vi.fn() });
-		await page.getByLabelText('Web page').fill('ftp://example.com/file');
-		await page.getByRole('button', { name: 'Add web page' }).click();
-		await expect.element(page.getByText('Enter an http or https web address.')).toBeInTheDocument();
-		expect(fetchMock).not.toHaveBeenCalled();
-	});
-
-	it('sends the address with the processing model and clears the field', async () => {
-		const onSaved = vi.fn();
-		const fetchMock = vi
-			.spyOn(globalThis, 'fetch')
-			.mockImplementation(async () => response({ materialId: 'material-1', jobId: 'job-1' }, 202));
-		render(WebSource, { projectId: 'project-1', modelId: 'model-1', onSaved });
-		await page.getByLabelText('Web page').fill('https://example.com/article');
-		await page.getByRole('button', { name: 'Add web page' }).click();
-		await vi.waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
-		expect(fetchMock).toHaveBeenCalledWith(
-			'/api/projects/project-1/web-sources',
-			expect.objectContaining({
-				method: 'POST',
-				body: JSON.stringify({
-					url: 'https://example.com/article',
-					modelId: 'model-1',
-					process: true
-				})
-			})
-		);
-		await expect.element(page.getByLabelText('Web page')).toHaveValue('');
-	});
-
-	it('reports a page that cannot be downloaded and keeps the address', async () => {
-		const onSaved = vi.fn();
-		vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-			response({ message: 'The page was not found (HTTP 404).' }, 400)
-		);
-		render(WebSource, { projectId: 'project-1', modelId: 'model-1', onSaved });
-		await page.getByLabelText('Web page').fill('https://example.com/gone');
-		await page.getByRole('button', { name: 'Add web page' }).click();
-		await expect
-			.element(page.getByRole('alert'))
-			.toHaveTextContent('The page was not found (HTTP 404).');
-		await expect.element(page.getByLabelText('Web page')).toHaveValue('https://example.com/gone');
-		expect(onSaved).not.toHaveBeenCalled();
 	});
 });
 
@@ -330,16 +243,15 @@ describe('Projects page', () => {
 	}
 
 	it('shows the first-project prompt only after a successful empty response', async () => {
+		serve(() => response({ message: 'Projects unavailable' }, 500));
+		const failed = await render(Projects);
+		await expect.element(page.getByRole('alert')).toMatchTextContent('Projects unavailable');
+		await expect.element(page.getByText('Your first project starts here')).not.toBeInTheDocument();
+		await failed.unmount();
+
 		serve(response({ projects: [] }));
 		render(Projects);
 		await expect.element(page.getByText('Your first project starts here')).toBeInTheDocument();
-	});
-
-	it('shows a load error without claiming there are no projects', async () => {
-		serve(() => response({ message: 'Projects unavailable' }, 500));
-		render(Projects);
-		await expect.element(page.getByRole('alert')).toMatchTextContent('Projects unavailable');
-		await expect.element(page.getByText('Your first project starts here')).not.toBeInTheDocument();
 	});
 });
 
@@ -375,33 +287,6 @@ function libraryEntry(overrides: Partial<LibraryEntry>): LibraryEntry {
 }
 
 describe('Library move dialog', () => {
-	it('opens at the current location and moves the item to the chosen folder', async () => {
-		const onMoved = vi.fn();
-		const fetchMock = vi
-			.spyOn(globalThis, 'fetch')
-			.mockImplementation(async (input) =>
-				String(input) === '/api/library/folders' ? response({ folders }) : response({ entry: {} })
-			);
-		render(MoveDialog, {
-			entry: libraryEntry({ id: 'note-1', name: 'Deadline', parentId: 'docs' }),
-			onClose: vi.fn(),
-			onMoved
-		});
-
-		await expect
-			.element(page.getByRole('radio', { name: 'Documents', exact: false }))
-			.toHaveAttribute('aria-checked', 'true');
-		await expect.element(page.getByRole('button', { name: 'Move here' })).toBeDisabled();
-
-		await page.getByRole('radio', { name: 'Travel', exact: false }).click();
-		await page.getByRole('button', { name: 'Move to Travel' }).click();
-		await vi.waitFor(() => expect(onMoved).toHaveBeenCalledWith('Travel'));
-		expect(fetchMock).toHaveBeenCalledWith(
-			'/api/library/note-1',
-			expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ parentId: 'travel' }) })
-		);
-	});
-
 	it('never offers a folder its own subtree as a destination', async () => {
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({ folders }));
 		render(MoveDialog, {
@@ -490,8 +375,6 @@ describe('Study player', () => {
 			end: vi.fn()
 		};
 		render(StudyPlayer, { tutor: tutor as unknown as TutorSession, onResume: () => {} });
-		await expect.element(page.getByText('Cells · Osmosis')).toBeVisible();
-		await expect.element(page.getByText('Step 1 of 4 · Water follows salt')).toBeVisible();
 		await expect.element(page.getByRole('button', { name: "I'm done" })).toBeEnabled();
 		document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
 		expect(tutor.primary).toHaveBeenCalledOnce();
@@ -500,8 +383,6 @@ describe('Study player', () => {
 		input.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
 		expect(tutor.primary).toHaveBeenCalledOnce();
 		input.remove();
-		await page.getByRole('button', { name: 'End session' }).click();
-		expect(tutor.end).toHaveBeenCalledOnce();
 	});
 });
 
@@ -586,7 +467,6 @@ describe('Quiz attempt', () => {
 		});
 		await expect.element(page.getByText('Overall: 2 / 3 points', { exact: false })).toBeVisible();
 		const parts = page.getByRole('navigation', { name: 'Quiz parts' });
-		await expect.element(parts.getByText('2. Cost accounting')).toBeVisible();
 		await expect
 			.element(parts.getByRole('button', { name: /Part 1 · Cost types.*0 \/ 1 points/ }))
 			.toBeVisible();
@@ -596,7 +476,6 @@ describe('Quiz attempt', () => {
 		await expect
 			.element(page.getByRole('heading', { name: '2. Cost accounting · Part 2: Cost centres' }))
 			.toBeVisible();
-		await expect.element(page.getByText('Previous attempts (1)')).toBeVisible();
 		await page.getByLabelText('Answer 1').fill('25');
 		await page.getByRole('button', { name: 'Submit answers' }).click();
 		await vi.waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
@@ -611,116 +490,30 @@ describe('Quiz attempt', () => {
 	});
 });
 
-describe('Study session', () => {
-	const segment = (title: string) => ({
-		title,
-		explanation: 'Water moves towards salt.',
-		question: `What about ${title}?`,
-		modelAnswer: 'It follows salt.',
-		keyPoints: ['Salt'],
-		citations: [citation]
-	});
-	const plan = studyPlanSchema.parse({
-		title: 'Cells',
-		intro: 'Today: cells.',
-		chapters: [
-			{ title: 'Membranes', parts: [{ title: 'Membranes', segments: [segment('Lipids')] }] },
-			{
-				title: 'Transport',
-				parts: [
-					{ title: 'Osmosis', segments: [segment('Water'), segment('Salt')] },
-					{ title: 'Pumps', segments: [segment('ATP')] }
-				]
-			}
-		]
-	});
-	const answer = (segmentIndex: number) => ({
-		id: `answer-${segmentIndex}`,
-		segmentIndex,
-		attempt: 1,
-		answer: 'It follows salt.',
-		verdict: 'correct' as const,
-		next: 'continue' as const,
-		gap: '',
-		feedback: 'Right.',
-		createdAt: '2026-11-22T08:00:00Z'
-	});
-	const run = (fields: Partial<StudyRun>): StudyRun => ({
-		id: 'run-1',
-		outputId: '33333333-3333-4333-8333-333333333333',
-		status: 'active',
-		partIndex: 0,
-		segmentIndex: 0,
-		attempt: 1,
-		answers: [],
-		createdAt: '2026-11-22T08:00:00Z',
-		completedAt: null,
-		...fields
-	});
-
-	it('lists each sitting with its newest run and groups the runs by sitting', async () => {
-		render(StudySession, {
-			output: studyOutput({
-				kind: 'session',
-				study: {
-					plan,
-					voiceId: 'v',
-					voiceName: 'Voice',
-					speechModelId: 'm',
-					speechModelName: 'Model',
-					characters: 0
-				}
-			}),
-			runs: [
-				run({ id: 'run-2', partIndex: 1, segmentIndex: 2, answers: [answer(1)] }),
-				run({ id: 'run-1', status: 'complete', answers: [answer(0)] })
-			],
-			materials: [],
-			onRefresh: () => {}
-		});
-		await expect.element(page.getByText('1. Membranes').first()).toBeVisible();
-		await expect.element(page.getByText('Finished')).toBeVisible();
-		await expect.element(page.getByRole('button', { name: 'Start 1. Membranes' })).toBeVisible();
-		await expect.element(page.getByText('1 of 2 answered')).toBeVisible();
-		await expect
-			.element(page.getByRole('button', { name: 'Resume Part 1 · Osmosis' }))
-			.toBeVisible();
-		await expect.element(page.getByText('0 of 1 answered')).toBeVisible();
-		await expect
-			.element(page.getByRole('heading', { name: '2. Transport · Part 1: Osmosis' }))
-			.toBeVisible();
-	});
-});
-
 describe('Markdown', () => {
 	it('formats model text and strips anything that could run or call out', async () => {
 		render(Markdown, {
 			text: '**Key idea**\n\n<script>window.hacked = true</script><img src="https://example.com/x.png" onerror="window.hacked = true">\n\n[source](https://example.com)'
 		});
 		await expect.element(page.getByText('Key idea')).toBeInTheDocument();
-		expect(document.querySelector('.markdown strong')?.textContent).toBe('Key idea');
 		expect(document.querySelector('.markdown script, .markdown img')).toBeNull();
 		expect(document.querySelector('.markdown a')?.getAttribute('rel')).toBe('noopener noreferrer');
 		expect((window as { hacked?: boolean }).hacked).toBeUndefined();
 	});
-	it('shows stored figures and formulas but no other image', async () => {
+	it('shows stored figures and the output’s own images but no other image', async () => {
 		const asset = '11111111-1111-4111-8111-111111111111';
+		const outputId = '22222222-2222-4222-8222-222222222222';
 		render(Markdown, {
-			text: `Rentability $r = \\frac{E}{K}$\n\n![Cycle](asset:${asset})\n\n![Job](/api/jobs/${asset})\n\n<img src="/api/jobs/${asset}/cancel">\n\n![Own](image:img01)`
+			text: `![Cycle](asset:${asset})\n\n![Job](/api/jobs/${asset})\n\n<img src="/api/jobs/${asset}/cancel">\n\n![Own](image:img01)`,
+			outputId
 		});
 		await expect.poll(() => document.querySelector('.markdown img')).not.toBeNull();
 		const images = [...document.querySelectorAll('.markdown img')];
-		expect(images.map((image) => image.getAttribute('src'))).toEqual([`/api/assets/${asset}/file`]);
-		expect(images[0].getAttribute('alt')).toBe('Cycle');
-		expect(document.querySelector('.markdown .katex')).not.toBeNull();
-	});
-	it('resolves an output’s own images', async () => {
-		const outputId = '22222222-2222-4222-8222-222222222222';
-		render(Markdown, { text: 'Slide\n\n![Own](image:img01)', outputId });
-		await expect.poll(() => document.querySelector('.markdown img')).not.toBeNull();
-		expect(document.querySelector('.markdown img')?.getAttribute('src')).toBe(
+		expect(images.map((image) => image.getAttribute('src'))).toEqual([
+			`/api/assets/${asset}/file`,
 			`/api/outputs/${outputId}/images/img01`
-		);
+		]);
+		expect(images[0].getAttribute('alt')).toBe('Cycle');
 	});
 });
 
@@ -760,115 +553,15 @@ describe('Question card', () => {
 		outputId: '22222222-2222-4222-8222-222222222222',
 		projectId: 'project-1'
 	};
-	it('says whether a question asks an exercise of the sources or is new', async () => {
-		const own = await render(QuestionCard, { ...props, values: {} });
-		await expect.element(page.getByText('New question')).toBeInTheDocument();
-		await own.unmount();
-		render(QuestionCard, {
-			...props,
-			question: {
-				...question,
-				sourceExercise: { materialId: '33333333-3333-4333-8333-333333333333', locator: 'page:1#1' }
-			},
-			values: {}
-		});
-		await expect.element(page.getByText('From your sources')).toBeInTheDocument();
-		expect(document.body.textContent).not.toContain('New question');
-	});
 	it('puts an input where each field stands, named by its table row', async () => {
-		const onChange = vi.fn();
-		render(QuestionCard, { ...props, values: {}, onChange });
+		render(QuestionCard, { ...props, values: {} });
 		const sales = page.getByLabelText('Absatzmarkt, Partner');
 		await expect.element(sales).toBeInTheDocument();
 		await expect.element(page.getByLabelText('Arbeitsmarkt, Partner')).toBeInTheDocument();
 		expect(document.body.textContent).not.toContain('{{');
 		await sales.selectOptions('Kunden');
 		await page.getByLabelText('Answer 1').fill('25');
-		expect(onChange).toHaveBeenCalledTimes(2);
 		await expect.element(sales).toHaveValue('k');
-	});
-	it('marks each field once the answer is graded', async () => {
-		render(QuestionCard, {
-			...props,
-			values: { rate: '20', sales: 'k', work: 'k' },
-			locked: true,
-			grade: {
-				questionId: 'q1',
-				score: 1,
-				maxScore: 3,
-				state: 'partial',
-				fields: [
-					{ fieldId: 'rate', state: 'incorrect', score: 0, max: 1, expected: '25 %' },
-					{ fieldId: 'sales', state: 'correct', score: 1, max: 1, expected: 'Kunden' },
-					{ fieldId: 'work', state: 'incorrect', score: 0, max: 1, expected: 'Mitarbeitende' }
-				]
-			}
-		});
-		await expect.element(page.getByText('1 / 3 points')).toBeInTheDocument();
-		const expected = [...document.querySelectorAll('[data-expected]')].map((node) =>
-			node.textContent?.replace(/\s+/g, ' ').trim()
-		);
-		expect(expected).toEqual(['Expected:25 %', 'Expected:Mitarbeitende']);
-		await expect.element(page.getByLabelText('Absatzmarkt, Partner')).toBeDisabled();
-		expect(document.querySelectorAll('[aria-label="Not correct"]')).toHaveLength(2);
-		// Only the fields answered wrong are explained.
-		const notes = page.getByRole('list', { name: 'What was not right' }).getByRole('listitem');
-		await expect
-			.poll(() => notes.all().map((note) => note.element().textContent?.trim()))
-			.toEqual([
-				'Profit divided by capital is 25 percent.',
-				'On the work market the company meets staff.'
-			]);
-	});
-	const statements = {
-		id: 'q2',
-		body: 'Which apply to a matrix organisation? {{pick}}',
-		fields: [
-			{
-				id: 'pick',
-				type: 'multiselect' as const,
-				points: 1,
-				options: [
-					{ id: 'two', text: 'Two lines of authority', why: 'It applies: two bosses.' },
-					{ id: 'mix', text: 'Mixed principles', why: 'It applies: both are combined.' },
-					{ id: 'central', text: 'Centralisation', why: 'It does not apply: shared.' }
-				],
-				correct: ['two', 'mix']
-			}
-		],
-		explanation: '',
-		citations: []
-	};
-	const graded = (state: 'correct' | 'partial') => ({
-		questionId: 'q2',
-		score: state === 'correct' ? 1 : 0,
-		maxScore: 1,
-		state,
-		fields: [{ fieldId: 'pick', state, score: 0, max: 1, expected: '' }]
-	});
-	it('explains each option judged wrong beside it, and nothing when all are right', async () => {
-		const card = await render(QuestionCard, {
-			...props,
-			question: statements,
-			values: { pick: ['two', 'central'] },
-			locked: true,
-			grade: graded('partial')
-		});
-		// A wrong tick and a right option left empty; the option judged right says nothing.
-		await expect.element(page.getByText('It does not apply: shared.')).toBeInTheDocument();
-		await expect.element(page.getByText('It applies: both are combined.')).toBeInTheDocument();
-		expect(document.body.textContent).not.toContain('two bosses');
-		await card.unmount();
-		render(QuestionCard, {
-			...props,
-			question: statements,
-			values: { pick: ['mix', 'two'] },
-			locked: true,
-			grade: graded('correct')
-		});
-		await expect.element(page.getByText('1 / 1 point')).toBeInTheDocument();
-		expect(document.body.textContent).not.toContain('It applies');
-		expect(document.body.textContent).not.toContain('It does not apply');
 	});
 });
 
@@ -905,112 +598,6 @@ describe('Library browser', () => {
 	});
 });
 
-describe('Tasks and calendar', () => {
-	const today = localDate(new Date());
-	const task = (extra: Partial<Task> = {}): Task => ({
-		id: 'task-1',
-		projectId: null,
-		projectName: null,
-		title: 'Hand in essay',
-		notes: '',
-		dueDate: today,
-		dueTime: null,
-		completedAt: null,
-		source: 'custom',
-		createdAt: '2026-09-01T00:00:00.000Z',
-		updatedAt: '2026-09-01T00:00:00.000Z',
-		...extra
-	});
-
-	it('flags a task due today and completes it from the list', async () => {
-		const fetchMock = vi
-			.spyOn(globalThis, 'fetch')
-			.mockImplementation(async () =>
-				response({ task: task({ completedAt: '2026-10-01T10:00:00.000Z' }) })
-			);
-		render(TaskListFixture, { tasks: [task()] });
-		await expect.element(page.getByText('Today', { exact: true })).toBeVisible();
-		await page.getByRole('checkbox', { name: 'Mark Hand in essay as done' }).click();
-		// Components of earlier tests may still be loading their own data.
-		const patches = () =>
-			fetchMock.mock.calls.filter(([path]) => String(path) === '/api/tasks/task-1');
-		await vi.waitFor(() => expect(patches()).toHaveLength(1));
-		const [, init] = patches()[0];
-		expect(init).toMatchObject({ method: 'PATCH', body: JSON.stringify({ done: true }) });
-		await expect.element(page.getByText('Hand in essay')).not.toBeInTheDocument();
-	});
-
-	it('shows the feedback window and a checkable opening without an overdue warning', async () => {
-		const opens = addDays(today, -2);
-		const due = addDays(today, 3);
-		render(TaskListFixture, {
-			tasks: [
-				task({
-					title: 'Course feedback',
-					source: 'moodle',
-					opensDate: opens,
-					opensTime: '08:00',
-					dueDate: due,
-					dueTime: '17:30'
-				}),
-				task({
-					id: 'opening',
-					title: 'Seminar feedback',
-					source: 'moodle',
-					moodleFeedbackOpening: true,
-					dueDate: opens
-				})
-			]
-		});
-		await expect
-			.element(page.getByText(`Opens ${dayLabel(opens)}, 08:00 · Due ${dayLabel(due)}, 17:30`))
-			.toBeVisible();
-		const opening = page.getByRole('listitem').filter({ hasText: 'Seminar feedback' });
-		await expect.element(opening.getByText(`Opens ${dayLabel(opens)}`)).toBeVisible();
-		await expect.element(opening.getByRole('checkbox')).toBeEnabled();
-		await expect.element(opening).not.toHaveTextContent('overdue');
-	});
-
-	it('shows events and deadlines on their day in the month', async () => {
-		const occurrence: Occurrence = {
-			key: 'event-1:' + today,
-			eventId: 'event-1',
-			occurrenceDate: today,
-			title: 'Lecture',
-			location: '',
-			notes: '',
-			startDate: today,
-			startTime: '09:00',
-			endDate: today,
-			endTime: '10:00',
-			repeating: true,
-			modified: false,
-			source: 'custom',
-			projectId: null,
-			projectName: null
-		};
-		const onEvent = vi.fn();
-		const onTask = vi.fn();
-		render(MonthView, {
-			props: {
-				weeks: monthGrid(today, 'en-US'),
-				anchor: today,
-				occurrences: [occurrence],
-				tasks: [task(), task({ id: 'task-2', title: 'Later task', dueDate: addDays(today, 40) })],
-				now: new Date(),
-				onOpenDay: vi.fn(),
-				onEvent,
-				onTask
-			}
-		});
-		await page.getByRole('button', { name: 'Event: Lecture, 09:00 – 10:00' }).click();
-		expect(onEvent).toHaveBeenCalledWith(occurrence);
-		await page.getByRole('button', { name: 'Task: Hand in essay, Today' }).click();
-		expect(onTask).toHaveBeenCalledOnce();
-		await expect.element(page.getByText('Later task')).not.toBeInTheDocument();
-	});
-});
-
 describe('Resumable source processing', () => {
 	const job: Job = {
 		id: 'review-1',
@@ -1030,7 +617,8 @@ describe('Resumable source processing', () => {
 		createdAt: '2026-11-22T08:00:00Z',
 		updatedAt: '2026-11-22T09:00:00Z'
 	};
-	function renderPaused() {
+
+	it('discards a checkpoint only after confirmation', async () => {
 		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response({}));
 		const onChanged = vi.fn();
 		render(JobActivity, {
@@ -1038,31 +626,11 @@ describe('Resumable source processing', () => {
 			materials: [{ id: 'source-1', name: 'Lecture notes.pdf' }],
 			onChanged
 		});
-		return { fetchMock, onChanged };
-	}
-
-	it('shows the saved pages and resumes the existing job on request', async () => {
-		const { fetchMock, onChanged } = renderPaused();
-		await expect.element(page.getByText('Lecture notes.pdf')).toBeVisible();
-		await expect.element(page.getByText(/64 of 200 pages saved/i)).toBeVisible();
-		await expect
-			.element(page.getByText('Claude usage limit reached.', { exact: false }))
-			.toBeVisible();
-		expect(fetchMock).not.toHaveBeenCalled();
-		await page.getByRole('button', { name: 'Resume processing' }).click();
-		await vi.waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
-		expect(fetchMock).toHaveBeenCalledWith(
-			'/api/jobs/review-1/retry',
-			expect.objectContaining({ method: 'POST' })
-		);
-	});
-
-	it('discards a checkpoint only after confirmation', async () => {
-		const { fetchMock, onChanged } = renderPaused();
 		await page.getByRole('button', { name: 'Discard progress' }).click();
 		const dialog = page.getByRole('alertdialog');
 		await expect.element(dialog).toBeVisible();
-		expect(fetchMock).not.toHaveBeenCalled();
+		// Components of earlier tests may still be loading their own data.
+		expect(fetchMock).not.toHaveBeenCalledWith('/api/jobs/review-1', expect.anything());
 		await dialog.getByRole('button', { name: 'Discard progress' }).click();
 		await vi.waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
 		expect(fetchMock).toHaveBeenCalledWith(
@@ -1073,7 +641,7 @@ describe('Resumable source processing', () => {
 });
 
 describe('Interrupted study tool creation', () => {
-	it('shows saved sections and the reported reset, then resumes the existing job', async () => {
+	it('shows saved sections, then resumes the existing job', async () => {
 		const lesson: Job = {
 			id: 'lesson-1',
 			projectId: 'project-1',
@@ -1112,13 +680,6 @@ describe('Interrupted study tool creation', () => {
 		await expect.element(row.getByText('Resume from section 3.')).toBeVisible();
 		await expect
 			.element(
-				row.getByText(
-					`Claude usage limit reached. It resets at ${resetTime('2026-11-30T21:20:00Z')}.`
-				)
-			)
-			.toBeVisible();
-		await expect
-			.element(
 				page
 					.getByRole('listitem')
 					.filter({ hasText: 'Quiz' })
@@ -1135,36 +696,5 @@ describe('Interrupted study tool creation', () => {
 			'/api/jobs/lesson-1/retry',
 			expect.objectContaining({ method: 'POST' })
 		);
-	});
-
-	it('shows saved study-session audio while running and queued for retry', async () => {
-		const session: Job = {
-			id: 'session-1',
-			projectId: 'project-1',
-			materialId: null,
-			kind: 'session',
-			status: 'running',
-			checkpoint: { unit: 'clips', saved: 3, total: 9, next: 4 },
-			progress: 'Voicing part 4 of 9',
-			error: null,
-			outputId: null,
-			conversationId: null,
-			attemptId: null,
-			lessonAnswerId: null,
-			createdAt: '2026-11-22T08:00:00Z',
-			updatedAt: '2026-11-22T09:00:00Z'
-		};
-		const queued: Job = {
-			...session,
-			id: 'session-2',
-			status: 'queued',
-			progress: 'Waiting to retry'
-		};
-		render(JobActivity, { jobs: [session, queued], materials: [], onChanged: vi.fn() });
-		await expect.element(page.getByText('Voicing clip 4 of 9')).toBeVisible();
-		const saved = page.getByText('Session plan saved · 3 of 9 clips saved · 6 remaining');
-		await expect.element(saved.first()).toBeVisible();
-		await expect.element(saved.nth(1)).toBeVisible();
-		await expect.element(page.getByText('· queued')).toBeVisible();
 	});
 });

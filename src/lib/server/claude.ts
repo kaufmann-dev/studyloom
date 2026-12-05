@@ -204,7 +204,7 @@ async function attempt(run: () => Promise<ToolResult>): Promise<ToolResult> {
 		return { ...text(message.slice(0, 8000)), isError: true };
 	}
 }
-export function boundedOutput(output: string) {
+function boundedOutput(output: string) {
 	return output.length > TOOL_OUTPUT_CHARS
 		? `${output.slice(0, TOOL_OUTPUT_CHARS)}\n[Output cut off after ${TOOL_OUTPUT_CHARS} characters. Write long output to a file and read it in parts.]`
 		: output;
@@ -296,8 +296,8 @@ interface RunState {
 	assistantError?: SDKAssistantMessageError;
 	stderr: string;
 }
-/** The reset as a date; the SDK reports epoch seconds, older versions milliseconds. */
-const resetDate = (until: number) => new Date(until < 1e12 ? until * 1000 : until);
+/** The reset as a date; the SDK reports epoch seconds. */
+const resetDate = (until: number) => new Date(until * 1000);
 const resetTime = (until: number) => resetDate(until).toISOString().slice(0, 16).replace('T', ' ');
 /** A run that ended without a result although another run of the same task may well succeed. */
 export class ClaudeRunFailed extends Error {}

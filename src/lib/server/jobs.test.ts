@@ -17,11 +17,6 @@ beforeEach(() => {
 });
 
 describe('missing artifact diagnostics', () => {
-	it('keeps the artifact error actionable when there is no model output', () => {
-		expect(missingArtifactError('extracted.json', { text: '', stderr: '' }).message).toBe(
-			'Claude completed without writing extracted.json. Retry this job.'
-		);
-	});
 	it('attaches the model output and stderr tail to the artifact error', () => {
 		expect(
 			missingArtifactError('extracted.json', {

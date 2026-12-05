@@ -169,7 +169,7 @@ export function transcriptChunk(turn: {
 }
 
 /** pdftotext ends every page with a form feed. */
-export function splitPages(text: string) {
+function splitPages(text: string) {
 	const pages = text.split('\f');
 	if (text.endsWith('\f')) pages.pop();
 	return pages;

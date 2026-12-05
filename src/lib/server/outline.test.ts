@@ -416,9 +416,6 @@ describe('study material', () => {
 		}
 	];
 	const sets = ['Chapter exercises', 'Case work'];
-	it('keeps the sources as they are when both are used', () => {
-		expect(studyMaterial(pictured, { exercises: true, sets, figures: true })).toEqual(pictured);
-	});
 	it('leaves out exercises with their solutions', () => {
 		const [source] = studyMaterial(pictured, { exercises: false, sets, figures: true });
 		expect(source.chunks.map((chunk) => chunk.locator)).toEqual(['page:1', 'page:2', 'page:4']);

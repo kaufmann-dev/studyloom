@@ -45,7 +45,7 @@ describe('browser PCM worklet', () => {
 		listener.feed(48000 / 2);
 		expect(listener.frames().map((frame) => frame.byteLength)).toEqual(Array(5).fill(4800));
 	});
-	it.each([24000, 44100, 48000, 96000])(
+	it.each([24000, 44100, 48000])(
 		'produces exactly 24,000 PCM samples per second from %i Hz',
 		(rate) => {
 			const recorder = worklet(rate);

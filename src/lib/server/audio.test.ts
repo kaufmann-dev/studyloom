@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	firstFrameHeader,
 	joinMp3,
-	mp3Body,
 	mp3DurationMs,
 	silenceMp3,
 	stripHeaderFrames,
@@ -32,14 +31,6 @@ describe('MP3 assembly', () => {
 	it('leaves untagged audio and short buffers alone', () => {
 		expect(stripId3(frames(0xff))).toEqual(frames(0xff));
 		expect(stripId3(Buffer.from('ID3'))).toEqual(Buffer.from('ID3'));
-	});
-	it('takes a part without its tag', () => {
-		expect(mp3Body(Buffer.concat([id3(Buffer.alloc(5)), frames(1)]))).toEqual(frames(1));
-		expect(mp3Body(frames(2))).toEqual(frames(2));
-	});
-	it('derives the duration from the constant 128 kbps bitrate', () => {
-		expect(mp3DurationMs(16_000)).toBe(1000);
-		expect(mp3DurationMs(0)).toBe(0);
 	});
 });
 

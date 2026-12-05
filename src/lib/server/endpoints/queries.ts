@@ -22,8 +22,8 @@ export const jobIsInterrupted = inArray(t.jobs.status, ['paused', 'failed', 'can
 export const JOBS_WITH_FILES = ['audio', 'session', 'quiz', 'lesson'] as const;
 /**
  * Removes the folders under DATA_DIR/audio and DATA_DIR/outputs that belong to no output and no
- * job, such as those of deleted audio summaries. The folders are listed before the ids are read,
- * and a job's row is written before its folder, so a new job's folder is never taken.
+ * job. The folders are listed before the ids are read, and a job's row is written before its
+ * folder, so a new job's folder is never taken.
  */
 export async function removeOrphanFiles() {
 	const listed = await Promise.all(

@@ -48,7 +48,7 @@ const jobLimit = (job: Job): ProviderLimitInfo | undefined =>
 		? { provider: job.limitProvider, resetsAt: job.resetsAt?.toISOString() ?? null }
 		: undefined;
 
-// Some older rows contain model output. Expose only application-owned activity labels.
+// Expose only application-owned activity labels, never model output.
 function publicActivity(job: Job) {
 	if (job.status === 'queued')
 		return ['Waiting to retry', 'Waiting to retry after restart', 'Waiting to resume'].includes(
@@ -77,7 +77,6 @@ export const publicJob = async (job: Job) => ({
 	projectId: job.projectId,
 	materialId: job.materialId,
 	kind: job.kind,
-	...(job.payload.sortOnly === true && { sortOnly: true }),
 	status: job.status,
 	progress: publicActivity(job),
 	...(job.review && { review: job.review }),

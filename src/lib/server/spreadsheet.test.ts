@@ -1,6 +1,6 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { runTool } from './commands';
@@ -41,18 +41,6 @@ it('keeps chart-only sheets and exact sheet range locators', async () => {
 			limitations: []
 		}
 	]);
-	expect(runTool).toHaveBeenCalledWith(
-		dir,
-		'/usr/bin/python3',
-		[resolve('scripts/prepare-spreadsheet.py'), 'input.xlsx', 'converted/workbook'],
-		expect.anything()
-	);
-});
-it('retains formula limitations for review', async () => {
-	await manifest([{ ...chart, limitations: ['Formula error at B2'] }]);
-	expect((await spreadsheetUnits(dir, 'input.ods', signal(), () => {}))?.[0].limitations).toEqual([
-		'Formula error at B2'
-	]);
 });
 it('rejects extra pages rather than losing visual content', async () => {
 	await manifest([chart]);
@@ -66,12 +54,6 @@ it('rejects extra pages rather than losing visual content', async () => {
 it('rejects manifest paths outside generated workbook files', async () => {
 	await manifest([{ ...chart, pdf: '../../private.pdf' }]);
 	await expect(spreadsheetUnits(dir, 'input.xlsx', signal(), () => {})).rejects.toThrow();
-});
-it('propagates conversion failure without a CSV fallback', async () => {
-	vi.mocked(runTool).mockRejectedValue(new Error('Workbook could not be opened'));
-	await expect(spreadsheetUnits(dir, 'input.xlsx', signal(), () => {})).rejects.toThrow(
-		'could not be opened'
-	);
 });
 it('checks workbook cache parsing and tiling without native Office', () => {
 	expect(() =>

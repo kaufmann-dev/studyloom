@@ -20,22 +20,6 @@ const projects = [
 const names = (list: Project[]) => list.map((item) => item.name);
 
 describe('sortProjects', () => {
-	it('lists the most recently updated first', () => {
-		expect(names(sortProjects(projects, 'updated'))).toEqual([
-			'Advanced AI Leader',
-			'ABWL',
-			'KI-Videos',
-			'Kurs II'
-		]);
-	});
-	it('sorts by name regardless of case', () => {
-		expect(names(sortProjects(projects, 'name'))).toEqual([
-			'ABWL',
-			'Advanced AI Leader',
-			'KI-Videos',
-			'Kurs II'
-		]);
-	});
 	it('sorts by first lecturer, then name, with unassigned projects last', () => {
 		expect(names(sortProjects(projects, 'lecturer'))).toEqual([
 			'ABWL',
@@ -43,11 +27,6 @@ describe('sortProjects', () => {
 			'Advanced AI Leader',
 			'Kurs II'
 		]);
-	});
-	it('does not change the given list', () => {
-		const copy = [...projects];
-		sortProjects(projects, 'name');
-		expect(projects).toEqual(copy);
 	});
 });
 

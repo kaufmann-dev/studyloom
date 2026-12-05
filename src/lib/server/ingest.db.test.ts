@@ -93,18 +93,7 @@ const sorts = (result: object) =>
 		structured: result
 	}));
 const sortedExercises = (materialId: string) =>
-	db()
-		.select({
-			set: sourceExercises.exerciseSet,
-			chapter: sourceExercises.chapter,
-			label: sourceExercises.label,
-			chunks: sourceExercises.chunks,
-			solutions: sourceExercises.solutions,
-			context: sourceExercises.context
-		})
-		.from(sourceExercises)
-		.where(eq(sourceExercises.materialId, materialId))
-		.orderBy(asc(sourceExercises.ordinal));
+	db().select().from(sourceExercises).where(eq(sourceExercises.materialId, materialId));
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 	it('stores text files directly, reviews prepared documents and leaves the rest to Claude', async () => {
@@ -163,11 +152,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			const odd = await queue(data, 'scan.xyz', 'odd');
 			vi.mocked(prepareSource).mockRejectedValueOnce(new Error('pdftotext exited with 1'));
 			writesExtraction(odd.workspace);
-			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
 			await odd.run();
-			const agentic = vi.mocked(claudeRun).mock.calls[1][0];
-			expect(agentic.prompt).toContain('choose tools yourself');
-			expect(agentic.prompt).not.toContain('prepared.json');
+			quiet.mockRestore();
 			expect((await stored(odd.material.id)).material.status).toBe('ready');
 		} finally {
 			await removeCreated();
@@ -175,7 +162,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			await environment.restore();
 		}
 	});
-	it('stores cropped figures, exercise kinds and Markdown, and replaces an earlier extraction', async () => {
+	it('stores cropped figures and exercise kinds, and replaces an earlier extraction', async () => {
 		const environment = await useTestDatabase('figures');
 		const { data } = environment;
 		const png = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(32)]);
@@ -242,19 +229,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 				{ kind: 'text', text: `The cycle:\n\n![Cycle](asset:${asset.id})` },
 				{ kind: 'exercise', text: '1. Who takes part?' }
 			]);
-			// The sort reads only the text and keeps the exercise with the text it relies on.
-			expect(vi.mocked(claudeRun).mock.calls[1][0].prompt).toContain('exercise-map.json');
-			expect(await sortedExercises(first.material.id)).toEqual([
-				{
-					set: 'Exercises',
-					chapter: 'Cycle',
-					label: 'Exercise 1',
-					chunks: ['page:1#2'],
-					solutions: [],
-					context: ['page:1#1']
-				}
-			]);
-			expect((await stored(first.material.id)).material.contentFormat).toBe('markdown');
+			expect(await sortedExercises(first.material.id)).toHaveLength(1);
 
 			// Processing the source again replaces the figure and removes the old file.
 			const [again] = await db()
@@ -290,74 +265,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			expect(await sortedExercises(first.material.id)).toHaveLength(1);
 		} finally {
 			await removeCreated();
-			await closeDatabase();
-			await environment.restore();
-		}
-	});
-	it('sorts the exercises of an extracted source again without reading it', async () => {
-		const environment = await useTestDatabase('sort-only');
-		const { material, job, workspace } = await queue(environment.data, 'script.pdf', '%PDF-1.7');
-		try {
-			await db()
-				.insert(sourceChunks)
-				.values(
-					[
-						['page:1#1', 'text', 'Case: a bakery.'],
-						['page:1#2', 'exercise', '1. Which market?'],
-						['page:2', 'exercise', '2. Explain all marked terms.'],
-						['page:9', 'solution', '1. - [x] Sales market']
-					].map(([locator, kind, text], ordinal) => ({
-						materialId: material.id,
-						ordinal,
-						locator,
-						kind: kind as 'text' | 'exercise' | 'solution',
-						text
-					}))
-				);
-			const sortOnly = {
-				...job,
-				payload: { sortOnly: true, previous: { status: 'partial', notes: 'Page 3 unreadable.' } }
-			};
-			vi.mocked(claudeRun).mockReset();
-			vi.mocked(prepareSource).mockClear();
-			sorts({
-				exercises: [
-					{
-						set: 'Exercises for the chapter',
-						chapter: 'Markets',
-						label: 'Question 1',
-						chunks: ['page:1#2'],
-						solutions: ['page:9'],
-						context: ['page:1#1']
-					}
-				],
-				text: ['page:2']
-			});
-			await ingest(sortOnly, workspace, AbortSignal.timeout(10_000), () => {});
-			expect(prepareSource).not.toHaveBeenCalled();
-			const rows = await db()
-				.select({ kind: sourceChunks.kind })
-				.from(sourceChunks)
-				.where(eq(sourceChunks.materialId, material.id))
-				.orderBy(asc(sourceChunks.ordinal));
-			expect(rows.map((row) => row.kind)).toEqual(['text', 'exercise', 'text', 'solution']);
-			expect(await sortedExercises(material.id)).toEqual([
-				{
-					set: 'Exercises for the chapter',
-					chapter: 'Markets',
-					label: 'Question 1',
-					chunks: ['page:1#2'],
-					solutions: ['page:9'],
-					context: ['page:1#1']
-				}
-			]);
-			expect(await stored(material.id)).toMatchObject({
-				material: { status: 'partial', notes: 'Page 3 unreadable.' }
-			});
-			const [done] = await db().select().from(jobs).where(eq(jobs.id, job.id));
-			expect(done.status).toBe('succeeded');
-		} finally {
-			await db().delete(projects).where(eq(projects.id, material.projectId));
 			await closeDatabase();
 			await environment.restore();
 		}
@@ -465,7 +372,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 			await environment.restore();
 		}
 	});
-	it.each(['discard', 'material', 'project'] as const)(
+	it.each(['discard', 'project'] as const)(
 		'cleans up paused review files on %s',
 		async (action) => {
 			const environment = await useTestDatabase('review-cleanup');
@@ -483,11 +390,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Source ingestion', () => {
 				await mkdir(root, { recursive: true });
 				await writeFile(join(root, 'saved'), 'saved');
 				const path =
-					action === 'discard'
-						? `/api/jobs/${job.id}`
-						: action === 'material'
-							? `/api/materials/${material.id}`
-							: `/api/projects/${material.projectId}`;
+					action === 'discard' ? `/api/jobs/${job.id}` : `/api/projects/${material.projectId}`;
 				expect((await callApi(path, { method: 'DELETE' })).status).toBe(200);
 				await expect(readdir(root)).rejects.toMatchObject({ code: 'ENOENT' });
 				if (action === 'discard') {

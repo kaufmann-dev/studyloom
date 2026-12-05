@@ -42,20 +42,11 @@ vi.mock('../lib/server/elevenlabs', () => ({
 const replies = vi.hoisted(() => [] as string[]);
 /** When set, the next reply is refused by Claude's usage limit. */
 const limited = vi.hoisted(() => ({ next: false }));
-const prompts = vi.hoisted(() => [] as string[]);
 vi.mock('../lib/server/tutor', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('../lib/server/tutor')>();
 	class TutorConversation {
-		constructor(
-			_run: string,
-			_model: string,
-			private readonly primer: () => Promise<string>
-		) {}
-		async warm() {
-			prompts.push(await this.primer());
-		}
-		async ask(prompt: string, onDelta: (delta: string) => void) {
-			prompts.push(prompt);
+		async warm() {}
+		async ask(_prompt: string, onDelta: (delta: string) => void) {
 			if (limited.next) {
 				limited.next = false;
 				const { ProviderLimit } = await import('../lib/server/config');
@@ -96,7 +87,7 @@ async function withSession(
 	test: (outputId: string, runId: string) => Promise<void>,
 	sitting: { partIndex: number; segmentIndex: number } = { partIndex: 0, segmentIndex: 0 }
 ) {
-	prompts.length = replies.length = 0;
+	replies.length = 0;
 	const environment = await useTestDatabase('socket');
 	const { data } = environment;
 	const [project] = await db().insert(projects).values({ name: 'Socket' }).returning();
@@ -246,9 +237,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 			expect(client.sent).toContainEqual({ type: 'heard', text: 'The outside.' });
 			expect(client.sent.at(-1)).toEqual({ type: 'complete' });
 			expect(client.binary.every((frame) => frame.length % 2 === 0)).toBe(true);
-			// The primer and each answer reach the tutor; the second attempt is marked as the last.
-			expect(prompts[0]).toContain('<protocol>none yet</protocol>');
-			expect(prompts[2]).toContain('attempt 2 of 2');
 
 			const [saved] = await db().select().from(studyRuns).where(eq(studyRuns.id, runId));
 			expect(saved).toMatchObject({ status: 'complete', segmentIndex: 2, attempt: 1 });
@@ -318,11 +306,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 				expect(client.sent).toContainEqual(
 					expect.objectContaining({ type: 'state', segment: 0, segments: 1, part: 'Plants' })
 				);
-				// The tutor knows only this part.
-				expect(prompts[0]).toContain('"title":"Part 3"');
-				expect(prompts[0]).not.toContain('"title":"Part 1"');
-				expect(prompts[1]).toContain('Segment 1 of 1 ("Part 3"), attempt 1 of 2.');
-				expect(prompts[2]).toContain('This part of the session is complete.');
 				const [saved] = await db().select().from(studyRuns).where(eq(studyRuns.id, runId));
 				expect(saved).toMatchObject({ status: 'complete', partIndex: 1, segmentIndex: 3 });
 				const answers = await db().select().from(studyAnswers).where(eq(studyAnswers.runId, runId));

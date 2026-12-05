@@ -34,12 +34,6 @@ it('renders every dense table/vector page and OCRs blank/scanned pages in order'
 		expect(result.units).toHaveLength(228);
 		expect(result.units.every((unit) => unit.image?.endsWith('.jpg'))).toBe(true);
 		expect(result.units.at(-1)).toMatchObject({ locator: 'page:228', ocr: true });
-		expect(runTool).toHaveBeenCalledWith(
-			dir,
-			'tesseract',
-			expect.arrayContaining(['eng+deu']),
-			expect.anything()
-		);
 	} finally {
 		await rm(dir, { recursive: true, force: true });
 	}

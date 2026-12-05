@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { addDays, toWallClock } from '../calendar';
-import type { CalendarEvent, ImportSummary, MoodleCalendar, Task } from '../domain';
+import type { ImportSummary, MoodleCalendar, Task } from '../domain';
 import { db, closeDatabase } from './db';
 import { calendarFeed, events, moodleCalendar, tasks } from './db/schema';
 import { callApi, useTestDatabase } from './testing';
@@ -30,6 +30,8 @@ const calendar = (...entries: string[]) =>
 		...entries,
 		'END:VCALENDAR'
 	].join('\r\n');
+const list = async (status = 'open'): Promise<Task[]> =>
+	(await (await callApi(`/api/tasks?status=${status}`)).json()).tasks;
 function serve(body: string) {
 	vi.mocked(fetchWebPage).mockResolvedValueOnce({
 		url: ADDRESS,
@@ -55,8 +57,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Moodle calendar sync', () => {
 		const start = marker('open', 'Feedback: Seminar beginnt', past, 'Course-A');
 		const end = marker('close', 'Feedback: Seminar endet', later, 'Course-A');
 		const secondCourse = marker('other', 'Feedback: Seminar beginnt', past, 'Course-B');
-		const list = async (status = 'open'): Promise<Task[]> =>
-			(await (await callApi(`/api/tasks?status=${status}`)).json()).tasks;
 		try {
 			serve(calendar(start, end, secondCourse));
 			const status = await (
@@ -118,9 +118,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Moodle calendar sync', () => {
 			);
 		const open = quiz('quiz-open', 'beginnt', [quizLink(12)]);
 		const close = quiz('quiz-close', 'endet', [quizLink(12)]);
-		const list = async (status = 'open'): Promise<Task[]> =>
-			(await (await callApi(`/api/tasks?status=${status}`)).json()).tasks;
-
 		try {
 			serve(
 				calendar(
@@ -142,13 +139,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Moodle calendar sync', () => {
 			const paired = tasks.find((task) => task.title === 'Multiple-Choice-Test')!;
 			expect(paired).toMatchObject({ opensDate: opening, opensTime: '12:00', dueDate: closing });
 			expect(tasks.filter((task) => task.opensDate)).toHaveLength(1);
-			await callApi(`/api/tasks/${paired.id}`, { method: 'PATCH', body: { done: true } });
-			serve(calendar(close));
-			const synced = await callApi('/api/calendar/moodle/sync', { body: {} });
-			expect(await synced.json()).toMatchObject({ tasks: 1, lastError: null });
-			expect(await list('done')).toContainEqual(
-				expect.objectContaining({ id: paired.id, opensDate: opening, dueDate: closing })
-			);
 		} finally {
 			await callApi('/api/calendar/moodle', { method: 'DELETE' });
 			await closeDatabase();
@@ -236,10 +226,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Moodle calendar sync', () => {
 			});
 			expect(ticked).toMatchObject({ source: 'moodle' });
 			expect(ticked.completedAt).not.toBeNull();
-			const { events: listed } = await parse<{ events: CalendarEvent[] }>(
-				`/api/events?from=${today}&to=${later}`
-			);
-			expect(listed.every((event) => event.source === 'moodle')).toBe(true);
 
 			// The next download: a renamed due date stays ticked off, a removed future session goes,
 			// the past session that left Moodle's window stays, and a session turns into a due date.

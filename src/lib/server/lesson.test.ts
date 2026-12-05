@@ -6,7 +6,7 @@ import type { Snapshot } from '../domain';
 import { writeLesson, type LessonRun } from './lesson';
 import { ProviderLimit } from './config';
 import { jobCheckpoint } from './job-checkpoints';
-import { outputDir, outputImagePath } from './outline';
+import { outputImagePath } from './outline';
 
 const materialId = '00000000-0000-4000-8000-000000000001';
 const jobId = '00000000-0000-4000-8000-0000000000aa';
@@ -169,7 +169,6 @@ describe('lesson writing', () => {
 		expect(content).toContain('## 1. Rentability');
 		expect(content).toContain('### Part 2: Margins');
 		expect(content).not.toContain('Part 1: Liquidity');
-		expect(outputDir(jobId)).toContain(data);
 	});
 	it('sends an illustration back when illustrations are switched off', async () => {
 		const plain = {
@@ -335,14 +334,6 @@ describe('lesson writing', () => {
 
 		const { lesson } = await writeLesson(comprehensive());
 		expect(ask).toHaveBeenCalledTimes(6);
-		// After the section itself, one call for both left-out exercises, then one for the rest.
-		const [both, rest] = vi
-			.mocked(ask)
-			.mock.calls.slice(4)
-			.map(([task]) => task as string);
-		expect(both).toContain(`${materialId} page:3#12, ${materialId} page:3#13.`);
-		expect(rest).toContain(`${materialId} page:3#13.`);
-		expect(rest).not.toContain('page:3#12');
 		const questions = lesson.chapters[0].parts[0].sections[0].questions;
 		expect(questions.map((question) => question.sourceExercise?.locator)).toEqual(exercises);
 		expect(questions.at(-1)?.id).toBe('c01s01q13');

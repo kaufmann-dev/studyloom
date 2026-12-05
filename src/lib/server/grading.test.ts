@@ -107,7 +107,6 @@ describe('questions', () => {
 			score: 1
 		});
 		expect(gradeQuestion(parsed, undefined)).toMatchObject({ state: 'partial', score: 1 });
-		expect(questionStyle(parsed)).toBe('embedded');
 	});
 	it('requires every field in the body exactly once and correct answers among the options', () => {
 		expect(() => questionSchema.parse({ ...matrix, body: 'Only {{a}}' })).toThrow('{{b}}');

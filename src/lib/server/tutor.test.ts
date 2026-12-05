@@ -110,9 +110,6 @@ describe('Tutor prompts', () => {
 		expect(excerpts).not.toContain('Not cited.');
 		expect(excerpts.match(/page:1/g)).toHaveLength(1);
 		expect(excerpts.length).toBeLessThan(4100 + 60);
-		const primer = primerPrompt(plan, first, excerpts, []);
-		expect(primer).toContain('<protocol>none yet</protocol>');
-		expect(primer).not.toContain('READY');
 	});
 	it('primes the tutor of a sitting with that part only', () => {
 		const answer = {

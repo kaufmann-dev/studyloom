@@ -25,7 +25,6 @@ import {
 	type AudioStyle,
 	type AudioVoice,
 	type LessonVoice,
-	CHUNK_KINDS,
 	citedTextSchema,
 	ingestionSchema,
 	quizSchema,
@@ -349,7 +348,6 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 			(name, value) => writeData(workspace, name, value)
 		);
 	};
-	if (job.payload.sortOnly) return sortStoredExercises(job, material.id, sort, signal);
 	const fileName =
 		'input-' +
 		basename(material.filename)
@@ -506,52 +504,6 @@ export async function ingest(job: Job, workspace: string, signal: AbortSignal, p
 	);
 }
 /**
- * Sorts the exercises of a source that is already extracted, without reading it again, and puts
- * the source back as it was. Its chunks keep their text; only their kinds follow the sort.
- */
-async function sortStoredExercises(
-	job: Job,
-	materialId: string,
-	sort: (
-		chunks: { locator: string; kind: ChunkKind; text: string }[]
-	) => ReturnType<typeof sortExercises>,
-	signal: AbortSignal
-) {
-	const previous = z
-		.object({ status: z.enum(['ready', 'partial']), notes: z.string() })
-		.parse(job.payload.previous);
-	const chunks = await db()
-		.select({
-			locator: t.sourceChunks.locator,
-			kind: t.sourceChunks.kind,
-			text: t.sourceChunks.text
-		})
-		.from(t.sourceChunks)
-		.where(eq(t.sourceChunks.materialId, materialId))
-		.orderBy(asc(t.sourceChunks.ordinal));
-	const sorted = await sort(chunks);
-	signal.throwIfAborted();
-	await completeJob(job, async (tx) => {
-		await replaceSourceExercises(tx, materialId, sorted.exercises);
-		for (const kind of CHUNK_KINDS) {
-			const changed = sorted.chunks
-				.filter((chunk, i) => chunk.kind === kind && chunks[i].kind !== kind)
-				.map((chunk) => chunk.locator);
-			if (changed.length)
-				await tx
-					.update(t.sourceChunks)
-					.set({ kind })
-					.where(
-						and(eq(t.sourceChunks.materialId, materialId), inArray(t.sourceChunks.locator, changed))
-					);
-		}
-		await tx
-			.update(t.materials)
-			.set({ ...previous, updatedAt: new Date() })
-			.where(eq(t.materials.id, materialId));
-	});
-}
-/**
  * Stores an extraction: its chunks, the figures cut out for it and the source's new status.
  * Figure references in the text change from workspace paths to the ids of the stored assets.
  */
@@ -641,14 +593,11 @@ function questionStylesOf(job: Job) {
  * when it asks the sources' exercises, the sets they were taken from.
  */
 function sourceUseOf(job: Job) {
-	const questionSource = z
-		.enum(QUESTION_SOURCE_NAMES)
-		.catch('both')
-		.parse(job.payload.questionSource);
-	const exerciseSets = z.array(z.string()).catch([]).parse(job.payload.exerciseSets);
+	const questionSource = z.enum(QUESTION_SOURCE_NAMES).parse(job.payload.questionSource);
+	const exerciseSets = z.array(z.string()).parse(job.payload.exerciseSets);
 	return {
 		questionSource,
-		sourceFigures: job.payload.sourceFigures !== false,
+		sourceFigures: z.boolean().parse(job.payload.sourceFigures),
 		...(questionSource !== 'new' && exerciseSets.length > 0 && { exerciseSets })
 	};
 }
@@ -1149,8 +1098,6 @@ async function createAudio(run: GenerationRun) {
 	const style = job.payload.audioStyle as AudioStyle;
 	const voices = job.payload.voices as AudioVoice[];
 	const coverage = coverageOf(job);
-	if (!AUDIO_STYLES[style] || !Array.isArray(voices))
-		throw new Error('Choose a style and voices for this audio summary.');
 	const schema = audioScriptSchema(style);
 	const directory = audioDir(job.id);
 	let manifest = await readManifest(directory, schema);

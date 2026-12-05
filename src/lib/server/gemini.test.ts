@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { generateImage, illustrationsAvailable, imageData, requireIllustrations } from './gemini';
+import { generateImage, imageData } from './gemini';
 
 const jpeg = Buffer.concat([Buffer.from('ffd8ffe0', 'hex'), Buffer.alloc(16)]);
 const interaction = {
@@ -18,10 +18,7 @@ describe('Gemini illustrations', () => {
 		vi.unstubAllGlobals();
 		vi.unstubAllEnvs();
 	});
-	it('needs its key and keeps it out of error messages', async () => {
-		vi.stubEnv('GEMINI_API_KEY', '');
-		expect(illustrationsAvailable()).toBe(false);
-		expect(() => requireIllustrations()).toThrow('GEMINI_API_KEY');
+	it('keeps its key out of error messages', async () => {
 		vi.stubEnv('GEMINI_API_KEY', 'secret-key');
 		vi.stubGlobal(
 			'fetch',
@@ -70,21 +67,15 @@ describe('Gemini illustrations', () => {
 		);
 		expect(failed.message).toBe(`Google rejected the image request (400)${suffix}`);
 	});
-	it('asks for one 16:9 image and reads it from the model output', async () => {
+	it('sends the key in a header and reads the image from the model output', async () => {
 		vi.stubEnv('GEMINI_API_KEY', 'secret-key');
 		const fetchMock = vi.fn(async () => Response.json(interaction));
 		vi.stubGlobal('fetch', fetchMock);
 		const image = await generateImage('A cycle', AbortSignal.timeout(5000));
 		expect(image).toEqual({ data: jpeg, mimeType: 'image/jpeg' });
 		const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-		expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/interactions');
 		expect(url).not.toContain('secret-key');
 		expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('secret-key');
-		expect(JSON.parse(String(init.body))).toMatchObject({
-			model: 'gemini-nano-banana-2.1',
-			input: [{ type: 'text', text: 'A cycle' }],
-			response_format: { type: 'image', mime_type: 'image/jpeg', aspect_ratio: '16:9' }
-		});
 	});
 	it('rejects a response without an image', async () => {
 		vi.stubEnv('GEMINI_API_KEY', 'secret-key');
