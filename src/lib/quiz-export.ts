@@ -1,6 +1,7 @@
 import {
 	FIELD_PLACEHOLDER,
 	quizQuestions,
+	shownUnit,
 	type Question,
 	type QuestionField,
 	type Quiz
@@ -8,14 +9,15 @@ import {
 
 const optionList = (field: Extract<QuestionField, { options: unknown }>) =>
 	field.options.map((option) => option.text).join(' / ');
-/** How a field prints on paper: a blank, or its options to choose from. */
-function blank(field: QuestionField) {
+/** How a field prints on paper in its question's text: a blank, or its options to choose from. */
+function blank(field: QuestionField, body: string) {
 	if (field.type === 'select' || field.type === 'multiselect') return `[ ${optionList(field)} ]`;
 	if (field.type === 'toggle') return '[ ]';
-	return field.type === 'number' && field.unit ? `____ ${field.unit}` : '____';
+	const unit = shownUnit(body, field);
+	return unit ? `____ ${unit}` : '____';
 }
-/** The right answer of a field in words. */
-function solution(field: QuestionField) {
+/** The right answer of a field in words, in its question's text. */
+function solution(field: QuestionField, body: string) {
 	const text = (id: string) =>
 		'options' in field ? (field.options.find((option) => option.id === id)?.text ?? id) : id;
 	switch (field.type) {
@@ -27,22 +29,25 @@ function solution(field: QuestionField) {
 			return field.correct ? 'marked' : 'not marked';
 		case 'text':
 			return field.accepted[0];
-		case 'number':
-			return `${field.correct}${field.unit ? ` ${field.unit}` : ''}`;
+		case 'number': {
+			const unit = shownUnit(body, field);
+			return unit ? `${field.correct} ${unit}` : String(field.correct);
+		}
 		case 'essay':
 			return field.modelAnswer;
 	}
 }
-const fill = (question: Question, write: (field: QuestionField) => string) =>
+type Write = (field: QuestionField, body: string) => string;
+const fill = (question: Question, write: Write) =>
 	question.body.replace(FIELD_PLACEHOLDER, (placeholder, id: string) => {
 		const field = question.fields.find((item) => item.id === id);
-		return field ? write(field) : placeholder;
+		return field ? write(field, question.body) : placeholder;
 	});
 
 /** A quiz as Markdown: the questions with blanks first, then every question solved. */
 export function quizMarkdown(title: string, quiz: Quiz) {
 	const numbered = quizQuestions(quiz).map((question, index) => ({ question, number: index + 1 }));
-	const section = (heading: string, write: (field: QuestionField) => string, solved: boolean) =>
+	const section = (heading: string, write: Write, solved: boolean) =>
 		[
 			`## ${heading}`,
 			...numbered.map(({ question, number }) =>
@@ -56,6 +61,6 @@ export function quizMarkdown(title: string, quiz: Quiz) {
 	return [
 		`# ${title}`,
 		section('Questions', blank, false),
-		section('Solutions', (field) => `**${solution(field)}**`, true)
+		section('Solutions', (field, body) => `**${solution(field, body)}**`, true)
 	].join('\n\n');
 }

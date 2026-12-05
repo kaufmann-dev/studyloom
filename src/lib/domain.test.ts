@@ -3,6 +3,7 @@ import {
 	interruptedJobs,
 	misjudgedOptions,
 	mistakeNotes,
+	shownUnit,
 	shuffleOptions,
 	type FieldGrade,
 	type FieldValue,
@@ -178,4 +179,25 @@ it('notes only the mistakes of an answer, in the order of the question', () => {
 			})
 		)
 	).toEqual([]);
+});
+
+it("shows a number field's unit only where the text does not already say it", () => {
+	const field: QuestionField = {
+		id: 'v',
+		type: 'number',
+		points: 1,
+		correct: 65000,
+		tolerance: 0,
+		unit: 'Euro',
+		why: ''
+	};
+	expect(shownUnit('Verbindlichkeiten: {{v}} Euro', field)).toBe('');
+	expect(shownUnit('Verbindlichkeiten: {{v}}\u00a0euro.', field)).toBe('');
+	expect(shownUnit('Euro {{v}}', field)).toBe('');
+	expect(shownUnit('Verbindlichkeiten: {{v}}', field)).toBe('Euro');
+	expect(shownUnit('{{v}} Europa', field)).toBe('Euro');
+	expect(shownUnit('{{v}} €', { ...field, unit: '€' })).toBe('');
+	expect(shownUnit('{{v}} m', { ...field, unit: 'm' })).toBe('');
+	expect(shownUnit('{{v}} mal so viel', { ...field, unit: 'm' })).toBe('m');
+	expect(shownUnit('{{v}}', { ...field, unit: undefined })).toBe('');
 });

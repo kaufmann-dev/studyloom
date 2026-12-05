@@ -21,7 +21,8 @@
 		value,
 		onValue,
 		locked,
-		grade
+		grade,
+		unit = ''
 	}: {
 		field: QuestionField;
 		/** The accessible name: what this field stands for in its sentence or table. */
@@ -30,6 +31,8 @@
 		onValue: (next: FieldValue) => void;
 		locked: () => boolean;
 		grade: () => FieldGrade | undefined;
+		/** A number field's unit, shown after the input unless the text around it says it. */
+		unit?: string;
 	} = $props();
 	const uid = $props.id();
 	let result = $derived(grade());
@@ -189,7 +192,7 @@
 			{disabled}
 			oninput={(event) => onValue(event.currentTarget.value)}
 		/>
-		{#if field.type === 'number' && field.unit}<span class="text-sm">{field.unit}</span>{/if}
+		{#if unit}<span class="text-sm">{unit}</span>{/if}
 		{@render mark()}
 		{@render expected()}
 	</span>

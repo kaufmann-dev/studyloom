@@ -10,6 +10,7 @@
 		type Material,
 		type Question,
 		mistakeNotes,
+		shownUnit,
 		shuffleOptions
 	} from '#lib/domain.js';
 	import { renderMarkdown } from '#lib/markdown.js';
@@ -113,7 +114,8 @@
 										onChange?.();
 									},
 									locked: () => locked,
-									grade: () => grade?.fields.find((item) => item.fieldId === field.id)
+									grade: () => grade?.fields.find((item) => item.fieldId === field.id),
+									unit: shownUnit(shown.body, field)
 								}
 							})
 						)

@@ -1,4 +1,11 @@
-import type { FieldGrade, FieldValue, Grade, Question, QuestionField } from '../domain';
+import {
+	shownUnit,
+	type FieldGrade,
+	type FieldValue,
+	type Grade,
+	type Question,
+	type QuestionField
+} from '../domain';
 
 // Answers are graded here without Claude. Only free text (`essay`) stays pending for the grade job.
 
@@ -38,8 +45,8 @@ const normal = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerC
 const optionText = (field: Extract<QuestionField, { options: unknown }>, id: string) =>
 	field.options.find((option) => option.id === id)?.text ?? id;
 
-/** The right answer of a field in words. */
-export function expectedAnswer(field: QuestionField): string {
+/** The right answer of a field in words, shown beside it in its question's text. */
+export function expectedAnswer(field: QuestionField, body = ''): string {
 	switch (field.type) {
 		case 'select':
 			return optionText(field, field.correct);
@@ -51,22 +58,28 @@ export function expectedAnswer(field: QuestionField): string {
 			return field.correct ? 'Marked' : 'Not marked';
 		case 'text':
 			return field.accepted[0];
-		case 'number':
-			return `${field.correct}${field.unit ? ` ${field.unit}` : ''}`;
+		case 'number': {
+			const unit = shownUnit(body, field);
+			return unit ? `${field.correct} ${unit}` : String(field.correct);
+		}
 		case 'essay':
 			return field.modelAnswer;
 	}
 }
 
 /** Grades one field. Nothing entered counts as wrong, except for a mark that belongs unset. */
-export function gradeField(field: QuestionField, value: FieldValue | undefined): FieldGrade {
+export function gradeField(
+	field: QuestionField,
+	value: FieldValue | undefined,
+	body = ''
+): FieldGrade {
 	const max = field.points;
 	const grade = (share: number): FieldGrade => ({
 		fieldId: field.id,
 		state: share >= 1 ? 'correct' : share > 0 ? 'partial' : 'incorrect',
 		score: Math.round(share * max * 100) / 100,
 		max,
-		expected: expectedAnswer(field)
+		expected: expectedAnswer(field, body)
 	});
 	switch (field.type) {
 		case 'select':
@@ -125,6 +138,6 @@ export function gradeQuestion(
 ): Grade {
 	return summarise(
 		question.id,
-		question.fields.map((field) => gradeField(field, values?.[field.id]))
+		question.fields.map((field) => gradeField(field, values?.[field.id], question.body))
 	);
 }

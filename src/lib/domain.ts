@@ -430,6 +430,17 @@ export type QuestionField = z.infer<typeof fieldSchema>;
 /** `{{id}}` marks where a field sits in a question's text. */
 export const FIELD_PLACEHOLDER = /\{\{([a-z][a-z0-9_]{0,23})\}\}/g;
 /**
+ * The unit shown beside a number field in its question's text: none when the text already writes
+ * it right before or after the field.
+ */
+export function shownUnit(body: string, field: QuestionField) {
+	if (field.type !== 'number' || !field.unit) return '';
+	const unit = field.unit.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const slot = `\\{\\{${field.id}\\}\\}`;
+	const written = new RegExp(`(?<!\\p{L})${unit}\\s*${slot}|${slot}\\s*${unit}(?!\\p{L})`, 'iu');
+	return written.test(body) ? '' : field.unit;
+}
+/**
  * A question as Claude writes it. The rules a schema cannot express are checked one question at
  * a time (`questionProblems`), so a broken question is dropped instead of the whole result.
  */
