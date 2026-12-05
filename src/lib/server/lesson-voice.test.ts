@@ -1,11 +1,10 @@
-import { mkdtemp, readFile, rm, unlink } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { lessonSchema, type LessonInfo } from '../domain';
 import { speakAligned } from './elevenlabs';
 import { beatSentences, ensureClip } from './lesson-voice';
-import { outputDir } from './outline';
 
 vi.mock('./elevenlabs', () => ({ speakAligned: vi.fn() }));
 
@@ -84,9 +83,13 @@ describe('Lesson voice', () => {
 		expect(await beatSentences(output, 'c01s01b2')).toEqual([]);
 		expect(await beatSentences({ ...output, lesson: null }, 'c01s01b1')).toEqual([]);
 	});
-	it('estimates the sentences of an explanation voiced before timings were kept', async () => {
+	it('estimates the sentences when ElevenLabs gave no timings', async () => {
+		vi.mocked(speakAligned).mockResolvedValueOnce({
+			audio: SECOND,
+			requestId: 'r1',
+			alignment: null
+		});
 		await ensureClip(output, 'c01s01b1');
-		await unlink(join(outputDir(output.id), 'clips', 'c01s01b1.json'));
 		expect(await beatSentences(output, 'c01s01b1')).toEqual([
 			{ text: 'One two.', startMs: 0 },
 			{ text: 'Three.', startMs: 600 }

@@ -1,9 +1,8 @@
 <script lang="ts">
-	import type { Attachment } from 'svelte/attachments';
 	import { Hourglass, Play } from '@lucide/svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { SPEAKER_LABELS } from '#lib/domain.js';
-	import type { ReadAlong } from '#lib/read-along.svelte.js';
+	import { playOnClick, type ReadAlong } from '#lib/read-along.svelte.js';
 
 	let { readAlong, dialogue }: { readAlong: ReadAlong; dialogue: boolean } = $props();
 
@@ -24,21 +23,11 @@
 	};
 	const tone = (speaker: string) => (speaker === 'learner' ? TONES.learner : TONES.tutor);
 
-	/**
-	 * Clicking a sentence plays from there. Selecting text or pressing a control does not; the
-	 * keyboard reaches the same places through the player and the headings' buttons.
-	 */
-	const playOnClick: Attachment<HTMLElement> = (node) => {
-		const click = (event: MouseEvent) => {
-			const target = event.target as HTMLElement;
-			if (target.closest('button, a') || window.getSelection()?.isCollapsed === false) return;
-			const unit =
-				readAlong.units[Number(target.closest<HTMLElement>('[data-unit]')?.dataset.unit)];
-			if (unit?.kind === 'sentence') readAlong.seek(unit.startMs, { play: true });
-		};
-		node.addEventListener('click', click);
-		return () => node.removeEventListener('click', click);
-	};
+	/** Clicking a sentence plays from there; the headings' buttons play whole chapters and parts. */
+	const playSentence = playOnClick((index) => {
+		const unit = readAlong.units[index];
+		if (unit?.kind === 'sentence') readAlong.seek(unit.startMs, { play: true });
+	});
 </script>
 
 {#snippet playFrom(startMs: number, label: string)}
@@ -53,7 +42,7 @@
 	</Button>
 {/snippet}
 
-<section aria-label="Transcript" class="max-w-[68ch] space-y-10" {@attach playOnClick}>
+<section aria-label="Transcript" class="max-w-[68ch] space-y-10" {@attach playSentence}>
 	{#each readAlong.chapters as chapter, c (chapter.startMs)}
 		<div class="space-y-6">
 			<h3

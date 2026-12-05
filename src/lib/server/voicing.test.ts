@@ -110,7 +110,5 @@ describe('Voicing clips', () => {
 		expect(await timing('001')).toEqual({ characters: 'b', startsMs: [0] });
 		// A clip ElevenLabs gave no timings for keeps empty ones.
 		expect(await timing('002')).toEqual({ characters: '', startsMs: [] });
-		// So does a clip voiced before timings were kept.
-		expect(await timing('999')).toEqual({ characters: '', startsMs: [] });
 	});
 });

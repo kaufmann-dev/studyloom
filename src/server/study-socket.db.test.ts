@@ -122,8 +122,10 @@ async function withSession(
 			'001-question',
 			'002-explanation',
 			'002-question'
-		])
+		]) {
+			await writeFile(join(parts, `${key}.json`), JSON.stringify({ characters: '', startsMs: [] }));
 			await writeFile(join(parts, `${key}.pcm`), Buffer.alloc(4, 1));
+		}
 		const [run] = await db()
 			.insert(studyRuns)
 			.values({ outputId: output.id, ...sitting })

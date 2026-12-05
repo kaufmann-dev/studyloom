@@ -26,6 +26,7 @@
 	import { Spinner } from '#lib/components/ui/spinner/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { getProject } from '#lib/project.svelte.js';
+	import { playOnClick } from '#lib/read-along.svelte.js';
 	import { LessonSession, PLAYBACK_RATES } from '#lib/study/lesson.svelte.js';
 	import { plural } from '#lib/ui.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
@@ -93,6 +94,8 @@
 		)
 	);
 	const imageUrl = (id: string) => `/api/outputs/${output.id}/images/${id}`;
+	/** Clicking a sentence of the shown narration plays the explanation from there. */
+	const playSentence = playOnClick((index) => session.playFrom(index));
 	const doneOf = (sections: LessonSection[]) =>
 		sections.filter((item) => session.isDone(item)).length;
 
@@ -403,17 +406,18 @@
 						{/if}
 						{@render audio()}
 						{#if !session.voice || session.showText || session.voiceLimit}
-							<!-- Once the explanation is loaded, the sentence being spoken is highlighted. Svelte
-								drops whitespace at a block's edges; the space before each later sentence lets
-								lines wrap between sentences. -->
-							<p class="max-w-3xl text-base leading-relaxed">
+							<!-- Once the explanation is loaded, the sentence being spoken is highlighted and a
+								click plays from a sentence. Svelte drops whitespace at a block's edges; the space
+								before each later sentence lets lines wrap between sentences. -->
+							<p class="max-w-3xl text-base leading-relaxed" {@attach playSentence}>
 								{#if session.sentences.length}
 									{#each session.sentences as sentence, s (sentence)}
 										{s ? ' ' : ''}<span
+											data-unit={s}
 											aria-current={session.spoken === s ? 'true' : undefined}
 											class={[
-												'box-decoration-clone transition-colors',
-												session.spoken === s && 'bg-tutor/15 dark:bg-tutor/25'
+												'cursor-pointer box-decoration-clone transition-colors',
+												session.spoken === s ? 'bg-tutor/15 dark:bg-tutor/25' : 'hover:bg-muted'
 											]}>{sentence.text}</span
 										>
 									{/each}

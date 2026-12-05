@@ -6,6 +6,23 @@ import { PLAYBACK_RATES } from './study/lesson.svelte';
 const PLAYER_SETTINGS = 'studyloom:audio-summary-player';
 
 /**
+ * Clicking a sentence (an element with `data-unit`) plays from there. Selecting text or pressing
+ * a control does not; the keyboard reaches the same places through the player.
+ */
+export const playOnClick =
+	(play: (unit: number) => void): Attachment<HTMLElement> =>
+	(node) => {
+		const click = (event: MouseEvent) => {
+			const target = event.target as HTMLElement;
+			if (target.closest('button, a') || window.getSelection()?.isCollapsed === false) return;
+			const unit = target.closest<HTMLElement>('[data-unit]')?.dataset.unit;
+			if (unit !== undefined) play(Number(unit));
+		};
+		node.addEventListener('click', click);
+		return () => node.removeEventListener('click', click);
+	};
+
+/**
  * Plays an audio summary and says which sentence is being spoken. While it follows along, every
  * new sentence is revealed; scrolling by hand stops that until the listener asks for it again.
  */

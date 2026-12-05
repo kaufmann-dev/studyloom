@@ -143,7 +143,7 @@ describe('Lesson session', () => {
 		}
 	});
 
-	it('follows the spoken sentence of an explanation while it plays', async () => {
+	it('follows the spoken sentence of an explanation and plays from a clicked one', async () => {
 		const sentences = [
 			{ text: 'Listen.', startMs: 0 },
 			{ text: 'Then look.', startMs: 1200 }
@@ -155,7 +155,11 @@ describe('Lesson session', () => {
 		/** Moves the player's clock and tells it so; the element is the one `play` was called on. */
 		const at = (seconds: number, event: string) => {
 			const element = play.mock.contexts[0] as HTMLMediaElement;
-			Object.defineProperty(element, 'currentTime', { value: seconds, configurable: true });
+			Object.defineProperty(element, 'currentTime', {
+				value: seconds,
+				configurable: true,
+				writable: true
+			});
 			element.dispatchEvent(new Event(event));
 		};
 		const session = new LessonSession('lesson-9', lesson, [], voice);
@@ -171,6 +175,11 @@ describe('Lesson session', () => {
 			// A pause keeps the place.
 			at(0.4, 'pause');
 			expect(session.spoken).toBe(0);
+			// Clicking a sentence plays from its start.
+			session.playFrom(1);
+			expect((play.mock.contexts[0] as HTMLMediaElement).currentTime).toBe(1.2);
+			expect(session.spoken).toBe(1);
+			expect(play).toHaveBeenCalledTimes(2);
 			session.stop();
 			expect(session.sentences).toEqual([]);
 			expect(session.spoken).toBe(-1);

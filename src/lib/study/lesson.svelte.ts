@@ -423,6 +423,16 @@ export class LessonSession {
 		const beat = this.#sections[next.chapter][next.section].beats[next.index];
 		void this.#prepare(beat.id).catch(() => {});
 	}
+	/** Plays the loaded explanation from one of its sentences, as when the sentence is clicked. */
+	playFrom(index: number) {
+		const sentence = this.sentences[index];
+		const audio = this.#audio;
+		if (!sentence || !audio?.src) return;
+		audio.currentTime = sentence.startMs / 1000;
+		this.timeMs = sentence.startMs;
+		this.heard = true;
+		if (!this.playing) void audio.play().catch(() => {});
+	}
 	/** Pauses, resumes, or starts the current clip. */
 	toggle() {
 		const audio = this.#audio;
