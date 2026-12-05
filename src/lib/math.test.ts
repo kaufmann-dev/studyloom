@@ -16,6 +16,13 @@ describe('markedMath', () => {
 		expect(html).not.toContain('$');
 	});
 
+	it('renders a formula in a single line of inline text, such as a choice option', () => {
+		const html = markdown.parseInline('$K = 0{,}80 \\cdot x + 23.000$', { async: false });
+		expect(formulas(html)).toBe(1);
+		expect(html).not.toContain('katex-error');
+		expect(html).not.toContain('$');
+	});
+
 	it('leaves amounts and escaped dollar signs as text', () => {
 		expect(render('kostet $5 und $10 heute')).toBe('<p>kostet $5 und $10 heute</p>\n');
 		expect(render('kostet \\$5 oder \\$x\\$')).toBe('<p>kostet $5 oder $x$</p>\n');

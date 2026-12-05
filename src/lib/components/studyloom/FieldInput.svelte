@@ -6,6 +6,7 @@
 		type FieldValue,
 		type QuestionField
 	} from '#lib/domain.js';
+	import { renderInlineMarkdown } from '#lib/markdown.js';
 	import Input from '#lib/components/ui/input/input.svelte';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import Textarea from '#lib/components/ui/textarea/textarea.svelte';
@@ -94,7 +95,8 @@
 						/>
 					{/if}
 					<span class="min-w-0 flex-1 leading-relaxed">
-						{option.text}
+						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by renderInlineMarkdown -->
+						{@html renderInlineMarkdown(option.text)}
 						{#if misjudged.includes(option.id) && option.why}
 							<span class="mt-1 block text-xs text-muted-foreground">{option.why}</span>
 						{/if}

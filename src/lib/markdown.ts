@@ -72,6 +72,13 @@ export function renderMarkdown(text: string, options: MarkdownOptions = {}): str
 	return DOMPurify.sanitize(html, { USE_PROFILES: { html: true, svg: true } });
 }
 
+/** One line of model-written Markdown, such as a choice option, as sanitised inline HTML. */
+export function renderInlineMarkdown(text: string): string {
+	if (!hooked) addHooks();
+	const html = markdown.parseInline(text, { async: false });
+	return DOMPurify.sanitize(html, { USE_PROFILES: { html: true, svg: true } });
+}
+
 let diagrams = 0;
 let theme: string | undefined;
 // Mermaid cannot render two diagrams at once, so every text waits for the ones before it.
