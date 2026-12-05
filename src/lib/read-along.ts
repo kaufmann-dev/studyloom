@@ -53,7 +53,7 @@ export function readAlongView(chapters: AudioChapter[]) {
 }
 
 /** The unit playing at a time: the last one started, or -1 before the first. */
-export function unitAt(units: ReadAlongUnit[], ms: number) {
+export function unitAt(units: { startMs: number }[], ms: number) {
 	let low = 0;
 	let high = units.length - 1;
 	let found = -1;

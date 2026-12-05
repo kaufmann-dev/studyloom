@@ -51,8 +51,20 @@
 			>
 		{/if}
 	</p>
-	{#if tutor.caption}
-		<p class="leading-7">{tutor.caption}</p>
+	{#if tutor.sentences.length}
+		<!-- The sentence being spoken is highlighted. Svelte drops whitespace at a block's edges;
+			the space before each later sentence lets lines wrap between sentences. -->
+		<p class="leading-7">
+			{#each tutor.sentences as sentence, s (sentence.id)}
+				{s ? ' ' : ''}<span
+					aria-current={tutor.spoken === s ? 'true' : undefined}
+					class={[
+						'box-decoration-clone transition-colors',
+						tutor.spoken === s && 'bg-tutor/15 dark:bg-tutor/25'
+					]}>{sentence.text}</span
+				>
+			{/each}
+		</p>
 	{/if}
 	{#if tutor.partial && (tutor.phase === 'listening' || tutor.phase === 'thinking')}
 		<p class="border-l-2 pl-3 text-sm text-muted-foreground">

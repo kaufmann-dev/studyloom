@@ -1,4 +1,4 @@
-import type { AudioChapter, AudioScript, AudioTurn } from '../domain';
+import type { AudioChapter, AudioScript, AudioSentence, AudioTurn } from '../domain';
 import type { Alignment } from './elevenlabs';
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'sentence' });
@@ -44,6 +44,13 @@ export function sentenceStarts(
 	});
 }
 
+/** The sentences of one voiced clip, each with the time it starts within the clip. */
+export function clipSentences(text: string, timing: Alignment, clipMs: number): AudioSentence[] {
+	const sentences = splitSentences(text);
+	const starts = sentenceStarts(text, sentences, timing, clipMs);
+	return sentences.map((sentence, s) => ({ text: sentence.text, startMs: starts[s] }));
+}
+
 /** Where a voiced turn sits in the joined file, and its character timings. */
 export interface VoicedTurn {
 	startMs: number;
@@ -59,13 +66,12 @@ export function readAlongChapters(script: AudioScript, voiced: VoicedTurn[]): Au
 	const turnAt = (i: number): AudioTurn => {
 		const { speaker, text, pauseAfterSeconds } = script.turns[i];
 		const clip = voiced[i];
-		const sentences = splitSentences(text);
-		const starts = sentenceStarts(text, sentences, clip.timing, clip.endMs - clip.startMs);
+		const sentences = clipSentences(text, clip.timing, clip.endMs - clip.startMs);
 		return {
 			speaker,
-			sentences: sentences.map((sentence, s) => ({
+			sentences: sentences.map((sentence) => ({
 				text: sentence.text,
-				startMs: clip.startMs + starts[s]
+				startMs: clip.startMs + sentence.startMs
 			})),
 			endMs: clip.endMs,
 			pauseMs: i < script.turns.length - 1 ? Math.round((pauseAfterSeconds ?? 0) * 1000) : 0

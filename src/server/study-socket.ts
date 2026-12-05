@@ -8,7 +8,8 @@ import { ProviderLimit, safeError } from '../lib/server/config';
 import { audioDir } from '../lib/server/audio';
 import { speakStream, speechCatalog } from '../lib/server/elevenlabs';
 import type { Snapshot } from '../lib/server/jobs';
-import { studyClipKey } from '../lib/server/voicing';
+import { clipPath, readTiming, studyClipKey, timingPath } from '../lib/server/voicing';
+import { clipSentences } from '../lib/server/read-along';
 import { offeredModel } from '../lib/server/claude';
 import {
 	openRealtimeAsr,
@@ -32,10 +33,10 @@ import {
 	citedExcerpts,
 	primerPrompt
 } from '../lib/server/tutor';
-import { clipPath } from '../lib/server/voicing';
 import {
 	planSegments,
 	planSittings,
+	type AudioSentence,
 	type ProviderLimitInfo,
 	type StudyAnswer,
 	type StudyInfo
@@ -45,6 +46,8 @@ import { send, watchSession } from './socket';
 /** PCM frames sent to the browser: 0.2 s at 24 kHz, 16-bit mono. */
 const FRAME_BYTES = 9600;
 const SAMPLE_RATE = 24_000;
+/** Bytes of 16-bit mono PCM per millisecond. */
+const PCM_BYTES_PER_MS = (SAMPLE_RATE * 2) / 1000;
 const PAUSE_AFTER_EXPLANATION = Buffer.alloc(Math.round(0.7 * SAMPLE_RATE) * 2);
 const messageSchema = z.discriminatedUnion('type', [
 	z.object({ type: z.literal('played'), clip: z.string() }),
@@ -164,11 +167,19 @@ export async function studySession(
 			if (closed) throw new Error('The study session was stopped.');
 		};
 
-		/** Plays one clip: binary PCM after its announcement, finished when the browser has played it. */
+		/**
+		 * Plays one clip: binary PCM after its announcement, finished when the browser has played
+		 * it. A saved clip comes with its sentences and their times; a reply sends each sentence as
+		 * a caption once Claude writes it, and marks where its voice begins in the stream.
+		 */
 		async function playClip(
 			kind: ClipKind,
-			text: string,
-			produce: (sendPcm: (pcm: Buffer) => void, signal: AbortSignal) => Promise<void>
+			sentences: AudioSentence[],
+			produce: (
+				sendPcm: (pcm: Buffer) => void,
+				signal: AbortSignal,
+				mark: (sentence: number) => void
+			) => Promise<void>
 		) {
 			live();
 			const clip = `clip-${++clipCount}`;
@@ -180,7 +191,7 @@ export async function studySession(
 					resolve();
 				};
 			});
-			send(client, { type: 'clip', clip, kind, text });
+			send(client, { type: 'clip', clip, kind, sentences });
 			let carry: Buffer | undefined;
 			const sendPcm = (pcm: Buffer) => {
 				if (skipped.signal.aborted || client.readyState !== WebSocket.OPEN) return;
@@ -193,8 +204,12 @@ export async function studySession(
 				for (let at = 0; at < data.length; at += FRAME_BYTES)
 					client.send(data.subarray(at, at + FRAME_BYTES));
 			};
+			const mark = (sentence: number) => {
+				if (!skipped.signal.aborted && client.readyState === WebSocket.OPEN)
+					send(client, { type: 'mark', sentence });
+			};
 			try {
-				await produce(sendPcm, AbortSignal.any([lifetime.signal, skipped.signal]));
+				await produce(sendPcm, AbortSignal.any([lifetime.signal, skipped.signal]), mark);
 			} catch (error) {
 				if (!skipped.signal.aborted) throw error;
 			}
@@ -210,10 +225,22 @@ export async function studySession(
 					once: true
 				});
 			});
-		const savedClip = (key: string, extra?: Buffer) => async (sendPcm: (pcm: Buffer) => void) => {
-			sendPcm(await readFile(clipPath(audioDir(outputId), key, 'pcm_24000')));
-			if (extra) sendPcm(extra);
-		};
+		/** Plays a clip voiced with the plan, its sentences timed by the voicing's timings. */
+		async function playSaved(kind: ClipKind, key: string, text: string, extra?: Buffer) {
+			const directory = audioDir(outputId);
+			const [pcm, timing] = await Promise.all([
+				readFile(clipPath(directory, key, 'pcm_24000')),
+				readTiming(timingPath(directory, key))
+			]);
+			await playClip(
+				kind,
+				clipSentences(text, timing, pcm.length / PCM_BYTES_PER_MS),
+				async (sendPcm) => {
+					sendPcm(pcm);
+					if (extra) sendPcm(extra);
+				}
+			);
+		}
 		/** Voices text sentence by sentence; each request starts as soon as its sentence exists. */
 		function speaker() {
 			const pending: AsyncIterator<Buffer>[] = [];
@@ -240,8 +267,9 @@ export async function studySession(
 					finished = true;
 					wake?.();
 				},
-				async drain(sendPcm: (pcm: Buffer) => void) {
-					for (;;) {
+				/** Streams each sentence's voice in turn, marking where it begins. */
+				async drain(sendPcm: (pcm: Buffer) => void, mark: (sentence: number) => void) {
+					for (let sentence = 0; ;) {
 						const next = pending.shift();
 						if (!next) {
 							if (finished) return;
@@ -249,6 +277,7 @@ export async function studySession(
 							wake = undefined;
 							continue;
 						}
+						mark(sentence++);
 						for (let chunk = await next.next(); !chunk.done; chunk = await next.next())
 							sendPcm(chunk.value);
 					}
@@ -275,9 +304,9 @@ export async function studySession(
 				.then(() => stream.end())
 				.finally(() => voice.end());
 			void reply.catch(() => {});
-			await playClip(kind, '', async (sendPcm, signal) => {
+			await playClip(kind, [], async (sendPcm, signal, mark) => {
 				voiceSignal = signal;
-				await Promise.all([reply, voice.drain(sendPcm)]);
+				await Promise.all([reply, voice.drain(sendPcm, mark)]);
 			});
 			await reply;
 			return { header: stream.header, spoken: stream.spoken };
@@ -361,12 +390,23 @@ export async function studySession(
 				})
 				.where(eq(t.studyRuns.id, runId));
 		}
+		/** Says saved feedback again in the sentences a reply is spoken in, captioned the same way. */
 		async function sayAgain(text: string) {
-			const voice = speaker();
-			await playClip('feedback', text, async (sendPcm) => {
-				voice.say(text, lifetime.signal);
+			await playClip('feedback', [], async (sendPcm, signal, mark) => {
+				const voice = speaker();
+				const stream = new FeedbackStream(
+					{
+						onChunk: (chunk) => {
+							send(client, { type: 'caption', text: chunk });
+							voice.say(chunk, signal);
+						}
+					},
+					false
+				);
+				stream.push(text);
+				stream.end();
 				voice.end();
-				await voice.drain(sendPcm);
+				await voice.drain(sendPcm, mark);
 			});
 		}
 
@@ -385,16 +425,17 @@ export async function studySession(
 				}
 				if (step.kind === 'present') {
 					state('presenting');
-					if (step.intro) await playClip('intro', plan.intro, savedClip('intro'));
-					await playClip(
+					if (step.intro) await playSaved('intro', 'intro', plan.intro);
+					await playSaved(
 						'explanation',
+						studyClipKey(position.segmentIndex, 'explanation'),
 						segment.explanation,
-						savedClip(studyClipKey(position.segmentIndex, 'explanation'), PAUSE_AFTER_EXPLANATION)
+						PAUSE_AFTER_EXPLANATION
 					);
-					await playClip(
+					await playSaved(
 						'question',
-						segment.question,
-						savedClip(studyClipKey(position.segmentIndex, 'question'))
+						studyClipKey(position.segmentIndex, 'question'),
+						segment.question
 					);
 				} else if (step.previous && !followUpSpoken) {
 					// Resuming at a follow-up: the question ends the saved feedback.

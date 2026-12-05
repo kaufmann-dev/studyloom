@@ -64,9 +64,24 @@ const timingSchema = z.object({
 	characters: z.string(),
 	startsMs: z.array(z.number())
 });
-/** A clip's character timings; empty when ElevenLabs gave none. */
-export async function readTiming(directory: string, key: string): Promise<Alignment> {
-	return timingSchema.parse(JSON.parse(await readFile(timingPath(directory, key), 'utf8')));
+const NO_TIMING: Alignment = { characters: '', startsMs: [] };
+/**
+ * Saves a clip's character timings before the clip itself, so every saved clip has them; without
+ * timings from ElevenLabs they are empty and sentence starts are estimated.
+ */
+export const writeTiming = (path: string, alignment: Alignment | null) =>
+	writeAtomic(path, JSON.stringify(alignment ?? NO_TIMING));
+/**
+ * A clip's character timings; empty when ElevenLabs gave none or the clip was voiced before
+ * timings were kept.
+ */
+export async function readTiming(path: string): Promise<Alignment> {
+	try {
+		return timingSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+	} catch (error) {
+		if (isMissingFile(error)) return NO_TIMING;
+		throw error;
+	}
 }
 
 /**
@@ -115,8 +130,7 @@ export async function voiceClips(
 		let result: { audio: Buffer; requestId: string };
 		if (options.aligned) {
 			const { alignment, ...voiced } = await speakAligned(input);
-			const timing: Alignment = alignment ?? { characters: '', startsMs: [] };
-			await writeAtomic(timingPath(directory, clip.key), JSON.stringify(timing));
+			await writeTiming(timingPath(directory, clip.key), alignment);
 			result = voiced;
 		} else result = await speak(input);
 		await writeAtomic(path, result.audio);

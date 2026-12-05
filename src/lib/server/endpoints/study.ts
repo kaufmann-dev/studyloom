@@ -28,7 +28,7 @@ import { released, settleJobTarget } from '../jobs';
 import { gradeQuestion } from '../grading';
 import { outputImagePath, removeOutputFiles } from '../outline';
 import { speechCatalog } from '../elevenlabs';
-import { ensureClip, existingClip, removeClips } from '../lesson-voice';
+import { beatSentences, ensureClip, existingClip, removeClips } from '../lesson-voice';
 import { offeredModel } from '../claude';
 import { jobCheckpoint } from '../job-checkpoints';
 import { audioFile, removeAudioFiles } from '../audio';
@@ -304,10 +304,11 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 		return download(event, outputImagePath(output.id, image.id), image.mimeType, image.label);
 	}
 	if (action === 'clips' && seq) {
-		// Voicing costs credits, so only a POST does it; a GET just serves what exists.
+		// Voicing costs credits, so only a POST does it; a GET just serves what exists. The POST
+		// answers with an explanation's sentences and their times, for the text to follow the voice.
 		if (method === 'POST') {
 			await ensureClip(output, seq);
-			return ok();
+			return Response.json({ sentences: await beatSentences(output, seq) });
 		}
 		if (method === 'GET') {
 			const clip = await existingClip(output.id, seq);

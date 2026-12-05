@@ -8,6 +8,7 @@ import {
 	clipPath,
 	readManifest,
 	readTiming,
+	timingPath,
 	voiceClips,
 	writeManifest,
 	type Manifest
@@ -104,9 +105,12 @@ describe('Voicing clips', () => {
 		expect(vi.mocked(speakAligned)).toHaveBeenCalledTimes(4);
 		expect(vi.mocked(speak)).not.toHaveBeenCalled();
 		expect(await voiced()).toEqual(['a', 'b', 'c', 'd', 'e']);
-		expect(await readTiming(directory, '000')).toEqual({ characters: 'a', startsMs: [40] });
-		expect(await readTiming(directory, '001')).toEqual({ characters: 'b', startsMs: [0] });
+		const timing = (key: string) => readTiming(timingPath(directory, key));
+		expect(await timing('000')).toEqual({ characters: 'a', startsMs: [40] });
+		expect(await timing('001')).toEqual({ characters: 'b', startsMs: [0] });
 		// A clip ElevenLabs gave no timings for keeps empty ones.
-		expect(await readTiming(directory, '002')).toEqual({ characters: '', startsMs: [] });
+		expect(await timing('002')).toEqual({ characters: '', startsMs: [] });
+		// So does a clip voiced before timings were kept.
+		expect(await timing('999')).toEqual({ characters: '', startsMs: [] });
 	});
 });

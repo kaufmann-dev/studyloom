@@ -135,6 +135,15 @@ async function withSession(
 	}
 }
 
+/** The captions and marks sent while a clip played, up to its end. */
+function spokenAlong(sent: unknown[], clip: unknown) {
+	const from = sent.indexOf(clip);
+	const end = sent.findIndex((m, i) => i > from && (m as { type: string }).type === 'clipEnd');
+	return sent
+		.slice(from + 1, end)
+		.filter((m) => ['caption', 'mark'].includes((m as { type: string }).type));
+}
+
 /** A browser that plays every clip at once and answers each question out loud. */
 function browser(answers: string[]) {
 	const client = new EventEmitter() as EventEmitter & {
@@ -200,7 +209,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 				'explanation',
 				'question'
 			]);
-			expect(clips[0]).toMatchObject({ text: 'Saved feedback.' });
+			// Saved feedback is captioned and marked sentence by sentence, like a live reply.
+			expect(clips[0]).toMatchObject({ sentences: [] });
+			expect(spokenAlong(client.sent, clips[0])).toEqual([
+				{ type: 'caption', text: 'Saved feedback.' },
+				{ type: 'mark', sentence: 0 }
+			]);
 			expect(client.sent.at(-1)).toEqual({ type: 'complete' });
 			const [saved] = await db().select().from(studyRuns).where(eq(studyRuns.id, runId));
 			expect(saved).toMatchObject({ status: 'complete', segmentIndex: 1, attempt: 1 });
@@ -233,6 +247,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study session socket', () => {
 				'question',
 				'feedback',
 				'wrapup'
+			]);
+			// A saved clip comes with its sentences; a reply captions each and marks its voice.
+			const announced = client.sent.filter((m) => (m as { type: string }).type === 'clip');
+			expect(announced[1]).toMatchObject({
+				kind: 'explanation',
+				sentences: [{ text: 'Explanation 1.', startMs: 0 }]
+			});
+			expect(announced[3]).toMatchObject({ kind: 'feedback', sentences: [] });
+			expect(spokenAlong(client.sent, announced[3])).toEqual([
+				{ type: 'caption', text: 'Good start. Which side has more salt?' },
+				{ type: 'mark', sentence: 0 }
 			]);
 			expect(client.sent).toContainEqual({ type: 'heard', text: 'The outside.' });
 			expect(client.sent.at(-1)).toEqual({ type: 'complete' });

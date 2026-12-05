@@ -1,14 +1,21 @@
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { and, eq } from 'drizzle-orm';
-import { lessonQuestions, lessonSections, mistakeNotes, type LessonInfo } from '../domain';
-import { MP3_FORMAT, joinMp3 } from './audio';
+import {
+	lessonQuestions,
+	lessonSections,
+	mistakeNotes,
+	type AudioSentence,
+	type LessonInfo
+} from '../domain';
+import { MP3_FORMAT, joinMp3, mp3DurationMs } from './audio';
 import { ClientError } from './config';
 import { db } from './db';
 import * as t from './db/schema';
-import { speak } from './elevenlabs';
+import { speakAligned } from './elevenlabs';
 import { outputDir } from './outline';
-import { isMissingFile, writeAtomic } from './voicing';
+import { clipSentences } from './read-along';
+import { isMissingFile, readTiming, writeAtomic, writeTiming } from './voicing';
 
 // A lesson's speech is made clip by clip: when a clip is first asked for, or all at once by a
 // voice job. Every clip is stored, so nothing is voiced, or paid for, twice.
@@ -21,6 +28,8 @@ const NOTE_KEY = /^([A-Za-z0-9]+)-([a-z][a-z0-9_]{0,23})(?:-([a-z][a-z0-9_]{0,23
 /** The silence between the notes on one answer. */
 const NOTE_PAUSE_MS = 500;
 const clipPath = (outputId: string, key: string) => join(clipsDir(outputId), `${key}.mp3`);
+/** When each character of a clip is spoken, saved before the clip itself. */
+const timingFile = (outputId: string, key: string) => join(clipsDir(outputId), `${key}.json`);
 export const removeClips = (outputId: string) =>
 	rm(clipsDir(outputId), { recursive: true, force: true });
 
@@ -123,7 +132,7 @@ export async function ensureClip(
 				return path;
 			}
 			// Clips are voiced in any order, so none is stitched to a previous request.
-			const { audio } = await speak({
+			const { audio, alignment } = await speakAligned({
 				text,
 				voiceId: voice.voiceId,
 				modelId: voice.speechModelId,
@@ -132,10 +141,34 @@ export async function ensureClip(
 				signal
 			});
 			await mkdir(clipsDir(output.id), { recursive: true, mode: 0o700 });
+			// The timings come first, so every saved clip has them.
+			await writeTiming(timingFile(output.id, key), alignment);
 			await writeAtomic(path, audio);
 			return path;
 		})().finally(() => voicing.delete(id));
 		voicing.set(id, pending);
 	}
 	return pending;
+}
+
+/**
+ * The sentences of a voiced explanation with the time each starts, so the shown narration can
+ * follow the voice. Other clips, and explanations not voiced yet, have none.
+ */
+export async function beatSentences(
+	output: { id: string; lesson: LessonInfo | null },
+	key: string
+): Promise<AudioSentence[]> {
+	const beat =
+		output.lesson &&
+		lessonSections(output.lesson.lesson)
+			.flatMap((section) => section.beats)
+			.find((item) => item.id === key);
+	const path = beat && (await existingClip(output.id, key));
+	if (!beat || !path) return [];
+	const [timing, { size }] = await Promise.all([
+		readTiming(timingFile(output.id, key)),
+		stat(path)
+	]);
+	return clipSentences(beat.narration, timing, mp3DurationMs(size));
 }

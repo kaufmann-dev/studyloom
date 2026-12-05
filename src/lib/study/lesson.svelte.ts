@@ -1,6 +1,7 @@
 import {
 	chapterSections,
 	mistakeNotes,
+	type AudioSentence,
 	type FieldValue,
 	type Lesson,
 	type Answer,
@@ -10,6 +11,7 @@ import {
 	type Question
 } from '../domain';
 import { waitForJob } from '../polling';
+import { unitAt } from '../read-along';
 import { api, errorText, limitOf } from '../ui';
 
 /**
@@ -27,6 +29,15 @@ type Values = Record<string, FieldValue>;
 
 const PLAYER_SETTINGS = 'studyloom:lesson-player';
 export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+/**
+ * Failures of `play()` that need no word: a browser may refuse to start sound before the first
+ * click (the Play button remains), and a start is cut short when the learner moves on or asks
+ * for the clip again, which loads the player anew.
+ */
+const quietPlayFailure = (cause: unknown) =>
+	cause instanceof DOMException &&
+	(cause.name === 'NotAllowedError' || cause.name === 'AbortError');
 
 /**
  * A learner's way through one lesson: where they are, what they answered and what is still
@@ -69,14 +80,26 @@ export class LessonSession {
 	rate = $state(1);
 	/** Whether the narration is shown as text while it is spoken. */
 	showText = $state(false);
+	/** The sentences of the explanation loaded in the player, with the time each starts. */
+	sentences = $state.raw<AudioSentence[]>([]);
+	/** How far the loaded clip has played. */
+	timeMs = $state(0);
+	/** The loaded clip has started and not ended; nothing is highlighted otherwise. */
+	heard = $state(false);
+	/** The sentence being spoken, or -1; it stays while the clip is paused. */
+	spoken = $derived(this.heard ? unitAt(this.sentences, this.timeMs) : -1);
 	/**
 	 * How often a question was opened again; each time its card is created anew, with its options
 	 * in a new order.
 	 */
 	retries = $state(0);
 	#audio?: HTMLAudioElement;
-	/** The clip the player was last asked for; a slower, older request must not start. */
-	#wanted = '';
+	/**
+	 * Counts requests to play and stops; a request still waiting when a later one came has been
+	 * overtaken and must neither start nor report anything.
+	 */
+	#request = 0;
+	#frame = 0;
 	readonly questionCount: number;
 	/** Each chapter's sections across its parts, indexed like `LessonStep.section`. */
 	readonly #sections: LessonSection[][];
@@ -320,15 +343,37 @@ export class LessonSession {
 		return speaks ? `answer-${answer.id}` : '';
 	}
 	#clipUrl = (key: string) => `/api/outputs/${this.outputId}/clips/${key}`;
-	/** Has the server voice a clip, unless it already exists. */
-	#prepare = (key: string) => api(this.#clipUrl(key), { body: {} });
+	/**
+	 * Has the server voice a clip, unless it already exists; an explanation comes with its
+	 * sentences.
+	 */
+	#prepare = (key: string) => api<{ sentences: AudioSentence[] }>(this.#clipUrl(key), { body: {} });
 	#player() {
 		if (this.#audio) return this.#audio;
 		const audio = new Audio();
-		audio.onplay = () => (this.playing = true);
-		audio.onpause = () => (this.playing = false);
+		const sync = () => {
+			if (audio.src) this.timeMs = audio.currentTime * 1000;
+		};
+		/** `timeupdate` comes only a few times a second; while playing, every frame reads the time. */
+		const tick = () => {
+			sync();
+			if (this.playing) this.#frame = requestAnimationFrame(tick);
+		};
+		audio.onplay = () => {
+			this.playing = true;
+			this.heard = true;
+			cancelAnimationFrame(this.#frame);
+			tick();
+		};
+		audio.onpause = () => {
+			this.playing = false;
+			cancelAnimationFrame(this.#frame);
+			sync();
+		};
+		audio.ontimeupdate = audio.onseeked = sync;
 		audio.onended = () => {
 			this.playing = false;
+			this.heard = false;
 			if (this.autoplay && !this.finished && this.step.kind === 'beat') this.next();
 		};
 		audio.onerror = () => {
@@ -350,29 +395,25 @@ export class LessonSession {
 	async play() {
 		const key = this.clipKey;
 		if (!this.voice || !key || typeof Audio === 'undefined') return;
-		this.#wanted = key;
-		this.audioError = '';
+		const request = this.#halt();
 		this.preparing = true;
 		try {
-			await this.#prepare(key);
+			const { sentences } = await this.#prepare(key);
 			this.voiceLimit = null;
-			if (this.#wanted !== key) return;
+			if (request !== this.#request) return;
+			this.sentences = sentences;
 			const audio = this.#player();
 			audio.src = this.#clipUrl(key);
 			audio.playbackRate = this.rate;
 			await audio.play();
 			this.#prepareNext();
 		} catch (cause) {
-			// A browser may refuse to start sound before the first click; the Play button remains.
 			const limit = limitOf(cause);
 			if (limit) this.voiceLimit = limit;
-			else if (
-				this.#wanted === key &&
-				!(cause instanceof DOMException && cause.name === 'NotAllowedError')
-			)
+			else if (request === this.#request && !quietPlayFailure(cause))
 				this.audioError = errorText(cause);
 		} finally {
-			if (this.#wanted === key) this.preparing = false;
+			if (request === this.#request) this.preparing = false;
 		}
 	}
 	/** While one explanation plays, the next one is voiced so it starts without a wait. */
@@ -391,12 +432,22 @@ export class LessonSession {
 		else void this.play();
 	}
 	stop() {
-		this.#wanted = '';
+		this.#halt();
+	}
+	/** Stops whatever plays or is on its way, and returns the request that comes next. */
+	#halt() {
+		const request = ++this.#request;
 		this.preparing = false;
 		this.audioError = '';
-		if (!this.#audio) return;
-		this.#audio.pause();
-		this.#audio.removeAttribute('src');
+		this.sentences = [];
+		this.heard = false;
+		this.timeMs = 0;
+		cancelAnimationFrame(this.#frame);
+		if (this.#audio) {
+			this.#audio.pause();
+			this.#audio.removeAttribute('src');
+		}
+		return request;
 	}
 	setRate(rate: number) {
 		this.rate = rate;

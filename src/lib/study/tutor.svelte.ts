@@ -1,4 +1,5 @@
-import type { ProviderLimitInfo, StudyVerdict } from '#lib/domain.js';
+import type { AudioSentence, ProviderLimitInfo, StudyVerdict } from '#lib/domain.js';
+import { unitAt } from '#lib/read-along.js';
 import { api, limitOf } from '#lib/ui.js';
 import { PcmPlayer } from './pcm-player.js';
 
@@ -7,6 +8,14 @@ export type StudyPhase =
 /** 0.1 s microphone frames keep the end of an answer from waiting on a full second. */
 const FRAME_SAMPLES = 2400;
 const BEEP_MS = 200;
+
+/**
+ * A sentence of what the tutor says, with when it starts in its clip; a sentence of a reply
+ * shows as soon as Claude writes it and gets its start once its voice arrives.
+ */
+export interface CaptionSentence extends AudioSentence {
+	id: number;
+}
 
 /**
  * The browser side of a spoken study session: plays what the tutor says, and streams the
@@ -21,8 +30,10 @@ export class TutorSession {
 	segments = $state(0);
 	attempt = $state(1);
 	title = $state('');
-	/** What the tutor is saying now. */
-	caption = $state('');
+	/** What the tutor is saying now, sentence by sentence. */
+	sentences = $state.raw<CaptionSentence[]>([]);
+	/** How far the clip being spoken has sounded, or -1 before it starts. */
+	timeMs = $state(-1);
 	/** The learner's answer as it is being transcribed. */
 	partial = $state('');
 	verdict = $state<StudyVerdict | null>(null);
@@ -30,6 +41,10 @@ export class TutorSession {
 	error = $state('');
 	/** Claude's usage limit or ElevenLabs' credits stopped the session; answers so far are saved. */
 	limit = $state.raw<ProviderLimitInfo | null>(null);
+	/** The sentence being spoken, or -1. */
+	spoken = $derived(this.speaking ? unitAt(this.sentences, this.timeMs) : -1);
+	private nextSentence = 0;
+	private frame = 0;
 	private context: AudioContext | undefined;
 	private player: PcmPlayer | undefined;
 	private processor: AudioWorkletNode | undefined;
@@ -97,6 +112,7 @@ export class TutorSession {
 	skip() {
 		this.player?.stop();
 		this.speaking = false;
+		cancelAnimationFrame(this.frame);
 		this.sendJson({ type: 'skip' });
 	}
 	end() {
@@ -144,19 +160,36 @@ export class TutorSession {
 			case 'clip':
 				this.closeGate();
 				this.speaking = true;
-				this.caption = String(event.text ?? '');
+				this.sentences = ((event.sentences as AudioSentence[] | undefined) ?? []).map(
+					(sentence) => ({ ...sentence, id: this.nextSentence++ })
+				);
 				if (event.kind === 'feedback' || event.kind === 'wrapup') this.phase = 'feedback';
 				this.player?.begin(String(event.clip));
+				cancelAnimationFrame(this.frame);
+				this.follow();
 				break;
 			case 'caption':
-				this.caption = this.caption ? `${this.caption} ${event.text}` : String(event.text);
+				// A reply's sentence is not spoken until its mark arrives.
+				this.sentences = [
+					...this.sentences,
+					{ id: this.nextSentence++, text: String(event.text ?? ''), startMs: Infinity }
+				];
 				break;
+			case 'mark': {
+				// Its voice comes next, right after what has arrived of the clip so far.
+				const index = Number(event.sentence);
+				const startMs = this.player?.receivedMs() ?? 0;
+				this.sentences = this.sentences.map((sentence, i) =>
+					i === index ? { ...sentence, startMs } : sentence
+				);
+				break;
+			}
 			case 'clipEnd':
 				this.player?.finish(String(event.clip));
 				break;
 			case 'listen':
 				this.partial = '';
-				this.caption = '';
+				this.sentences = [];
 				this.phase = 'listening';
 				this.player?.beep();
 				// Open the microphone after the cue, so it does not land in the answer.
@@ -174,7 +207,7 @@ export class TutorSession {
 				break;
 			case 'complete':
 				this.phase = 'complete';
-				this.caption = '';
+				this.sentences = [];
 				break;
 			case 'error':
 				this.error = String(event.message ?? 'The study session stopped.');
@@ -182,6 +215,11 @@ export class TutorSession {
 				break;
 		}
 	}
+	/** While the tutor speaks, every frame reads how far the clip has sounded. */
+	private follow = () => {
+		this.timeMs = this.player?.positionMs() ?? -1;
+		if (this.speaking) this.frame = requestAnimationFrame(this.follow);
+	};
 	private openGate() {
 		this.gateOpen = true;
 		this.processor?.port.postMessage({ type: 'start' });
@@ -197,6 +235,7 @@ export class TutorSession {
 	}
 	private release() {
 		this.closeGate();
+		cancelAnimationFrame(this.frame);
 		this.player?.stop();
 		for (const track of this.microphone?.getTracks() ?? []) track.stop();
 		void this.context?.close().catch(() => {});

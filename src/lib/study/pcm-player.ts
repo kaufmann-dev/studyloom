@@ -11,6 +11,13 @@ export class PcmPlayer {
 	private sources = new Set<AudioBufferSourceNode>();
 	private clip: string | undefined;
 	private ending: string | undefined;
+	/** Samples of the current clip received so far. */
+	private received = 0;
+	/**
+	 * Where the current clip's frames were scheduled from: its first frame, and every frame that
+	 * arrived after the previous one had finished, which leaves a gap.
+	 */
+	private runs: { at: number; offset: number }[] = [];
 	constructor(
 		private readonly context: BaseAudioContext,
 		private readonly onDrained: (clip: string) => void
@@ -18,6 +25,8 @@ export class PcmPlayer {
 	begin(clip: string) {
 		this.clip = clip;
 		this.ending = undefined;
+		this.received = 0;
+		this.runs = [];
 	}
 	push(bytes: ArrayBuffer) {
 		if (!this.clip || bytes.byteLength < 2) return;
@@ -30,12 +39,30 @@ export class PcmPlayer {
 		source.connect(this.context.destination);
 		const at = Math.max(this.next, this.context.currentTime + LEAD_SECONDS);
 		source.start(at);
+		if (!this.runs.length || at > this.next) this.runs.push({ at, offset: this.received });
+		this.received += samples.length;
 		this.next = at + buffer.duration;
 		this.sources.add(source);
 		source.onended = () => {
 			this.sources.delete(source);
 			this.settle();
 		};
+	}
+	/** How much of the current clip has arrived, in milliseconds. */
+	receivedMs() {
+		return (this.received / SAMPLE_RATE) * 1000;
+	}
+	/**
+	 * How far the current clip has sounded, in milliseconds, or -1 before it starts. During a gap
+	 * it stays where the audio stopped.
+	 */
+	positionMs() {
+		const now = this.context.currentTime;
+		const index = this.runs.findLastIndex((run) => run.at <= now);
+		if (index < 0) return -1;
+		const run = this.runs[index];
+		const end = this.runs[index + 1]?.offset ?? this.received;
+		return (Math.min(run.offset + (now - run.at) * SAMPLE_RATE, end) / SAMPLE_RATE) * 1000;
 	}
 	/** No more audio follows for this clip; `onDrained` fires once it has played out. */
 	finish(clip: string) {
@@ -52,6 +79,8 @@ export class PcmPlayer {
 		this.sources.clear();
 		this.clip = this.ending = undefined;
 		this.next = 0;
+		this.received = 0;
+		this.runs = [];
 	}
 	/** A short cue that the tutor is listening now. */
 	beep() {

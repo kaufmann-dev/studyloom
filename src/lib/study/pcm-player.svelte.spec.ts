@@ -42,6 +42,32 @@ describe('PCM player', () => {
 		started[1].source.onended?.();
 		expect(drained).toHaveBeenCalledExactlyOnceWith('clip-1');
 	});
+	it('knows how much of a clip has arrived and how far it has sounded, across a gap', () => {
+		const { fake } = context();
+		const clock = fake as unknown as { currentTime: number };
+		const player = new PcmPlayer(fake, vi.fn());
+		player.begin('clip-1');
+		expect(player.positionMs()).toBe(-1);
+		// Two frames of 0.1 s each, played back to back from 1.05 s.
+		player.push(pcm(new Array(2400).fill(0)));
+		player.push(pcm(new Array(2400).fill(0)));
+		expect(player.receivedMs()).toBe(200);
+		expect(player.positionMs()).toBe(-1);
+		clock.currentTime = 1.1;
+		expect(player.positionMs()).toBeCloseTo(50);
+		// The audio ran out at 1.25 s; the next frame arrives later and plays after a gap.
+		clock.currentTime = 1.3;
+		expect(player.positionMs()).toBeCloseTo(200);
+		player.push(pcm(new Array(2400).fill(0)));
+		expect(player.receivedMs()).toBe(300);
+		expect(player.positionMs()).toBeCloseTo(200);
+		clock.currentTime = 1.4;
+		expect(player.positionMs()).toBeCloseTo(250);
+		// A new clip starts counting afresh.
+		player.begin('clip-2');
+		expect(player.receivedMs()).toBe(0);
+		expect(player.positionMs()).toBe(-1);
+	});
 	it('reports an empty clip at once and ignores frames after stopping', () => {
 		const { fake, started } = context();
 		const drained = vi.fn();

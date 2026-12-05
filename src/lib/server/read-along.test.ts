@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AudioScript } from '../domain';
-import { readAlongChapters, sentenceStarts, splitSentences } from './read-along';
+import { clipSentences, readAlongChapters, sentenceStarts, splitSentences } from './read-along';
 
 const texts = (text: string) => splitSentences(text).map((sentence) => sentence.text);
 
@@ -47,6 +47,17 @@ describe('Timing sentences', () => {
 		const startsMs = [...text].map((_, i) => (i === 9 ? 5000 : 0));
 		expect(sentenceStarts(text, sentences, { characters: text, startsMs }, 1200)).toEqual([
 			0, 1200
+		]);
+	});
+	it("gives a clip's sentences with their starts, timed or estimated", () => {
+		const startsMs = [...text].map((_, i) => 100 + i * 50);
+		expect(clipSentences(text, { characters: text, startsMs }, 2000)).toEqual([
+			{ text: 'One two.', startMs: 100 },
+			{ text: 'Three.', startMs: 550 }
+		]);
+		expect(clipSentences(text, { characters: '', startsMs: [] }, 1500)).toEqual([
+			{ text: 'One two.', startMs: 0 },
+			{ text: 'Three.', startMs: 900 }
 		]);
 	});
 });

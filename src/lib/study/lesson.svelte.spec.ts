@@ -114,6 +114,73 @@ describe('Lesson session', () => {
 		}
 	});
 
+	it('says nothing when a start is cut short by asking for the clip again', async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => Response.json({ sentences: [] }));
+		let interrupt: (cause: unknown) => void = () => {};
+		const play = vi
+			.spyOn(HTMLMediaElement.prototype, 'play')
+			.mockImplementationOnce(() => new Promise((_, reject) => (interrupt = reject)))
+			.mockResolvedValue(undefined);
+		const session = new LessonSession('lesson-8', lesson, [], voice);
+		try {
+			const first = session.play();
+			await vi.waitFor(() => expect(play).toHaveBeenCalledOnce());
+			// Replay loads the clip anew, which cuts the first start short.
+			const second = session.play();
+			interrupt(
+				new DOMException('The play() request was interrupted by a new load request.', 'AbortError')
+			);
+			await Promise.all([first, second]);
+			expect(play).toHaveBeenCalledTimes(2);
+			expect(session.audioError).toBe('');
+			expect(session.preparing).toBe(false);
+		} finally {
+			session.destroy();
+			play.mockRestore();
+			fetchMock.mockRestore();
+		}
+	});
+
+	it('follows the spoken sentence of an explanation while it plays', async () => {
+		const sentences = [
+			{ text: 'Listen.', startMs: 0 },
+			{ text: 'Then look.', startMs: 1200 }
+		];
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => Response.json({ sentences }));
+		const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+		/** Moves the player's clock and tells it so; the element is the one `play` was called on. */
+		const at = (seconds: number, event: string) => {
+			const element = play.mock.contexts[0] as HTMLMediaElement;
+			Object.defineProperty(element, 'currentTime', { value: seconds, configurable: true });
+			element.dispatchEvent(new Event(event));
+		};
+		const session = new LessonSession('lesson-9', lesson, [], voice);
+		try {
+			await session.play();
+			expect(session.sentences).toEqual(sentences);
+			// Nothing is highlighted before the clip starts.
+			expect(session.spoken).toBe(-1);
+			at(1.5, 'play');
+			expect(session.spoken).toBe(1);
+			at(0.4, 'seeked');
+			expect(session.spoken).toBe(0);
+			// A pause keeps the place.
+			at(0.4, 'pause');
+			expect(session.spoken).toBe(0);
+			session.stop();
+			expect(session.sentences).toEqual([]);
+			expect(session.spoken).toBe(-1);
+		} finally {
+			session.destroy();
+			play.mockRestore();
+			fetchMock.mockRestore();
+		}
+	});
+
 	it('walks every beat and question in order and jumps to sections', () => {
 		const session = new LessonSession('lesson-1', lesson, []);
 		expect(session.steps.map((step) => step.kind)).toEqual([

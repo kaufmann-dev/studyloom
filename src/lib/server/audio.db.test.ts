@@ -293,10 +293,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 					result({ intro: 'Four parts follow.', segments: [segment(1), segment(2)] })
 				)
 				.mockResolvedValueOnce(result({ segments: [segment(3), segment(4)] }));
-			vi.mocked(speak).mockImplementation(async ({ text, format }) => {
-				expect(format).toBe('pcm_24000');
-				return { audio: Buffer.from(text), requestId: `req-${text.length}` };
-			});
+			vi.mocked(speakAligned)
+				.mockReset()
+				.mockImplementation(async ({ text, format }) => {
+					expect(format).toBe('pcm_24000');
+					const startsMs = [...text].map((_, i) => i * 10);
+					return {
+						audio: Buffer.from(text),
+						requestId: `req-${text.length}`,
+						alignment: { characters: text, startsMs }
+					};
+				});
 
 			const response = await call(`/api/projects/${project.id}/generate`, {
 				kind: 'session',
@@ -308,12 +315,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Study sessions', () => {
 			});
 			const { jobId } = await response.json();
 			const done = await waitFor(jobId, 'succeeded');
-			expect(speak).toHaveBeenCalledTimes(9);
+			expect(speakAligned).toHaveBeenCalledTimes(9);
 			const [output] = await db().select().from(outputs).where(eq(outputs.id, done.outputId!));
 			expect(output.kind).toBe('session');
 			const parts = join(data, 'audio', output.id, 'parts');
 			expect(await readFile(join(parts, 'intro.pcm'), 'utf8')).toBe('Four parts follow.');
 			expect(await readFile(join(parts, '003-question.pcm'), 'utf8')).toBe('Question 4?');
+			// Each clip keeps its timings, so the caption can follow the voice.
+			expect(JSON.parse(await readFile(join(parts, '003-question.json'), 'utf8'))).toMatchObject({
+				characters: 'Question 4?'
+			});
 
 			// Starting a part twice continues its open run; each part has a run of its own.
 			const start = async (part: number) =>
@@ -762,16 +773,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				});
 				const savedVoice = async () =>
 					(await (await callApi(`/api/outputs/${jobId}`)).json()).output.lesson.voice;
-				vi.mocked(speak)
+				vi.mocked(speakAligned)
 					.mockReset()
-					.mockResolvedValue({ audio: part('clip'), requestId: 'r' });
+					.mockResolvedValue({ audio: part('clip'), requestId: 'r', alignment: null });
 				// Reading a clip never voices it.
 				expect(await callApi(clip).catch((cause) => cause)).toMatchObject({ status: 404 });
-				expect(speak).not.toHaveBeenCalled();
+				expect(speakAligned).not.toHaveBeenCalled();
 				await Promise.all([callApi(clip, { body: {} }), callApi(clip, { body: {} })]);
-				await callApi(clip, { body: {} });
-				expect(speak).toHaveBeenCalledTimes(1);
-				expect(vi.mocked(speak).mock.calls[0][0]).toMatchObject({
+				// An explanation comes with its sentences, timed even without timings from ElevenLabs.
+				expect(await (await callApi(clip, { body: {} })).json()).toEqual({
+					sentences: [{ text: 'Liquidity means bills can be paid.', startMs: 0 }]
+				});
+				expect(speakAligned).toHaveBeenCalledTimes(1);
+				expect(vi.mocked(speakAligned).mock.calls[0][0]).toMatchObject({
 					text: 'Liquidity means bills can be paid.',
 					voiceId: 'voice1',
 					modelId: 'eleven_v4'
@@ -785,7 +799,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					).toMatchObject({ status: 404 });
 				// What the tutor says about an answer: the notes on its mistakes, each voiced once.
 				const answerClip = (id: string) => `/api/outputs/${jobId}/clips/answer-${id}`;
-				await callApi(answerClip(closed.answer.id), { body: {} });
+				expect(await (await callApi(answerClip(closed.answer.id), { body: {} })).json()).toEqual({
+					sentences: []
+				});
 				expect((await callApi(answerClip(closed.answer.id))).status).toBe(200);
 				const again = await (
 					await callApi(`/api/outputs/${jobId}/answers`, {
@@ -808,7 +824,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 					(item: { questionId: string }) => item.questionId === written.id
 				);
 				await callApi(answerClip(writtenAnswer.id), { body: {} });
-				expect(vi.mocked(speak).mock.calls.map(([request]) => request.text)).toEqual([
+				expect(vi.mocked(speakAligned).mock.calls.map(([request]) => request.text)).toEqual([
 					'Liquidity means bills can be paid.',
 					'Divide profit by capital.',
 					'Name solvency.'
@@ -817,7 +833,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				// "Voice everything now" voices the explanations that are still missing.
 				const all = await (await callApi(`/api/outputs/${jobId}/voice-all`, { body: {} })).json();
 				await waitFor(all.jobId, 'succeeded');
-				expect(speak).toHaveBeenCalledTimes(5);
+				expect(speakAligned).toHaveBeenCalledTimes(5);
 				expect(await savedVoice()).toEqual({ ...chosen.voice, mode: 'all' });
 				// Choosing the same voice again keeps its clips and its mode.
 				await callApi(`/api/outputs/${jobId}/voice`, {

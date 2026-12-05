@@ -403,7 +403,24 @@
 						{/if}
 						{@render audio()}
 						{#if !session.voice || session.showText || session.voiceLimit}
-							<p class="max-w-3xl text-base leading-relaxed">{beat.narration}</p>
+							<!-- Once the explanation is loaded, the sentence being spoken is highlighted. Svelte
+								drops whitespace at a block's edges; the space before each later sentence lets
+								lines wrap between sentences. -->
+							<p class="max-w-3xl text-base leading-relaxed">
+								{#if session.sentences.length}
+									{#each session.sentences as sentence, s (sentence)}
+										{s ? ' ' : ''}<span
+											aria-current={session.spoken === s ? 'true' : undefined}
+											class={[
+												'box-decoration-clone transition-colors',
+												session.spoken === s && 'bg-tutor/15 dark:bg-tutor/25'
+											]}>{sentence.text}</span
+										>
+									{/each}
+								{:else}
+									{beat.narration}
+								{/if}
+							</p>
 						{/if}
 					</div>
 				{/key}

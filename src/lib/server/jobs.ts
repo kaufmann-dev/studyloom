@@ -95,6 +95,7 @@ import {
 	manifestPath,
 	readManifest,
 	readTiming,
+	timingPath,
 	voiceClips,
 	writeManifest
 } from './voicing';
@@ -1143,7 +1144,7 @@ async function createAudio(run: GenerationRun) {
 		clips.map(async (clip, i) => ({
 			startMs: mp3DurationMs(starts[i]),
 			endMs: mp3DurationMs(ends[i]),
-			timing: await readTiming(directory, clip.key)
+			timing: await readTiming(timingPath(directory, clip.key))
 		}))
 	);
 	await saveOutput(run, {
@@ -1260,7 +1261,8 @@ async function createStudySession(run: GenerationRun) {
 		modelId: speechModelId,
 		format: 'pcm_24000',
 		signal,
-		progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`)
+		progress: (i, total) => run.progress(`Voicing part ${i + 1} of ${total}`),
+		aligned: true
 	});
 	await saveOutput(run, {
 		kind: 'session',
