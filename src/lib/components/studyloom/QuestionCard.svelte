@@ -1,7 +1,8 @@
 <script lang="ts">
-	import { X } from '@lucide/svelte';
+	import { BookOpen, Sparkles, X } from '@lucide/svelte';
 	import { mount, unmount, untrack } from 'svelte';
 	import type { Attachment } from 'svelte/attachments';
+	import { Badge } from '#lib/components/ui/badge/index.js';
 	import {
 		FIELD_PLACEHOLDER,
 		type FieldValue,
@@ -126,7 +127,21 @@
 </script>
 
 <section class="space-y-3" aria-label={heading}>
-	<h3 class="text-xs font-semibold text-muted-foreground">{heading}</h3>
+	<div class="flex flex-wrap items-center gap-2">
+		<h3 class="text-xs font-semibold text-muted-foreground">{heading}</h3>
+		{#if question.sourceExercise}
+			<Badge
+				variant="outline"
+				class="border-primary/40 bg-primary/10 font-normal text-primary dark:bg-primary/30 dark:text-primary-foreground"
+			>
+				<BookOpen aria-hidden="true" />From your sources
+			</Badge>
+		{:else}
+			<Badge variant="outline" class="font-normal text-muted-foreground">
+				<Sparkles aria-hidden="true" />New question
+			</Badge>
+		{/if}
+	</div>
 	{#key html}
 		<div class="markdown [&_td]:align-middle" {@attach fields(html)}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by DOMPurify in renderMarkdown() -->

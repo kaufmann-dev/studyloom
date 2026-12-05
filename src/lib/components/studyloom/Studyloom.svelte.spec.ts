@@ -759,6 +759,21 @@ describe('Question card', () => {
 		outputId: '22222222-2222-4222-8222-222222222222',
 		projectId: 'project-1'
 	};
+	it('says whether a question asks an exercise of the sources or is new', async () => {
+		const own = await render(QuestionCard, { ...props, values: {} });
+		await expect.element(page.getByText('New question')).toBeInTheDocument();
+		await own.unmount();
+		render(QuestionCard, {
+			...props,
+			question: {
+				...question,
+				sourceExercise: { materialId: '33333333-3333-4333-8333-333333333333', locator: 'page:1#1' }
+			},
+			values: {}
+		});
+		await expect.element(page.getByText('From your sources')).toBeInTheDocument();
+		expect(document.body.textContent).not.toContain('New question');
+	});
 	it('puts an input where each field stands, named by its table row', async () => {
 		const onChange = vi.fn();
 		render(QuestionCard, { ...props, values: {}, onChange });
