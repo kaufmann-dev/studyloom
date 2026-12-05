@@ -312,7 +312,8 @@
 						/>
 					{/snippet}
 				</Form.Control>
-				<Form.FieldErrors />
+				<!-- No FieldErrors: its empty wrapper would push the field below the Send button, and
+				     the model is always one of those offered. -->
 			</Form.Field>
 			<Button type="submit" disabled={!canSend}><Send />Send</Button>
 		</div>
