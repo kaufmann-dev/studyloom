@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { libraryInput, type EditableLibraryKind, type LibraryEntry } from '#lib/domain.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -39,10 +39,10 @@
 				notes: entry?.notes ?? '',
 				text: entry?.text ?? ''
 			})),
-			zod4(libraryInput)
+			zod(libraryInput)
 		),
 		{
-			validators: zod4Client(libraryInput),
+			validators: zodClient(libraryInput),
 			SPA: true,
 			id: untrack(() => `library-${entry?.id ?? `new-${kind}`}`)
 		}

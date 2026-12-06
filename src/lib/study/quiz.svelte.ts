@@ -5,6 +5,7 @@ import {
 	type FieldValue,
 	type ProviderLimitInfo,
 	type Question,
+	type QuestionEdit,
 	type Quiz,
 	type QuizAttempt,
 	type QuizPart
@@ -75,8 +76,26 @@ export interface Shown {
  */
 export class QuizSession {
 	readonly outputId: string;
-	readonly sheets: Sheet[];
-	readonly questions: Question[];
+	/** The quiz as opened, or as the last edit on its answer sheet left it; polls never touch it. */
+	quiz: Quiz;
+	/** Every part with where it sits in the quiz and what it is worth. */
+	sheets = $derived.by(() =>
+		this.quiz.chapters.flatMap((chapter, c) =>
+			chapter.parts.map((part, p): Sheet => {
+				const divided = chapter.parts.length > 1;
+				return {
+					part,
+					chapter: c,
+					label: divided ? `Part ${p + 1} · ${part.title}` : `${c + 1}. ${chapter.title}`,
+					heading: divided
+						? `${c + 1}. ${chapter.title} · Part ${p + 1}: ${part.title}`
+						: `${c + 1}. ${chapter.title}`,
+					max: tidy(part.questions.reduce((sum, question) => sum + pointsOf(question), 0))
+				};
+			})
+		)
+	);
+	questions = $derived(this.sheets.flatMap((sheet) => sheet.part.questions));
 	mode = $state<QuizMode>('parts');
 	partIndex = $state(0);
 	/** What each sitting shows, by its key: a question id, or `results`. */
@@ -101,8 +120,14 @@ export class QuizSession {
 	#refresh: () => void | Promise<void>;
 	#draftKey: string;
 	#lifetime = new AbortController();
-	#byId: Record<string, Question | undefined>;
-	#sheetOf: Record<string, Sheet | undefined>;
+	#byId = $derived<Record<string, Question | undefined>>(
+		Object.fromEntries(this.questions.map((question) => [question.id, question]))
+	);
+	#sheetOf = $derived<Record<string, Sheet | undefined>>(
+		Object.fromEntries(
+			this.sheets.flatMap((sheet) => sheet.part.questions.map((question) => [question.id, sheet]))
+		)
+	);
 
 	constructor(
 		outputId: string,
@@ -110,29 +135,11 @@ export class QuizSession {
 		attempts: () => QuizAttempt[],
 		onRefresh: () => void | Promise<void>
 	) {
+		this.quiz = $state.raw(quiz);
 		this.outputId = outputId;
 		this.#server = attempts;
 		this.#refresh = onRefresh;
 		this.#draftKey = `studyloom:quiz-draft:${outputId}`;
-		this.sheets = quiz.chapters.flatMap((chapter, c) =>
-			chapter.parts.map((part, p) => {
-				const divided = chapter.parts.length > 1;
-				return {
-					part,
-					chapter: c,
-					label: divided ? `Part ${p + 1} · ${part.title}` : `${c + 1}. ${chapter.title}`,
-					heading: divided
-						? `${c + 1}. ${chapter.title} · Part ${p + 1}: ${part.title}`
-						: `${c + 1}. ${chapter.title}`,
-					max: tidy(part.questions.reduce((sum, question) => sum + pointsOf(question), 0))
-				};
-			})
-		);
-		this.questions = this.sheets.flatMap((sheet) => sheet.part.questions);
-		this.#byId = Object.fromEntries(this.questions.map((question) => [question.id, question]));
-		this.#sheetOf = Object.fromEntries(
-			this.sheets.flatMap((sheet) => sheet.part.questions.map((question) => [question.id, sheet]))
-		);
 		// The quiz opens the way it was last taken.
 		this.mode = attempts()[0]?.practiceId ? 'practice' : 'parts';
 		this.drafts = this.#restoreDrafts();
@@ -356,6 +363,36 @@ export class QuizSession {
 		this.#lifetime.abort();
 	}
 
+	/** Adds a question written by hand at the end of a part. */
+	addQuestion(partId: string, question: QuestionEdit) {
+		return this.#edit('questions', 'POST', { partId, question });
+	}
+	/**
+	 * Saves a question's new text or solution: its answers are graded again, or discarded when it
+	 * no longer asks what it asked.
+	 */
+	updateQuestion(questionId: string, question: QuestionEdit) {
+		return this.#edit(`questions/${questionId}`, 'PUT', { question }, questionId);
+	}
+	/** Removes a question with every answer given to it. */
+	deleteQuestion(questionId: string) {
+		return this.#edit(`questions/${questionId}`, 'DELETE', undefined, questionId);
+	}
+
+	/** Saves an edit, shows the quiz the server returns and fetches the answers it changed. */
+	async #edit(path: string, method: 'POST' | 'PUT' | 'DELETE', body: unknown, questionId?: string) {
+		const { quiz } = await api<{ quiz: Quiz }>(`/api/outputs/${this.outputId}/${path}`, {
+			method,
+			body
+		});
+		this.quiz = quiz;
+		if (questionId) {
+			// Its answers were graded again or removed, and what was typed may fit it no longer.
+			this.#fresh = this.#fresh.filter((answer) => answer.questionId !== questionId);
+			this.#forget([questionId]);
+		}
+		await this.#reload();
+	}
 	async #create(body: { partId: string } | { practice: 'start' | 'next' }) {
 		const { attempt } = await api<{ attempt: QuizAttempt }>(
 			`/api/outputs/${this.outputId}/attempts`,

@@ -2,7 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { Sparkles } from '@lucide/svelte';
 	import {
 		AUDIO_STYLES,
@@ -79,10 +79,10 @@
 				voiceMode: 'off',
 				illustrations: false
 			},
-			zod4(schema)
+			zod(schema)
 		),
 		{
-			validators: zod4Client(schema),
+			validators: zodClient(schema),
 			SPA: true,
 			id: untrack(() => `${kind}-generator-${projectId}`)
 		}

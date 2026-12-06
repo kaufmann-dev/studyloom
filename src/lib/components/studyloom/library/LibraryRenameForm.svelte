@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { libraryPatchInput, type LibraryEntry } from '#lib/domain.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -18,10 +18,10 @@
 	const editor = superForm(
 		defaults(
 			untrack(() => ({ name: entry.name })),
-			zod4(schema)
+			zod(schema)
 		),
 		{
-			validators: zod4Client(schema),
+			validators: zodClient(schema),
 			SPA: true,
 			id: untrack(() => `library-file-${entry.id}`)
 		}

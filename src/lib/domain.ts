@@ -368,7 +368,7 @@ const points = z.number().min(0.5).max(10).default(1);
 const why = z.string().max(600).default('');
 const optionSchema = z.object({
 	id: fieldId,
-	text: z.string().min(1).max(2000),
+	text: z.string().min(1, 'Write the option.').max(2000),
 	/** Whether this option is right and why; written for the options of choice lists only. */
 	why
 });
@@ -385,7 +385,7 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		type: z.literal('select'),
 		points,
 		display: z.enum(['dropdown', 'radio']),
-		options: z.array(optionSchema).min(2).max(12),
+		options: z.array(optionSchema).min(2, 'Give at least two options.').max(12),
 		correct: fieldId,
 		/** What belongs in a dropdown and why; a radio choice notes its options instead. */
 		why
@@ -395,7 +395,7 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		id: fieldId,
 		type: z.literal('multiselect'),
 		points,
-		options: z.array(optionSchema).min(2).max(30),
+		options: z.array(optionSchema).min(2, 'Give at least two options.').max(30),
 		correct: z.array(fieldId).max(30)
 	}),
 	/** One cell that is marked or left empty. */
@@ -405,14 +405,17 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		id: fieldId,
 		type: z.literal('text'),
 		points,
-		accepted: z.array(z.string().min(1).max(300)).min(1).max(10),
+		accepted: z
+			.array(z.string().min(1).max(300))
+			.min(1, 'Give at least one accepted answer.')
+			.max(10),
 		why
 	}),
 	z.object({
 		id: fieldId,
 		type: z.literal('number'),
 		points,
-		correct: z.number(),
+		correct: z.number('Enter the right number.'),
 		tolerance: z.number().min(0).default(0),
 		unit: z.string().max(40).optional(),
 		why
@@ -422,7 +425,7 @@ export const fieldSchema = z.discriminatedUnion('type', [
 		id: fieldId,
 		type: z.literal('essay'),
 		points,
-		modelAnswer: z.string().min(1).max(6000),
+		modelAnswer: z.string().min(1, 'Write a model answer.').max(6000),
 		rubric: z.string().max(6000)
 	})
 ]);
@@ -447,8 +450,8 @@ export function shownUnit(body: string, field: QuestionField) {
 export const questionDraftSchema = z.object({
 	id: z.string().min(1).max(80),
 	/** Markdown holding every field's placeholder exactly once. */
-	body: z.string().min(1).max(12000),
-	fields: z.array(fieldSchema).min(1).max(60),
+	body: z.string().min(1, 'Write the question.').max(12000),
+	fields: z.array(fieldSchema).min(1, 'Add an answer field.').max(60),
 	/** A worked solution in Markdown, shown when the learner asks for it. */
 	explanation: z.string().max(12000),
 	/** The source exercise this question asks, if it was taken from the sources. */
@@ -456,7 +459,7 @@ export const questionDraftSchema = z.object({
 	citations: z.array(citationSchema).min(1).max(20)
 });
 /** Why a question cannot be answered as written: its fields and their placeholders disagree. */
-export function questionProblems(q: z.infer<typeof questionDraftSchema>) {
+export function questionProblems(q: Pick<z.infer<typeof questionDraftSchema>, 'body' | 'fields'>) {
 	const problems: string[] = [];
 	const ids = q.fields.map((field) => field.id);
 	if (new Set(ids).size !== ids.length)
@@ -478,9 +481,32 @@ export function questionProblems(q: z.infer<typeof questionDraftSchema>) {
 	}
 	return problems;
 }
-export const questionSchema = questionDraftSchema.superRefine((q, ctx) => {
-	for (const message of questionProblems(q)) ctx.addIssue({ code: 'custom', message });
+/**
+ * A question as stored. One written by hand on the answer sheet cites nothing, so citations may be
+ * empty here; Claude's drafts must cite.
+ */
+export const questionSchema = questionDraftSchema
+	.extend({ citations: z.array(citationSchema).max(20) })
+	.superRefine((q, ctx) => {
+		for (const message of questionProblems(q)) ctx.addIssue({ code: 'custom', message });
+	});
+/**
+ * What the question form edits: the text, the answer fields and the worked explanation. Placement
+ * problems are reported on the text, where the placeholders are written.
+ */
+export const questionEditSchema = questionDraftSchema
+	.pick({ body: true, fields: true, explanation: true })
+	.superRefine((q, ctx) => {
+		for (const message of questionProblems(q))
+			ctx.addIssue({ code: 'custom', message, path: ['body'] });
+	});
+export type QuestionEdit = z.infer<typeof questionEditSchema>;
+/** A question written by hand, added at the end of a part of a quiz. */
+export const questionAddInput = z.object({
+	partId: z.string().min(1).max(40),
+	question: questionEditSchema
 });
+export const questionPutInput = z.object({ question: questionEditSchema });
 /** How a question is answered, as offered when creating a quiz or lesson. */
 export const QUESTION_STYLES = {
 	choice: 'Multiple choice',

@@ -2,7 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import type { z } from 'zod';
 	import { eventInput, REPEAT_LABELS, type Repeat } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -40,9 +40,9 @@
 	const editor = superForm(
 		defaults(
 			untrack(() => initial),
-			zod4(eventInput)
+			zod(eventInput)
 		),
-		{ validators: zod4Client(eventInput), SPA: true, id: `event-${uid}` }
+		{ validators: zodClient(eventInput), SPA: true, id: `event-${uid}` }
 	);
 	const { form } = editor;
 	const repeats = Object.entries(REPEAT_LABELS) as [Repeat, string][];

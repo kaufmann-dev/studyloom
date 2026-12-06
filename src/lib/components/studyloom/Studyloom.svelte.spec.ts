@@ -20,6 +20,7 @@ import LibraryBrowser from './library/LibraryBrowser.svelte';
 import MoveDialog from './library/MoveDialog.svelte';
 import Markdown from './Markdown.svelte';
 import QuestionCard from './QuestionCard.svelte';
+import QuestionForm from './QuestionForm.svelte';
 import GenerateForm from './GenerateForm.svelte';
 import StudyPlayer from './StudyPlayer.svelte';
 import QuizAttemptView from './QuizAttempt.svelte';
@@ -648,6 +649,76 @@ describe('Quiz attempt', () => {
 		// The answer sheet reads the quiz only.
 		expect(fetch).not.toHaveBeenCalled();
 	});
+
+	it('adds a question written by hand to a part and deletes one', async () => {
+		localStorage.clear();
+		const withAdded = structuredClone(quiz);
+		withAdded.chapters[0].parts[0].questions.push({
+			id: 'c01p01x0000abcd',
+			body: 'Which cost is variable? {{f1}}',
+			fields: [
+				{
+					id: 'f1',
+					type: 'select',
+					display: 'radio',
+					points: 1,
+					options: [
+						{ id: 'o1', text: 'Piece wages', why: '' },
+						{ id: 'o2', text: 'Rent', why: '' }
+					],
+					correct: 'o1',
+					why: ''
+				}
+			],
+			explanation: '',
+			citations: []
+		});
+		const withoutFirst = structuredClone(withAdded);
+		withoutFirst.chapters[0].parts[0].questions.shift();
+		const calls: [string, RequestInit | undefined][] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			calls.push([String(input), init]);
+			return response({ quiz: init?.method === 'DELETE' ? withoutFirst : withAdded });
+		});
+		render(QuizAttemptView, {
+			output: studyOutput({ quiz }),
+			attempts: [],
+			materials: [],
+			onRefresh: vi.fn()
+		});
+		await page.getByRole('tab', { name: 'Answer sheet' }).click();
+		const basics = page.getByRole('region', { name: '1. Basics' });
+		await basics.getByRole('button', { name: 'Add question' }).click();
+		const dialog = page.getByRole('dialog');
+		await dialog.getByLabelText('Question', { exact: true }).fill('Which cost is variable? {{f1}}');
+		await dialog.getByLabelText('Option 1', { exact: true }).fill('Piece wages');
+		await dialog.getByLabelText('Option 2', { exact: true }).fill('Rent');
+		await dialog.getByRole('button', { name: 'Add question' }).click();
+		await expect.element(basics).toMatchTextContent('Which cost is variable?');
+		// Questions the edit left alone keep their answers in place.
+		await expect.element(basics).toMatchTextContent('Value: Right answer: 25');
+		await expect.element(dialog).not.toBeInTheDocument();
+		const [path, init] = calls[0];
+		expect(path).toBe(`/api/outputs/${outputId}/questions`);
+		expect(JSON.parse(String(init?.body))).toMatchObject({
+			partId: 'c01p01',
+			question: {
+				body: 'Which cost is variable? {{f1}}',
+				fields: [
+					{ id: 'f1', type: 'select', correct: 'o1', options: [{ text: 'Piece wages' }, {}] }
+				]
+			}
+		});
+
+		await basics.getByRole('button', { name: 'Delete' }).first().click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
+		await expect.element(basics).not.toMatchTextContent('Value:');
+		expect(calls[1][0]).toBe(`/api/outputs/${outputId}/questions/q1`);
+		expect(calls[1][1]?.method).toBe('DELETE');
+		await expect
+			.element(basics.getByRole('heading', { name: 'Question 2' }))
+			.not.toBeInTheDocument();
+	});
 });
 
 describe('Markdown', () => {
@@ -745,6 +816,46 @@ describe('Question card', () => {
 		await expect.element(explanation).not.toBeInTheDocument();
 		await screen.rerender({ explained: true });
 		await expect.element(explanation).toBeInTheDocument();
+	});
+
+	it('corrects a question in the question form: fields removed, added and answered', async () => {
+		const onSubmit = vi.fn(async () => {});
+		render(QuestionForm, {
+			question,
+			outputId: props.outputId,
+			projectId: props.projectId,
+			submitLabel: 'Save question',
+			onSubmit,
+			onCancel: vi.fn()
+		});
+		await page.getByRole('button', { name: 'Remove field rate' }).click();
+		// The fields after a removed one keep their own answers.
+		const work = page.getByRole('region', { name: 'Answer field work' });
+		await work.getByRole('radio', { name: 'Option 1 is the right answer' }).click();
+		await work.getByLabelText('Option 2', { exact: true }).fill('Staff');
+		await page.getByRole('button', { name: 'Number', exact: true }).click();
+		await page
+			.getByRole('region', { name: 'Answer field f1' })
+			.getByLabelText('Right number')
+			.fill('42');
+
+		const sales = page.getByRole('region', { name: 'Answer field sales' });
+		await sales.getByLabelText('Option 1', { exact: true }).fill('');
+		await page.getByRole('button', { name: 'Save question' }).click();
+		await expect.element(sales.getByText('Write the option.')).toBeVisible();
+		expect(onSubmit).not.toHaveBeenCalled();
+
+		await sales.getByLabelText('Option 1', { exact: true }).fill('Customers');
+		await page.getByRole('button', { name: 'Save question' }).click();
+		await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+		const [saved] = onSubmit.mock.calls[0] as unknown as [{ body: string; fields: unknown[] }];
+		expect(saved.body).toContain('| Arbeitsmarkt | {{work}} |\n\n{{f1}}');
+		expect(saved.body).not.toContain('{{rate}}');
+		expect(saved.fields).toMatchObject([
+			{ id: 'sales', correct: 'k', options: [{ text: 'Customers' }, { text: 'Mitarbeitende' }] },
+			{ id: 'work', correct: 'k', options: [{ text: 'Kunden' }, { text: 'Staff' }] },
+			{ id: 'f1', type: 'number', correct: 42 }
+		]);
 	});
 });
 

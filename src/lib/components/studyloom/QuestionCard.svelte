@@ -153,13 +153,15 @@
 			</Badge>
 		{/if}
 	</div>
-	{#key html}
+	<!-- A changed question, such as one edited on the answer sheet, is drawn anew: its fields
+	are placed into fresh text, where their placeholders still stand. -->
+	{#key shown}
 		<div class="markdown [&_td]:align-middle" {@attach fields(html)}>
 			<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by DOMPurify in renderMarkdown() -->
 			{@html html}
 		</div>
 	{/key}
-	{#if grade || solved}
+	{#if grade || (solved && (explained || question.citations.length))}
 		<div class="space-y-2 bg-muted p-4 text-sm">
 			{#if grade}
 				<p class="flex items-center gap-1.5 font-semibold">

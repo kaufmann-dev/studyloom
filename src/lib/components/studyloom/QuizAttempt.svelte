@@ -119,7 +119,7 @@
 			</p>
 			<nav aria-label="Quiz parts">
 				<ol class="max-h-96 divide-y overflow-y-auto border">
-					{#each quiz!.chapters as chapter, c (chapter.id)}
+					{#each session.quiz.chapters as chapter, c (chapter.id)}
 						{@const entries = session.sheets
 							.map((item, index) => ({ item, index }))
 							.filter(({ item }) => item.chapter === c)}

@@ -191,7 +191,7 @@
 					{:else}
 						<Button disabled={Boolean(session.busy) || !finished} onclick={() => practise('next')}>
 							<Shuffle />Start round {number + 1}{finished
-								? ` · ${plural(missed.length, 'question')}`
+								? ` · ${plural(total - session.rightCount, 'question')}`
 								: ''}
 						</Button>
 					{/if}

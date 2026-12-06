@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { GraduationCap, Link, RefreshCw, Unplug } from '@lucide/svelte';
 	import { moodleInput, type MoodleCalendar } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -16,8 +16,8 @@
 
 	const uid = $props.id();
 	const tasks = getTasks();
-	const editor = superForm(defaults({ url: '', timeZone: '' }, zod4(moodleInput)), {
-		validators: zod4Client(moodleInput),
+	const editor = superForm(defaults({ url: '', timeZone: '' }, zod(moodleInput)), {
+		validators: zodClient(moodleInput),
 		SPA: true,
 		id: 'moodle-calendar'
 	});

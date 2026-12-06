@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { AudioLines } from '@lucide/svelte';
 	import { lessonVoiceInput, type LessonVoice, type SpeechModel, type Voice } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -25,8 +25,8 @@
 		onQueued?: () => void | Promise<void>;
 	} = $props();
 	type SpeechCatalog = { voices: Voice[]; models: SpeechModel[] };
-	const editor = superForm(defaults({ voiceId: '', speechModelId: '' }, zod4(lessonVoiceInput)), {
-		validators: zod4Client(lessonVoiceInput),
+	const editor = superForm(defaults({ voiceId: '', speechModelId: '' }, zod(lessonVoiceInput)), {
+		validators: zodClient(lessonVoiceInput),
 		SPA: true,
 		id: 'lesson-voice'
 	});

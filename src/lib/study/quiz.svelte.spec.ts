@@ -169,4 +169,26 @@ describe('QuizSession', () => {
 		server = [attempt('a1', 'c01p01', [answer('a1', 'q1', 1), answer('a1', 'q2', 1)])];
 		expect(session.newestFinished(basics)?.id).toBe('a1');
 	});
+
+	it('shows the quiz an edit returns and forgets what was typed into the edited question', async () => {
+		const edited = structuredClone(quiz);
+		edited.chapters[0].parts[0].questions.splice(1, 1);
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => json({ quiz: edited }));
+		const refresh = vi.fn();
+		const session = new QuizSession(outputId, quiz, () => [], refresh);
+		const [basics] = session.sheets;
+		session.setDraft(basics.part.questions[1], { value: '20' });
+		expect(basics.max).toBe(2);
+		await session.deleteQuestion('q2');
+		expect(fetchMock.mock.calls[0]).toEqual([
+			`/api/outputs/${outputId}/questions/q2`,
+			expect.objectContaining({ method: 'DELETE' })
+		]);
+		expect(session.questions.map((question) => question.id)).toEqual(['q1', 'q3']);
+		expect(session.sheets[0].max).toBe(1);
+		expect(session.drafts).toEqual({});
+		expect(refresh).toHaveBeenCalledOnce();
+	});
 });

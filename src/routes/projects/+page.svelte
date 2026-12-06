@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { FolderOpen, Plus, UserRound } from '@lucide/svelte';
 	import { projectInput, type Project } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -21,8 +21,8 @@
 	import { api, dateLabel, errorText } from '#lib/ui.js';
 
 	const pins = new Pins();
-	const projectForm = superForm(defaults(zod4(projectInput)), {
-		validators: zod4Client(projectInput),
+	const projectForm = superForm(defaults(zod(projectInput)), {
+		validators: zodClient(projectInput),
 		SPA: true,
 		id: 'project-create'
 	});

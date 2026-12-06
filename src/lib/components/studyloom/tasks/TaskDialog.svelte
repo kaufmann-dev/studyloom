@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { Check, GraduationCap, RotateCcw, Trash2 } from '@lucide/svelte';
 	import { taskInput, type Task } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -37,10 +37,10 @@
 				dueTime: task?.dueTime ?? initial.dueTime ?? '',
 				projectId: task ? task.projectId : (initial.projectId ?? null)
 			})),
-			zod4(taskInput)
+			zod(taskInput)
 		),
 		{
-			validators: zod4Client(taskInput),
+			validators: zodClient(taskInput),
 			SPA: true,
 			id: untrack(() => `task-${task?.id ?? 'new'}`)
 		}

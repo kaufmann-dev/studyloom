@@ -13,6 +13,8 @@ import {
 	lessonVoiceInput,
 	outputPatchInput,
 	planSittings,
+	questionAddInput,
+	questionPutInput,
 	quizParts,
 	quizQuestions,
 	quizSchema,
@@ -20,6 +22,8 @@ import {
 	studyRunInput,
 	type Answer,
 	type LessonVoice,
+	type QuestionEdit,
+	type Quiz,
 	type QuizAttempt,
 	type ProviderLimitInfo,
 	type StudyAnswer,
@@ -27,6 +31,7 @@ import {
 } from '../../domain';
 import { released, settleJobTarget } from '../jobs';
 import { gradeQuestion } from '../grading';
+import { addQuestion, askedTheSame, regraded, removeQuestion, replaceQuestion } from '../quiz-edit';
 import { outputImagePath, removeOutputFiles } from '../outline';
 import { speechCatalog } from '../elevenlabs';
 import { beatSentences, ensureClip, existingClip, removeClips } from '../lesson-voice';
@@ -34,7 +39,7 @@ import { offeredModel } from '../claude';
 import { jobCheckpoint } from '../job-checkpoints';
 import { audioFile, removeAudioFiles } from '../audio';
 import { safeError } from '../config';
-import { accepted, download, ok, readJson, type Handler } from './http';
+import { accepted, created, download, ok, readJson, type Handler } from './http';
 import {
 	JOBS_WITH_FILES,
 	hasActiveJob,
@@ -254,6 +259,86 @@ export const conversations: Handler = async ({ method, id, action }) => {
 	return Response.json(await conversationDetails(id));
 };
 
+/**
+ * The job that grades an answer's written fields with Claude. It names the output, so deleting the
+ * output removes it and is refused while it runs.
+ */
+const gradeJob = (output: typeof t.outputs.$inferSelect, answerId: string, modelId: string) => ({
+	projectId: output.projectId,
+	kind: 'grade' as const,
+	queue: 'interactive' as const,
+	answerId,
+	outputId: output.id,
+	payload: { snapshot: output.sourceSnapshot, modelId }
+});
+
+/**
+ * Adds a question written by hand to a part of a quiz, rewrites one or removes one. Answers to a
+ * removed question, or to one that no longer asks what it asked, are deleted; the others are graded
+ * again against the new solution.
+ */
+async function editQuestions(
+	output: typeof t.outputs.$inferSelect,
+	change:
+		| { kind: 'add'; partId: string; question: QuestionEdit }
+		| { kind: 'put'; questionId: string; question: QuestionEdit }
+		| { kind: 'delete'; questionId: string }
+): Promise<Quiz> {
+	if (output.kind !== 'quiz') error(404, 'This output is not a quiz.');
+	const modelId = change.kind === 'put' ? await offeredModel(output.modelId) : output.modelId;
+	return db().transaction(async (tx) => {
+		if (!(await lockProject(tx, output.projectId))) error(404, 'Project not found.');
+		if (await hasActiveJob(tx, and(eq(t.jobs.outputId, output.id), eq(t.jobs.kind, 'grade'))!))
+			error(409, 'Wait for the grading of this quiz to finish first.');
+		// Read again under the lock, so edits made meanwhile are kept.
+		const [row] = await tx
+			.select({ quiz: t.outputs.quiz })
+			.from(t.outputs)
+			.where(eq(t.outputs.id, output.id));
+		if (!row?.quiz) error(404, 'This study tool was not found.');
+		const current = quizSchema.parse(row.quiz);
+		let quiz: Quiz;
+		if (change.kind === 'add') ({ quiz } = addQuestion(current, change.partId, change.question));
+		else {
+			const asked = and(
+				eq(t.answers.outputId, output.id),
+				eq(t.answers.questionId, change.questionId)
+			)!;
+			if (change.kind === 'delete') {
+				quiz = removeQuestion(current, change.questionId);
+				await tx.delete(t.answers).where(asked);
+			} else {
+				const replaced = replaceQuestion(current, change.questionId, change.question);
+				quiz = replaced.quiz;
+				if (!askedTheSame(replaced.before, replaced.after)) await tx.delete(t.answers).where(asked);
+				else
+					for (const answer of await tx.select().from(t.answers).where(asked)) {
+						// Failed grading is checked again by the learner, against the new solution.
+						if (answer.status !== 'graded') continue;
+						const result = regraded(replaced.before, replaced.after, answer);
+						const pending = result.state === 'pending';
+						await tx
+							.update(t.answers)
+							.set({
+								result,
+								score: result.score,
+								maxScore: result.maxScore,
+								status: pending ? 'grading' : 'graded',
+								...(pending ? { feedback: '' } : {})
+							})
+							.where(eq(t.answers.id, answer.id));
+						if (pending) await tx.insert(t.jobs).values(gradeJob(output, answer.id, modelId));
+					}
+			}
+		}
+		await tx
+			.update(t.outputs)
+			.set({ quiz, citations: quizQuestions(quiz).flatMap((question) => question.citations) })
+			.where(eq(t.outputs.id, output.id));
+		return quiz;
+	});
+}
+
 export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	if (!action && method === 'GET') return Response.json(await outputDetails(id));
 	const output = await findOutput(id);
@@ -285,6 +370,20 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 				console.error('Study tool file cleanup failed:', safeError(result.reason));
 		return ok();
 	}
+	if (action === 'questions' && !seq && method === 'POST') {
+		const { partId, question } = questionAddInput.parse(await readJson(event));
+		return created({ quiz: await editQuestions(output, { kind: 'add', partId, question }) });
+	}
+	if (action === 'questions' && seq && method === 'PUT') {
+		const { question } = questionPutInput.parse(await readJson(event));
+		return Response.json({
+			quiz: await editQuestions(output, { kind: 'put', questionId: seq, question })
+		});
+	}
+	if (action === 'questions' && seq && method === 'DELETE')
+		return Response.json({
+			quiz: await editQuestions(output, { kind: 'delete', questionId: seq })
+		});
 	if (action === 'audio' && method === 'GET') {
 		if (output.kind !== 'audio') error(404, 'This output has no audio.');
 		return download(event, audioFile(output.id), 'audio/mpeg', `${output.title}.mp3`);
@@ -474,15 +573,7 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 			if (!written) return { row, job: undefined };
 			const [job] = await tx
 				.insert(t.jobs)
-				.values({
-					projectId: output.projectId,
-					kind: 'grade',
-					queue: 'interactive',
-					answerId: row.id,
-					// Named so deleting the output removes it, and refuses while it runs.
-					outputId: output.id,
-					payload: { snapshot: output.sourceSnapshot, modelId }
-				})
+				.values(gradeJob(output, row.id, modelId))
 				.returning();
 			return { row, job };
 		});
@@ -521,13 +612,38 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 				.orderBy(desc(t.attempts.createdAt))
 				.limit(1);
 			if (!last?.practiceId) error(409, 'Start a practice first.');
-			const answers = await tx.select().from(t.answers).where(eq(t.answers.attemptId, last.id));
-			const graded = last.questionIds.map((id) =>
-				answers.find((answer) => answer.questionId === id && answer.status === 'graded')
+			const rounds = await tx
+				.select({ id: t.attempts.id })
+				.from(t.attempts)
+				.where(eq(t.attempts.practiceId, last.practiceId));
+			const answers = await tx
+				.select()
+				.from(t.answers)
+				.where(
+					inArray(
+						t.answers.attemptId,
+						rounds.map((round) => round.id)
+					)
+				);
+			const graded = (attemptId: string, questionId: string) =>
+				answers.find(
+					(answer) =>
+						answer.attemptId === attemptId &&
+						answer.questionId === questionId &&
+						answer.status === 'graded'
+				);
+			// Questions removed from the quiz since the round began are no longer asked.
+			const existing = quizQuestions(quiz).map((question) => question.id);
+			if (last.questionIds.some((id) => existing.includes(id) && !graded(last.id, id)))
+				error(409, 'Finish this round first.');
+			// The next round asks again, in a new order, every question not yet fully right in any
+			// round: what this round missed, and questions added or changed since.
+			const right = new Set(
+				answers
+					.filter((answer) => answer.status === 'graded' && answer.result.state === 'correct')
+					.map((answer) => answer.questionId)
 			);
-			if (graded.some((answer) => !answer)) error(409, 'Finish this round first.');
-			// The next round asks again, in a new order, what was not fully right.
-			const missed = last.questionIds.filter((_, i) => graded[i]?.result.state !== 'correct');
+			const missed = existing.filter((id) => !right.has(id));
 			if (!missed.length) error(409, 'Every question is right already.');
 			const [row] = await tx
 				.insert(t.attempts)

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Globe } from '@lucide/svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { webSourceInput } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -20,8 +20,8 @@
 		process?: boolean;
 		onSaved: () => void | Promise<void>;
 	} = $props();
-	const editor = superForm(defaults({ url: '' }, zod4(webSourceInput)), {
-		validators: zod4Client(webSourceInput),
+	const editor = superForm(defaults({ url: '' }, zod(webSourceInput)), {
+		validators: zodClient(webSourceInput),
 		SPA: true,
 		id: 'web-source'
 	});

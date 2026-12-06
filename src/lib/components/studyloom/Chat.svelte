@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
-	import { zod4, zod4Client } from 'sveltekit-superforms/adapters';
+	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
 	import { Copy, Download, Plus, Send } from '@lucide/svelte';
 	import {
 		chatInput,
@@ -43,8 +43,8 @@
 		onChanged: () => void | Promise<void>;
 	} = $props();
 	const schema = chatInput.pick({ message: true, modelId: true });
-	const editor = superForm(defaults({ message: '', modelId: DEFAULT_MODEL }, zod4(schema)), {
-		validators: zod4Client(schema),
+	const editor = superForm(defaults({ message: '', modelId: DEFAULT_MODEL }, zod(schema)), {
+		validators: zodClient(schema),
 		SPA: true,
 		id: untrack(() => `chat-${projectId}`)
 	});
