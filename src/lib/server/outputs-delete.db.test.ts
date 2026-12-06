@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -7,6 +7,11 @@ import { attempts, jobs, outputs, projects } from './db/schema';
 import { audioDir } from './audio';
 import { outputDir } from './outline';
 import { callApi, useTestDatabase } from './testing';
+
+vi.mock('./claude', async (importOriginal) => ({
+	...(await importOriginal<typeof import('./claude')>()),
+	offeredModel: vi.fn(async (modelId: string) => modelId)
+}));
 
 const exists = (path: string) =>
 	access(path).then(
@@ -23,27 +28,64 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Deleting a study tool', () => {
 				.insert(jobs)
 				.values({ projectId: project.id, kind: 'quiz', queue: 'interactive', status: 'succeeded' })
 				.returning();
-			await db().insert(outputs).values({
-				id: made.id,
-				projectId: project.id,
-				kind: 'quiz',
-				title: 'Exercises',
-				content: '',
-				materialIds: [],
-				sourceSnapshot: [],
-				modelId: 'default'
-			});
-			await db().insert(attempts).values({ outputId: made.id, partId: 'c01p01' });
-			const [grading] = await db()
-				.insert(jobs)
+			await db()
+				.insert(outputs)
 				.values({
+					id: made.id,
 					projectId: project.id,
-					kind: 'grade',
-					queue: 'interactive',
-					status: 'running',
-					outputId: made.id
-				})
+					kind: 'quiz',
+					title: 'Exercises',
+					content: '',
+					materialIds: [],
+					sourceSnapshot: [],
+					modelId: 'default',
+					quiz: {
+						title: 'Exercises',
+						chapters: [
+							{
+								id: 'c01',
+								title: 'Costs',
+								parts: [
+									{
+										id: 'c01p01',
+										title: 'Costs',
+										questions: [
+											{
+												id: 'c01p01q01',
+												body: 'Why? {{why}}',
+												fields: [
+													{
+														id: 'why',
+														type: 'essay',
+														points: 1,
+														modelAnswer: 'Because.',
+														rubric: ''
+													}
+												],
+												explanation: 'Because.',
+												citations: [
+													{ materialId: '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f', locator: 'page:1' }
+												]
+											}
+										]
+									}
+								]
+							}
+						],
+						images: []
+					}
+				});
+			const [attempt] = await db()
+				.insert(attempts)
+				.values({ outputId: made.id, partId: 'c01p01' })
 				.returning();
+			// A written answer queues its grading job, as the quiz does.
+			const answered = await callApi(`/api/outputs/${made.id}/answers`, {
+				body: { attemptId: attempt.id, questionId: 'c01p01q01', values: { why: 'It costs.' } }
+			});
+			const { jobId } = (await answered.json()) as { jobId: string };
+			const [grading] = await db().select().from(jobs).where(eq(jobs.id, jobId));
+			expect(grading).toMatchObject({ kind: 'grade', status: 'queued' });
 			await mkdir(join(outputDir(made.id), 'images'), { recursive: true });
 			await writeFile(join(outputDir(made.id), 'images', 'a.png'), 'x');
 			await mkdir(audioDir(made.id), { recursive: true });

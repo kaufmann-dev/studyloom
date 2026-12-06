@@ -456,6 +456,8 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 					kind: 'grade',
 					queue: 'interactive',
 					answerId: row.id,
+					// Named so deleting the output removes it, and refuses while it runs.
+					outputId: output.id,
 					payload: { snapshot: output.sourceSnapshot, modelId }
 				})
 				.returning();
