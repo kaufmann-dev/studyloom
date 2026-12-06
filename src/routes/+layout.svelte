@@ -131,6 +131,6 @@
 		</div>
 	</header>
 {/if}
-<main id="main" class={bare ? 'min-h-screen' : ['mx-auto px-4 py-8 sm:px-8', column]}>
+<main id="main" class={bare ? 'min-h-svh' : ['mx-auto px-4 py-8 sm:px-8', column]}>
 	{@render children()}
 </main>

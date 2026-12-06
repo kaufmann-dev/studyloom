@@ -11,7 +11,7 @@
 </script>
 
 <svelte:head><title>Sign in · Studyloom</title></svelte:head>
-<div class="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
+<div class="mx-auto flex min-h-svh max-w-md flex-col justify-center px-6 py-12">
 	<img src={logo} alt="" class="mb-7 size-10" />
 	<h1 class="text-3xl font-semibold tracking-tight">Studyloom</h1>
 	<p class="mt-4 leading-relaxed text-muted-foreground">
