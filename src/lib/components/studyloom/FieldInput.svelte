@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, Check, X } from '@lucide/svelte';
+	import { ArrowRight, Check, Minus, X } from '@lucide/svelte';
 	import {
 		misjudgedOptions,
 		type FieldGrade,
@@ -10,10 +10,12 @@
 	import Input from '#lib/components/ui/input/input.svelte';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import Textarea from '#lib/components/ui/textarea/textarea.svelte';
+	import Markdown from './Markdown.svelte';
 
 	/**
 	 * The input of one answer field. It is mounted into its place in a question's text, so the
-	 * current value, lock and grade arrive as functions that are read where they are shown.
+	 * current value, lock and grade arrive as functions that are read where they are shown. A
+	 * solved field, on the answer sheet, shows its right answer instead of taking one.
 	 */
 	let {
 		field,
@@ -22,7 +24,8 @@
 		onValue,
 		locked,
 		grade,
-		unit = ''
+		unit = '',
+		solved = false
 	}: {
 		field: QuestionField;
 		/** The accessible name: what this field stands for in its sentence or table. */
@@ -33,10 +36,12 @@
 		grade: () => FieldGrade | undefined;
 		/** A number field's unit, shown after the input unless the text around it says it. */
 		unit?: string;
+		/** Shows the right answer in place of the input, for the answer sheet. */
+		solved?: boolean;
 	} = $props();
 	const uid = $props.id();
 	let result = $derived(grade());
-	let disabled = $derived(locked());
+	let disabled = $derived(solved || locked());
 	let text = $derived.by(() => {
 		const current = value();
 		return typeof current === 'string' ? current : '';
@@ -49,6 +54,8 @@
 	let misjudged = $derived(
 		result && result.state !== 'pending' ? misjudgedOptions(field, value()) : []
 	);
+	/** Marks the right options: once graded, or on the answer sheet. */
+	let marked = $derived(Boolean(result) || solved);
 	const pick = (id: string, checked: boolean) =>
 		onValue(checked ? [...chosen, id] : chosen.filter((item) => item !== id));
 </script>
@@ -71,12 +78,16 @@
 		{@const right = field.type === 'select' ? [field.correct] : field.correct}
 		<span role="group" aria-label={label} class="my-2 block space-y-2">
 			{#each field.options as option (option.id)}
-				{@const picked = multiple ? chosen.includes(option.id) : text === option.id}
+				{@const picked = solved
+					? right.includes(option.id)
+					: multiple
+						? chosen.includes(option.id)
+						: text === option.id}
 				<label
 					class={[
 						'flex cursor-pointer items-start gap-3 border p-3 text-sm',
-						result && right.includes(option.id) && 'border-primary',
-						result && picked && !right.includes(option.id) && 'border-warning'
+						marked && right.includes(option.id) && 'border-primary',
+						marked && picked && !right.includes(option.id) && 'border-warning'
 					]}
 				>
 					{#if multiple}
@@ -104,7 +115,7 @@
 							<span class="mt-1 block text-xs text-muted-foreground">{option.why}</span>
 						{/if}
 					</span>
-					{#if result && right.includes(option.id)}
+					{#if marked && right.includes(option.id)}
 						<Check class="size-4 shrink-0 text-primary" aria-label="Right answer" />
 					{:else if result && picked}
 						<X class="size-4 shrink-0 text-warning" aria-label="Not correct" />
@@ -113,6 +124,16 @@
 			{/each}
 		</span>
 	{/if}
+{/snippet}
+
+{#snippet key(answer: string)}
+	<span
+		class="inline-flex max-w-full items-center gap-1 border border-primary/40 bg-primary/10 px-1.5 py-0.5 align-middle text-sm whitespace-normal dark:bg-primary/30 dark:text-primary-foreground"
+	>
+		<Check class="size-3.5 shrink-0 text-primary dark:text-primary-foreground" aria-hidden="true" />
+		<span class="sr-only">Right answer:</span>
+		{answer}
+	</span>
 {/snippet}
 
 {#snippet expected()}
@@ -127,7 +148,36 @@
 	{/if}
 {/snippet}
 
-{#if field.type === 'select' && field.display === 'radio'}
+{#if solved && field.type === 'select' && field.display === 'dropdown'}
+	{@render key(field.options.find((option) => option.id === field.correct)?.text ?? '')}
+{:else if solved && field.type === 'toggle'}
+	{#if field.correct}
+		<Check class="inline size-4 align-middle text-primary" aria-label="Marked" />
+	{:else}
+		<Minus class="inline size-4 align-middle text-muted-foreground" aria-label="Not marked" />
+	{/if}
+{:else if solved && field.type === 'text'}
+	<span class="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
+		{@render key(field.accepted[0])}
+		{#if field.accepted.length > 1}
+			<span class="text-xs text-muted-foreground">
+				also accepted: {field.accepted.slice(1).join('; ')}
+			</span>
+		{/if}
+	</span>
+{:else if solved && field.type === 'number'}
+	<span class="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
+		{@render key(
+			field.tolerance > 0 ? `${field.correct} ± ${field.tolerance}` : String(field.correct)
+		)}
+		{#if unit}<span class="text-sm">{unit}</span>{/if}
+	</span>
+{:else if solved && field.type === 'essay'}
+	<span class="my-2 block space-y-1 border-l-2 border-primary bg-primary/5 p-3">
+		<span class="block text-xs font-semibold text-muted-foreground">Model answer</span>
+		<Markdown text={field.modelAnswer} class="text-sm" />
+	</span>
+{:else if field.type === 'select' && field.display === 'radio'}
 	{@render options(false)}
 {:else if field.type === 'multiselect'}
 	{@render options(true)}

@@ -20,7 +20,8 @@
 
 	/**
 	 * One question: its text with an input wherever a field is placed, and once it is graded the
-	 * marks, notes and sources, with the worked explanation once the learner asks for it.
+	 * marks, notes and sources, with the worked explanation once the learner asks for it. Solved,
+	 * on the answer sheet, it shows the right answers in place of inputs, and its sources.
 	 */
 	let {
 		question,
@@ -28,6 +29,7 @@
 		grade,
 		locked = false,
 		explained = false,
+		solved = false,
 		heading,
 		outputId,
 		projectId,
@@ -42,6 +44,8 @@
 		locked?: boolean;
 		/** Whether the learner asked for the worked explanation; it shows with the grade. */
 		explained?: boolean;
+		/** Shows the right answers in place of inputs, for the answer sheet. */
+		solved?: boolean;
 		heading: string;
 		outputId: string;
 		projectId: string;
@@ -118,7 +122,8 @@
 									},
 									locked: () => locked,
 									grade: () => grade?.fields.find((item) => item.fieldId === field.id),
-									unit: shownUnit(shown.body, field)
+									unit: shownUnit(shown.body, field),
+									solved
 								}
 							})
 						)
@@ -154,40 +159,42 @@
 			{@html html}
 		</div>
 	{/key}
-	{#if grade}
+	{#if grade || solved}
 		<div class="space-y-2 bg-muted p-4 text-sm">
-			<p class="flex items-center gap-1.5 font-semibold">
-				{#if grade.state === 'pending'}
-					<LoaderCircle class="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-					Being graded…
-				{:else}
-					{#if grade.state === 'correct'}
-						<Check class="size-4 text-primary" aria-hidden="true" />
-						<span class="text-primary">Correct</span>
+			{#if grade}
+				<p class="flex items-center gap-1.5 font-semibold">
+					{#if grade.state === 'pending'}
+						<LoaderCircle class="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
+						Being graded…
 					{:else}
-						<X class="size-4 text-warning" aria-hidden="true" />
-						<span class="text-warning">
-							{grade.state === 'partial' ? 'Partly right' : 'Not quite'}
+						{#if grade.state === 'correct'}
+							<Check class="size-4 text-primary" aria-hidden="true" />
+							<span class="text-primary">Correct</span>
+						{:else}
+							<X class="size-4 text-warning" aria-hidden="true" />
+							<span class="text-warning">
+								{grade.state === 'partial' ? 'Partly right' : 'Not quite'}
+							</span>
+						{/if}
+						<span class="font-normal text-muted-foreground">
+							· {grade.score} / {grade.maxScore}
+							{grade.maxScore === 1 ? 'point' : 'points'}
 						</span>
 					{/if}
-					<span class="font-normal text-muted-foreground">
-						· {grade.score} / {grade.maxScore}
-						{grade.maxScore === 1 ? 'point' : 'points'}
-					</span>
+				</p>
+				{#if fieldNotes.length}
+					<ul class="space-y-1.5" aria-label="What was not right">
+						{#each fieldNotes as note (note.fieldId)}
+							<li class="flex items-start gap-1.5">
+								<X class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
+								<span class="min-w-0">{note.text}</span>
+							</li>
+						{/each}
+					</ul>
 				{/if}
-			</p>
-			{#if fieldNotes.length}
-				<ul class="space-y-1.5" aria-label="What was not right">
-					{#each fieldNotes as note (note.fieldId)}
-						<li class="flex items-start gap-1.5">
-							<X class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-							<span class="min-w-0">{note.text}</span>
-						</li>
-					{/each}
-				</ul>
 			{/if}
 			{#if explained && question.explanation}
-				<div class="space-y-1.5 border-t border-border pt-3">
+				<div class={['space-y-1.5', grade && 'border-t border-border pt-3']}>
 					<p class="font-semibold">Explanation</p>
 					<Markdown text={question.explanation} {outputId} />
 				</div>

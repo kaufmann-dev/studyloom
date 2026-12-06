@@ -565,6 +565,89 @@ describe('Quiz attempt', () => {
 			{ attemptId: 'a4', questionId: 'q1', values: {} }
 		]);
 	});
+
+	it('shows every question solved on the answer sheet and finds them by their words', async () => {
+		localStorage.clear();
+		const fetch = vi.spyOn(globalThis, 'fetch');
+		const sheet = quizSchema.parse({
+			title: 'Costs',
+			chapters: [
+				{
+					id: 'c01',
+					title: 'Cost types',
+					parts: [
+						{
+							id: 'c01p01',
+							title: 'Cost types',
+							questions: [
+								{
+									id: 'q1',
+									body: 'Which cost is fixed? {{kind}}',
+									fields: [
+										{
+											id: 'kind',
+											type: 'select',
+											display: 'radio',
+											options: [
+												{ id: 'a', text: 'Raw materials' },
+												{ id: 'b', text: 'Factory rent' }
+											],
+											correct: 'b'
+										}
+									],
+									explanation: 'Rent is paid whatever the output.',
+									citations: [citation]
+								}
+							]
+						}
+					]
+				},
+				{
+					id: 'c02',
+					title: 'Investment',
+					parts: [
+						{
+							id: 'c02p01',
+							title: 'Investment',
+							questions: [
+								{
+									id: 'q2',
+									body: 'The net present value is {{npv}} €.',
+									fields: [{ id: 'npv', type: 'number', correct: 1240 }],
+									explanation: 'Discount every payment.',
+									citations: [citation]
+								}
+							]
+						}
+					]
+				}
+			]
+		});
+		render(QuizAttemptView, {
+			output: studyOutput({ quiz: sheet }),
+			attempts: [],
+			materials: [],
+			onRefresh: vi.fn()
+		});
+		await page.getByRole('tab', { name: 'Answer sheet' }).click();
+		const rent = page.getByRole('region', { name: '1. Cost types' });
+		const investment = page.getByRole('region', { name: '2. Investment' });
+		await expect.element(rent.getByLabelText('Right answer')).toBeVisible();
+		await expect.element(investment).toMatchTextContent('Right answer: 1240');
+		await expect.element(page.getByText('2 questions')).toBeVisible();
+		expect(page.getByRole('button', { name: 'Check answer' }).elements()).toHaveLength(0);
+
+		await page.getByLabelText('Search the answer sheet').fill('RENT factory');
+		await expect.element(page.getByText('1 of 2 questions')).toBeVisible();
+		await expect.element(investment).not.toBeInTheDocument();
+		await rent.getByRole('button', { name: 'Explain answer' }).click();
+		await expect.element(page.getByText('Rent is paid whatever the output.')).toBeVisible();
+
+		await page.getByLabelText('Search the answer sheet').fill('marketing');
+		await expect.element(page.getByText('No question contains “marketing”.')).toBeVisible();
+		// The answer sheet reads the quiz only.
+		expect(fetch).not.toHaveBeenCalled();
+	});
 });
 
 describe('Markdown', () => {

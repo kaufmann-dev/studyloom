@@ -17,7 +17,7 @@ function blank(field: QuestionField, body: string) {
 	return unit ? `____ ${unit}` : '____';
 }
 /** The right answer of a field in words, in its question's text. */
-function solution(field: QuestionField, body: string) {
+export function solution(field: QuestionField, body: string) {
 	const text = (id: string) =>
 		'options' in field ? (field.options.find((option) => option.id === id)?.text ?? id) : id;
 	switch (field.type) {
@@ -38,7 +38,7 @@ function solution(field: QuestionField, body: string) {
 	}
 }
 type Write = (field: QuestionField, body: string) => string;
-const fill = (question: Question, write: Write) =>
+export const fill = (question: Question, write: Write) =>
 	question.body.replace(FIELD_PLACEHOLDER, (placeholder, id: string) => {
 		const field = question.fields.find((item) => item.id === id);
 		return field ? write(field, question.body) : placeholder;

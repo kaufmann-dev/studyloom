@@ -41,8 +41,11 @@ export interface Sitting {
 	/** Orders the options of its questions, anew for each attempt and round. */
 	seed: string;
 }
-/** A quiz is taken part by part, or practised whole until every question is right. */
-export type QuizMode = 'parts' | 'practice';
+/**
+ * A quiz is taken part by part, practised whole until every question is right, or read as an
+ * answer sheet with every right answer shown.
+ */
+export type QuizMode = 'parts' | 'practice' | 'sheet';
 /** What became of one question in an attempt. */
 export type Mark = 'open' | 'correct' | 'partial' | 'incorrect' | 'grading' | 'failed';
 export const markLabel: Record<Mark, string> = {
@@ -66,8 +69,9 @@ export interface Shown {
  * A learner's way through a quiz, question by question: each answer is checked as soon as it is
  * given. The quiz is taken part by part, or practised whole: a practice asks every question in a
  * random order, then, round after round, what the previous round did not get fully right, until
- * every question is right. Attempts, rounds and answers live on the server; what is typed into
- * questions not checked yet stays in this browser.
+ * every question is right. The answer sheet shows the whole quiz solved and takes no answers.
+ * Attempts, rounds and answers live on the server; what is typed into questions not checked yet
+ * stays in this browser.
  */
 export class QuizSession {
 	readonly outputId: string;
@@ -170,6 +174,7 @@ export class QuizSession {
 		return this.questions.filter((question) => right.includes(question.id)).length;
 	});
 	sitting = $derived.by((): Sitting | undefined => {
+		if (this.mode === 'sheet') return undefined;
 		if (this.mode === 'parts') return this.sheet && this.partSitting(this.sheet);
 		const round = this.round;
 		return (

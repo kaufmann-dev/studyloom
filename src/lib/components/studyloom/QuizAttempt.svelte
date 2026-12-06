@@ -1,19 +1,29 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { ArrowLeft, ArrowRight, Flag, ListOrdered, RotateCcw, Shuffle } from '@lucide/svelte';
+	import {
+		ArrowLeft,
+		ArrowRight,
+		Flag,
+		ListChecks,
+		ListOrdered,
+		RotateCcw,
+		Shuffle
+	} from '@lucide/svelte';
 	import type { Material, QuizAttempt, StudyOutput } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { QuizSession, markLabel, type Mark, type Sheet } from '#lib/study/quiz.svelte.js';
 	import { dateLabel, plural } from '#lib/ui.js';
 	import LimitNotice from './LimitNotice.svelte';
+	import QuizAnswerSheet from './QuizAnswerSheet.svelte';
 	import QuizMark from './QuizMark.svelte';
 	import QuizPractice from './QuizPractice.svelte';
 	import QuizQuestion from './QuizQuestion.svelte';
 
 	/**
 	 * A quiz, taken part by part or practised whole, question by question: each answer is checked
-	 * as soon as it is given, and a part's score is its newest finished attempt.
+	 * as soon as it is given, and a part's score is its newest finished attempt. Its answer sheet
+	 * shows every question solved.
 	 */
 	let {
 		output,
@@ -56,7 +66,8 @@
 		stage?.focus();
 	}
 	function selectMode(mode: string) {
-		if (session && (mode === 'parts' || mode === 'practice')) session.mode = mode;
+		if (session && (mode === 'parts' || mode === 'practice' || mode === 'sheet'))
+			session.mode = mode;
 	}
 </script>
 
@@ -303,8 +314,9 @@
 		<Tabs.List class="mb-6">
 			<Tabs.Trigger value="parts"><ListOrdered />By part</Tabs.Trigger>
 			<Tabs.Trigger value="practice"><Shuffle />Practice all</Tabs.Trigger>
+			<Tabs.Trigger value="sheet"><ListChecks />Answer sheet</Tabs.Trigger>
 		</Tabs.List>
-		<!-- Only the open view is drawn: both act on what is on screen. -->
+		<!-- Only the open view is drawn: each acts on what is on screen. -->
 		<Tabs.Content value="parts">
 			{#if session.mode === 'parts' && session.sheet}
 				{@render byPart(session, session.sheet)}
@@ -313,6 +325,11 @@
 		<Tabs.Content value="practice">
 			{#if session.mode === 'practice'}
 				<QuizPractice {session} {output} {materials} />
+			{/if}
+		</Tabs.Content>
+		<Tabs.Content value="sheet">
+			{#if session.mode === 'sheet'}
+				<QuizAnswerSheet {session} {output} {materials} />
 			{/if}
 		</Tabs.Content>
 	</Tabs.Root>
