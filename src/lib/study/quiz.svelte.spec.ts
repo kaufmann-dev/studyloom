@@ -58,6 +58,8 @@ const attempt = (id: string, partId: string, answers: Answer[]): QuizAttempt => 
 	id,
 	outputId,
 	partId,
+	practiceId: null,
+	questionIds: [],
 	answers,
 	createdAt: '2026-12-05T08:00:00Z'
 });
@@ -78,12 +80,12 @@ describe('QuizSession', () => {
 		expect(session.standing).toEqual({ earned: 1, possible: 3, finished: 1 });
 		// The newest attempt is still open: it goes on at its first unchecked question.
 		expect(session.shownIn(basics)).toMatchObject({ ordinal: 2, current: true });
-		expect(session.stepOf(basics)).toBe('q2');
-		expect(session.stepOf(writing)).toBe('q3');
+		expect(session.stepOf(session.partSitting(basics))).toBe('q2');
+		expect(session.stepOf(session.partSitting(writing))).toBe('q3');
 		// An older attempt is reviewed from its results.
 		session.viewAttempt(basics, 'a2');
 		expect(session.shownIn(basics)).toMatchObject({ ordinal: 1, current: false });
-		expect(session.stepOf(basics)).toBe('results');
+		expect(session.stepOf(session.partSitting(basics))).toBe('results');
 	});
 
 	it('starts an attempt with the first check and moves on to what is still open', async () => {
@@ -110,7 +112,7 @@ describe('QuizSession', () => {
 		expect(session.markOf(session.answerIn(session.shown?.attempt, 'q2'))).toBe('correct');
 		expect(session.drafts).toEqual({});
 		expect(session.nextStep('q2')).toBe('q1');
-		expect(session.checkedCount(basics, session.shown?.attempt)).toBe(1);
+		expect(session.checkedCount(basics.part.questions, session.shown?.attempt)).toBe(1);
 	});
 
 	it('shows the solution without an answer, then the part results', async () => {
@@ -126,7 +128,7 @@ describe('QuizSession', () => {
 			questionId: 'q2',
 			values: {}
 		});
-		expect(session.finished(basics, session.shown?.attempt)).toBe(true);
+		expect(session.finished(basics.part.questions, session.shown?.attempt)).toBe(true);
 		expect(session.nextStep('q2')).toBe('results');
 		expect(session.scoreOf(session.shown?.attempt)).toBe(1);
 	});
@@ -162,7 +164,7 @@ describe('QuizSession', () => {
 		session.show('results');
 		await session.tryAgain(basics);
 		expect(session.shownIn(basics)).toMatchObject({ ordinal: 2, current: true });
-		expect(session.stepOf(basics)).toBe('q1');
+		expect(session.stepOf(session.partSitting(basics))).toBe('q1');
 		// The finished attempt still counts until the new one is finished.
 		server = [attempt('a1', 'c01p01', [answer('a1', 'q1', 1), answer('a1', 'q2', 1)])];
 		expect(session.newestFinished(basics)?.id).toBe('a1');

@@ -465,6 +465,8 @@ describe('Quiz attempt', () => {
 		id,
 		outputId,
 		partId,
+		practiceId: null,
+		questionIds: [],
 		answers,
 		createdAt: '2026-11-22T08:00:00Z'
 	});

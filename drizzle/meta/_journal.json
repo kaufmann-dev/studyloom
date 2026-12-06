@@ -267,6 +267,13 @@
       "when": 1796558285166,
       "tag": "0037_drop_explain_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796567754194,
+      "tag": "0038_quiz_practice",
+      "breakpoints": true
     }
   ]
 }

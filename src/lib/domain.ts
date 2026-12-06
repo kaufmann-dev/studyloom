@@ -784,8 +784,14 @@ export const questionAnswerSchema = z.object({
 });
 export type QuestionAnswer = z.infer<typeof questionAnswerSchema>;
 export const answersSchema = z.object({ answers: z.array(questionAnswerSchema).max(5000) });
-/** Starts an attempt at one part of a quiz. */
-export const attemptInput = z.object({ partId: z.string().min(1).max(40) });
+/**
+ * Starts an attempt at one part of a quiz, a practice of the whole quiz, or the practice's next
+ * round, which asks again what its previous round did not get right.
+ */
+export const attemptInput = z.union([
+	z.object({ partId: z.string().min(1).max(40) }),
+	z.object({ practice: z.enum(['start', 'next']) })
+]);
 /** One question checked: in a lesson on its own, in a quiz within an attempt at its part. */
 export const answerInput = questionAnswerSchema.extend({ attemptId: idSchema.optional() });
 /** Starts or resumes a study session's run through one sitting, by its index in `planSittings`. */
@@ -1299,11 +1305,19 @@ export interface Grade {
 	state: FieldGrade['state'];
 	fields: FieldGrade[];
 }
-/** One go at a part of a quiz, with the answers checked so far, at most one per question. */
+/**
+ * One go at a part of a quiz, or one round of a practice, with the answers checked so far, at most
+ * one per question.
+ */
 export interface QuizAttempt {
 	id: string;
 	outputId: string;
-	partId: string;
+	/** The part it covers; null in a practice round. */
+	partId: string | null;
+	/** A practice round's practice: the id of its first round. Null in a part attempt. */
+	practiceId: string | null;
+	/** A practice round's questions, in the order asked; empty in a part attempt. */
+	questionIds: string[];
 	answers: Answer[];
 	createdAt: string;
 }

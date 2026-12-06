@@ -457,7 +457,11 @@ export const outputs = pgTable(
 	},
 	(t) => [index('outputs_project_idx').on(t.projectId)]
 );
-/** One go at a part of a quiz; its answers are checked one question at a time. */
+/**
+ * One go at a part of a quiz, or one round of a practice that asks the whole quiz and then, round
+ * after round, what the previous round did not get right; its answers are checked one question at
+ * a time.
+ */
 export const attempts = pgTable(
 	'attempts',
 	{
@@ -465,7 +469,12 @@ export const attempts = pgTable(
 		outputId: uuid('output_id')
 			.notNull()
 			.references(() => outputs.id, { onDelete: 'cascade' }),
-		partId: text('part_id').notNull(),
+		/** The part it covers; null in a practice round. */
+		partId: text('part_id'),
+		/** A practice round's practice: the id of its first round. */
+		practiceId: uuid('practice_id'),
+		/** A practice round's questions, in the order asked; empty in a part attempt. */
+		questionIds: jsonb('question_ids').$type<string[]>().notNull().default([]),
 		createdAt: time('created_at')
 	},
 	(t) => [index('attempts_output_idx').on(t.outputId)]

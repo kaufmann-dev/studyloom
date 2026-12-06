@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { reviewDirectory } from '../review-checkpoints';
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import { db } from '../db';
 import * as t from '../db/schema';
 import {
@@ -14,6 +14,7 @@ import {
 	outputPatchInput,
 	planSittings,
 	quizParts,
+	quizQuestions,
 	quizSchema,
 	studyPlanSchema,
 	studyRunInput,
@@ -209,13 +210,33 @@ async function quizAttempts(outputId: string): Promise<QuizAttempt[]> {
 			.where(eq(t.answers.outputId, outputId))
 			.orderBy(asc(t.answers.createdAt))
 	]);
-	return attempts.map((attempt) => ({
-		id: attempt.id,
-		outputId: attempt.outputId,
-		partId: attempt.partId,
-		createdAt: attempt.createdAt.toISOString(),
-		answers: answers.filter((answer) => answer.attemptId === attempt.id).map(publicQuestionAnswer)
-	}));
+	return attempts.map((attempt) =>
+		publicAttempt(
+			attempt,
+			answers.filter((answer) => answer.attemptId === attempt.id)
+		)
+	);
+}
+const publicAttempt = (
+	row: typeof t.attempts.$inferSelect,
+	answers: (typeof t.answers.$inferSelect)[]
+): QuizAttempt => ({
+	id: row.id,
+	outputId: row.outputId,
+	partId: row.partId,
+	practiceId: row.practiceId,
+	questionIds: row.questionIds,
+	createdAt: row.createdAt.toISOString(),
+	answers: answers.map(publicQuestionAnswer)
+});
+/** The items in a random order. */
+function shuffled<T>(items: T[]) {
+	const result = [...items];
+	for (let i = result.length - 1; i > 0; i--) {
+		const j = Math.floor(Math.random() * (i + 1));
+		[result[i], result[j]] = [result[j], result[i]];
+	}
+	return result;
 }
 /** An output with what was done with it: quiz attempts, study runs or lesson answers. */
 export async function outputDetails(id: string | undefined) {
@@ -400,10 +421,12 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 				.from(t.attempts)
 				.where(and(eq(t.attempts.id, attemptId), eq(t.attempts.outputId, output.id)));
 			if (!attempt) error(404, 'This attempt was not found.');
-			const partId = attempt.partId;
-			questions = quizParts(quizSchema.parse(output.quiz)).find(
-				(part) => part.id === partId
-			)?.questions;
+			const { partId, questionIds } = attempt;
+			const quiz = quizSchema.parse(output.quiz);
+			// A practice round asks the questions it was given, from anywhere in the quiz.
+			questions = partId
+				? quizParts(quiz).find((part) => part.id === partId)?.questions
+				: quizQuestions(quiz).filter((question) => questionIds.includes(question.id));
 		} else error(404, 'This output takes no answers.');
 		const question = questions?.find((item) => item.id === answer.questionId);
 		if (!question) error(404, 'Question not found.');
@@ -467,27 +490,56 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	}
 	if (action === 'attempts' && method === 'POST') {
 		if (output.kind !== 'quiz') error(404, 'This output is not a quiz.');
-		const { partId } = attemptInput.parse(await readJson(event));
+		const input = attemptInput.parse(await readJson(event));
+		const quiz = quizSchema.parse(output.quiz);
 		// A quiz is taken part by part: an attempt holds the answers to one part's questions.
-		if (!quizParts(quizSchema.parse(output.quiz)).some((part) => part.id === partId))
+		if ('partId' in input && !quizParts(quiz).some((part) => part.id === input.partId))
 			error(404, 'This part of the quiz was not found.');
 		const attempt = await db().transaction(async (tx) => {
 			await lockProject(tx, output.projectId);
-			const [row] = await tx.insert(t.attempts).values({ outputId: output.id, partId }).returning();
+			if ('partId' in input) {
+				const [row] = await tx
+					.insert(t.attempts)
+					.values({ outputId: output.id, partId: input.partId })
+					.returning();
+				return row;
+			}
+			if (input.practice === 'start') {
+				// A practice asks every question of the quiz, in an order of its own.
+				const id = crypto.randomUUID();
+				const questionIds = shuffled(quizQuestions(quiz).map((question) => question.id));
+				const [row] = await tx
+					.insert(t.attempts)
+					.values({ id, outputId: output.id, practiceId: id, questionIds })
+					.returning();
+				return row;
+			}
+			const [last] = await tx
+				.select()
+				.from(t.attempts)
+				.where(and(eq(t.attempts.outputId, output.id), isNotNull(t.attempts.practiceId)))
+				.orderBy(desc(t.attempts.createdAt))
+				.limit(1);
+			if (!last?.practiceId) error(409, 'Start a practice first.');
+			const answers = await tx.select().from(t.answers).where(eq(t.answers.attemptId, last.id));
+			const graded = last.questionIds.map((id) =>
+				answers.find((answer) => answer.questionId === id && answer.status === 'graded')
+			);
+			if (graded.some((answer) => !answer)) error(409, 'Finish this round first.');
+			// The next round asks again, in a new order, what was not fully right.
+			const missed = last.questionIds.filter((_, i) => graded[i]?.result.state !== 'correct');
+			if (!missed.length) error(409, 'Every question is right already.');
+			const [row] = await tx
+				.insert(t.attempts)
+				.values({
+					outputId: output.id,
+					practiceId: last.practiceId,
+					questionIds: shuffled(missed)
+				})
+				.returning();
 			return row;
 		});
-		return Response.json(
-			{
-				attempt: {
-					id: attempt.id,
-					outputId: attempt.outputId,
-					partId: attempt.partId,
-					createdAt: attempt.createdAt.toISOString(),
-					answers: []
-				} satisfies QuizAttempt
-			},
-			{ status: 201 }
-		);
+		return Response.json({ attempt: publicAttempt(attempt, []) }, { status: 201 });
 	}
 };
 

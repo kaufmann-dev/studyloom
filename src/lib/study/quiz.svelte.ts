@@ -1,3 +1,4 @@
+import { SvelteSet } from 'svelte/reactivity';
 import {
 	answersSchema,
 	type Answer,
@@ -29,8 +30,29 @@ export interface Sheet {
 	heading: string;
 	max: number;
 }
+/** What is on screen: the attempt a part shows, or the practice's current round. */
+export interface Sitting {
+	/** What its steps are kept by: the part's id, or the round's. */
+	key: string;
+	questions: Question[];
+	attempt: QuizAttempt | undefined;
+	/** Takes answers; an older attempt of a part is only reviewed. */
+	current: boolean;
+	/** Orders the options of its questions, anew for each attempt and round. */
+	seed: string;
+}
+/** A quiz is taken part by part, or practised whole until every question is right. */
+export type QuizMode = 'parts' | 'practice';
 /** What became of one question in an attempt. */
 export type Mark = 'open' | 'correct' | 'partial' | 'incorrect' | 'grading' | 'failed';
+export const markLabel: Record<Mark, string> = {
+	open: 'not checked',
+	correct: 'correct',
+	partial: 'partly right',
+	incorrect: 'not quite',
+	grading: 'being graded',
+	failed: 'grading failed'
+};
 /** The attempt a part shows: a saved one, or the one its first check will start. */
 export interface Shown {
 	attempt: QuizAttempt | undefined;
@@ -41,22 +63,30 @@ export interface Shown {
 }
 
 /**
- * A learner's way through a quiz, part by part and question by question: each answer is checked
- * as soon as it is given. Attempts and answers live on the server; what is typed into questions
- * not checked yet stays in this browser.
+ * A learner's way through a quiz, question by question: each answer is checked as soon as it is
+ * given. The quiz is taken part by part, or practised whole: a practice asks every question in a
+ * random order, then, round after round, what the previous round did not get fully right, until
+ * every question is right. Attempts, rounds and answers live on the server; what is typed into
+ * questions not checked yet stays in this browser.
  */
 export class QuizSession {
 	readonly outputId: string;
 	readonly sheets: Sheet[];
 	readonly questions: Question[];
+	mode = $state<QuizMode>('parts');
 	partIndex = $state(0);
-	/** What each part shows, by part id: a question id, or `results`. */
+	/** What each sitting shows, by its key: a question id, or `results`. */
 	steps = $state.raw<Record<string, string>>({});
 	/** An older attempt a part shows instead of its newest one, by part id. */
 	viewing = $state.raw<Record<string, string>>({});
 	/** What is typed into questions not checked yet, by question id. */
 	drafts = $state.raw<Record<string, Values>>({});
-	/** The question whose answer, or the part whose new attempt, is on its way to the server. */
+	/** The cards, by seed and question, whose worked explanation the learner asked for. */
+	readonly explained = new SvelteSet<string>();
+	/**
+	 * The question whose answer, the part whose new attempt, or `practice` while a practice round
+	 * is on its way to the server.
+	 */
 	busy = $state('');
 	/** Why a check failed, by question id; `limit` when a usage limit refused it. */
 	errors = $state.raw<Record<string, { message: string; limit?: ProviderLimitInfo }>>({});
@@ -67,6 +97,8 @@ export class QuizSession {
 	#refresh: () => void | Promise<void>;
 	#draftKey: string;
 	#lifetime = new AbortController();
+	#byId: Record<string, Question | undefined>;
+	#sheetOf: Record<string, Sheet | undefined>;
 
 	constructor(
 		outputId: string,
@@ -93,6 +125,12 @@ export class QuizSession {
 			})
 		);
 		this.questions = this.sheets.flatMap((sheet) => sheet.part.questions);
+		this.#byId = Object.fromEntries(this.questions.map((question) => [question.id, question]));
+		this.#sheetOf = Object.fromEntries(
+			this.sheets.flatMap((sheet) => sheet.part.questions.map((question) => [question.id, sheet]))
+		);
+		// The quiz opens the way it was last taken.
+		this.mode = attempts()[0]?.practiceId ? 'practice' : 'parts';
 		this.drafts = this.#restoreDrafts();
 	}
 
@@ -114,6 +152,36 @@ export class QuizSession {
 	});
 	sheet = $derived.by(() => this.sheets[this.partIndex]);
 	shown = $derived(this.sheet ? this.shownIn(this.sheet) : undefined);
+	/** The newest practice's rounds, oldest first. */
+	rounds = $derived.by(() => {
+		const practiceId = this.attempts.find((attempt) => attempt.practiceId)?.practiceId;
+		return practiceId
+			? this.attempts.filter((attempt) => attempt.practiceId === practiceId).toReversed()
+			: [];
+	});
+	round = $derived(this.rounds.at(-1));
+	/** How many questions the practice got fully right, in any of its rounds. */
+	rightCount = $derived.by(() => {
+		const right = this.rounds.flatMap((round) =>
+			round.answers
+				.filter((answer) => this.markOf(answer) === 'correct')
+				.map((answer) => answer.questionId)
+		);
+		return this.questions.filter((question) => right.includes(question.id)).length;
+	});
+	sitting = $derived.by((): Sitting | undefined => {
+		if (this.mode === 'parts') return this.sheet && this.partSitting(this.sheet);
+		const round = this.round;
+		return (
+			round && {
+				key: round.id,
+				questions: this.roundQuestions(round),
+				attempt: round,
+				current: true,
+				seed: round.id
+			}
+		);
+	});
 
 	/** A part's attempts, newest first. */
 	attemptsOf(sheet: Sheet) {
@@ -125,6 +193,24 @@ export class QuizSession {
 		if (viewed > 0)
 			return { attempt: attempts[viewed], ordinal: attempts.length - viewed, current: false };
 		return { attempt: attempts[0], ordinal: Math.max(attempts.length, 1), current: true };
+	}
+	partSitting(sheet: Sheet): Sitting {
+		const { attempt, ordinal, current } = this.shownIn(sheet);
+		return {
+			key: sheet.part.id,
+			questions: sheet.part.questions,
+			attempt,
+			current,
+			seed: `${sheet.part.id}:${ordinal}`
+		};
+	}
+	/** A practice round's questions, in the order it asks them. */
+	roundQuestions(round: QuizAttempt) {
+		return round.questionIds.flatMap((id) => this.#byId[id] ?? []);
+	}
+	/** The part a question belongs to. */
+	sheetOf(question: Question) {
+		return this.#sheetOf[question.id];
 	}
 	answerIn(attempt: QuizAttempt | undefined, questionId: string) {
 		return attempt?.answers.find((answer) => answer.questionId === questionId);
@@ -139,12 +225,12 @@ export class QuizSession {
 		const mark = this.markOf(this.answerIn(attempt, question.id));
 		return mark !== 'open' && mark !== 'failed';
 	}
-	checkedCount(sheet: Sheet, attempt: QuizAttempt | undefined) {
-		return sheet.part.questions.filter((question) => this.checked(attempt, question)).length;
+	checkedCount(questions: Question[], attempt: QuizAttempt | undefined) {
+		return questions.filter((question) => this.checked(attempt, question)).length;
 	}
-	/** Finished: every question of the part is checked and graded. */
-	finished(sheet: Sheet, attempt: QuizAttempt | undefined) {
-		return sheet.part.questions.every((question) => {
+	/** Finished: every question is checked and graded. */
+	finished(questions: Question[], attempt: QuizAttempt | undefined) {
+		return questions.every((question) => {
 			const mark = this.markOf(this.answerIn(attempt, question.id));
 			return mark === 'correct' || mark === 'partial' || mark === 'incorrect';
 		});
@@ -160,7 +246,7 @@ export class QuizSession {
 	}
 	/** The part's newest finished attempt, which is what its standing is. */
 	newestFinished(sheet: Sheet) {
-		return this.attemptsOf(sheet).find((attempt) => this.finished(sheet, attempt));
+		return this.attemptsOf(sheet).find((attempt) => this.finished(sheet.part.questions, attempt));
 	}
 	grading(sheet: Sheet) {
 		return this.attemptsOf(sheet).some((attempt) =>
@@ -179,29 +265,27 @@ export class QuizSession {
 		};
 	});
 
-	/** What a part shows: the step chosen, else its first open question, else its results. */
-	stepOf(sheet: Sheet) {
-		const step = this.steps[sheet.part.id];
+	/** What a sitting shows: the step chosen, else its first open question, else its results. */
+	stepOf(sitting: Sitting) {
+		const step = this.steps[sitting.key];
 		if (step) return step;
-		const { attempt, current } = this.shownIn(sheet);
-		if (!current) return 'results';
+		if (!sitting.current) return 'results';
 		return (
-			sheet.part.questions.find((question) => !this.checked(attempt, question))?.id ?? 'results'
+			sitting.questions.find((question) => !this.checked(sitting.attempt, question))?.id ??
+			'results'
 		);
 	}
 	show(step: string) {
-		if (!this.sheet) return;
-		this.steps = { ...this.steps, [this.sheet.part.id]: step };
+		if (!this.sitting) return;
+		this.steps = { ...this.steps, [this.sitting.key]: step };
 	}
 	openPart(index: number) {
 		this.partIndex = index;
 	}
 	/** The next question after this one not checked yet, else the part's results. */
 	nextStep(questionId: string) {
-		const sheet = this.sheet;
-		if (!sheet) return 'results';
-		const { attempt } = this.shownIn(sheet);
-		const questions = sheet.part.questions;
+		if (!this.sitting) return 'results';
+		const { attempt, questions } = this.sitting;
 		const from = questions.findIndex((question) => question.id === questionId);
 		const ordered = [...questions.slice(from + 1), ...questions.slice(0, from)];
 		return ordered.find((question) => !this.checked(attempt, question))?.id ?? 'results';
@@ -230,8 +314,7 @@ export class QuizSession {
 
 	/** Checks what is entered; free text is graded by a job, meanwhile the quiz goes on. */
 	check(question: Question) {
-		const { attempt } = this.shown ?? {};
-		return this.#send(question, this.valuesOf(attempt, question));
+		return this.#send(question, this.valuesOf(this.sitting?.attempt, question));
 	}
 	/** Shows the solution without an answer, for no points. */
 	reveal(question: Question) {
@@ -242,7 +325,7 @@ export class QuizSession {
 		if (this.busy) return;
 		this.busy = sheet.part.id;
 		try {
-			await this.#start(sheet);
+			await this.#create({ partId: sheet.part.id });
 			this.viewAttempt(sheet, undefined);
 			this.#forget(sheet.part.questions.map((question) => question.id));
 		} catch (cause) {
@@ -251,29 +334,43 @@ export class QuizSession {
 			this.busy = '';
 		}
 	}
+	/** Starts a practice of the whole quiz, or its next round of what is not right yet. */
+	async practise(round: 'start' | 'next') {
+		if (this.busy) return;
+		this.busy = 'practice';
+		this.errors = this.#without(this.errors, 'practice');
+		try {
+			await this.#create({ practice: round });
+		} catch (cause) {
+			this.errors = { ...this.errors, practice: this.#failure(cause) };
+		} finally {
+			this.busy = '';
+		}
+	}
 	destroy() {
 		this.#lifetime.abort();
 	}
 
-	async #start(sheet: Sheet) {
+	async #create(body: { partId: string } | { practice: 'start' | 'next' }) {
 		const { attempt } = await api<{ attempt: QuizAttempt }>(
 			`/api/outputs/${this.outputId}/attempts`,
-			{ body: { partId: sheet.part.id } }
+			{ body }
 		);
 		this.#created = [attempt, ...this.#created];
 		return attempt;
 	}
 	/** Whether the answer was checked. */
 	async #send(question: Question, values: Values): Promise<boolean> {
-		const sheet = this.sheet;
-		if (this.busy || !sheet || !this.shown?.current) return false;
+		const sitting = this.sitting;
+		if (this.busy || !sitting?.current) return false;
 		// The question stays on screen with its feedback, even when it was the last one open.
 		this.show(question.id);
 		this.busy = question.id;
 		this.errors = this.#without(this.errors, question.id);
 		let jobId: string | undefined;
 		try {
-			const attempt = this.shown.attempt ?? (await this.#start(sheet));
+			// A part's attempt starts with its first check; a practice round exists before it asks.
+			const attempt = sitting.attempt ?? (await this.#create({ partId: sitting.key }));
 			const result = await api<{ answer: Answer; jobId?: string }>(
 				`/api/outputs/${this.outputId}/answers`,
 				{ body: { attemptId: attempt.id, questionId: question.id, values } }

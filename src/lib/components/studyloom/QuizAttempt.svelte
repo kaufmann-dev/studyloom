@@ -1,27 +1,19 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
-	import { SvelteSet } from 'svelte/reactivity';
-	import {
-		ArrowLeft,
-		ArrowRight,
-		Check,
-		Flag,
-		Lightbulb,
-		LoaderCircle,
-		RotateCcw,
-		TriangleAlert,
-		X
-	} from '@lucide/svelte';
-	import type { Material, Question, QuizAttempt, StudyOutput } from '#lib/domain.js';
+	import { ArrowLeft, ArrowRight, Flag, ListOrdered, RotateCcw, Shuffle } from '@lucide/svelte';
+	import type { Material, QuizAttempt, StudyOutput } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
-	import { QuizSession, type Mark, type Sheet } from '#lib/study/quiz.svelte.js';
+	import * as Tabs from '#lib/components/ui/tabs/index.js';
+	import { QuizSession, markLabel, type Mark, type Sheet } from '#lib/study/quiz.svelte.js';
 	import { dateLabel, plural } from '#lib/ui.js';
 	import LimitNotice from './LimitNotice.svelte';
-	import QuestionCard from './QuestionCard.svelte';
+	import QuizMark from './QuizMark.svelte';
+	import QuizPractice from './QuizPractice.svelte';
+	import QuizQuestion from './QuizQuestion.svelte';
 
 	/**
-	 * A quiz, taken part by part and question by question: each answer is checked as soon as it is
-	 * given, and a part's score is its newest finished attempt.
+	 * A quiz, taken part by part or practised whole, question by question: each answer is checked
+	 * as soon as it is given, and a part's score is its newest finished attempt.
 	 */
 	let {
 		output,
@@ -47,18 +39,7 @@
 
 	/** The question on screen, focused when it changes so the page scrolls to it. */
 	let stage = $state<HTMLElement>();
-	let nextButton = $state<HTMLButtonElement | null>(null);
-	/** The cards, by part, attempt and question, whose worked explanation the learner asked for. */
-	const explained = new SvelteSet<string>();
 
-	const markLabel: Record<Mark, string> = {
-		open: 'not checked',
-		correct: 'correct',
-		partial: 'partly right',
-		incorrect: 'not quite',
-		grading: 'being graded',
-		failed: 'grading failed'
-	};
 	async function go(step: string) {
 		session?.show(step);
 		await tick();
@@ -69,22 +50,13 @@
 		await tick();
 		stage?.focus();
 	}
-	async function check(question: Question, reveal = false) {
-		if (!session) return;
-		const checked = reveal ? await session.reveal(question) : await session.check(question);
-		if (!checked) return;
-		await tick();
-		nextButton?.focus();
-	}
-	/** Reveals the answers without one given, for no points, with the worked explanation. */
-	function explain(question: Question, card: string) {
-		explained.add(card);
-		void check(question, true);
-	}
 	async function tryAgain(sheet: Sheet) {
 		await session?.tryAgain(sheet);
 		await tick();
 		stage?.focus();
+	}
+	function selectMode(mode: string) {
+		if (session && (mode === 'parts' || mode === 'practice')) session.mode = mode;
 	}
 </script>
 
@@ -103,7 +75,7 @@
 	>
 		<span class="min-w-0 break-words">{item.label}</span>
 		<span class="text-xs font-normal text-muted-foreground tabular-nums">
-			{session!.checkedCount(item, newest)} of {item.part.questions.length} checked{session!.grading(
+			{session!.checkedCount(item.part.questions, newest)} of {item.part.questions.length} checked{session!.grading(
 				item
 			)
 				? ' · Grading…'
@@ -114,26 +86,12 @@
 	</button>
 {/snippet}
 
-{#snippet markIcon(mark: Mark)}
-	{#if mark === 'correct'}
-		<Check class="size-4 shrink-0 text-primary" aria-hidden="true" />
-	{:else if mark === 'partial' || mark === 'incorrect'}
-		<X class="size-4 shrink-0 text-warning" aria-hidden="true" />
-	{:else if mark === 'grading'}
-		<LoaderCircle class="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden="true" />
-	{:else if mark === 'failed'}
-		<TriangleAlert class="size-4 shrink-0 text-warning" aria-hidden="true" />
-	{:else}
-		<span class="size-4 shrink-0" aria-hidden="true"></span>
-	{/if}
-{/snippet}
-
-{#if session && session.sheet && session.shown}
-	{@const sheet = session.sheet}
-	{@const { attempt, ordinal, current } = session.shown}
+{#snippet byPart(session: QuizSession, sheet: Sheet)}
+	{@const sitting = session.partSitting(sheet)}
+	{@const { attempt, current } = sitting}
 	{@const questions = sheet.part.questions}
-	{@const step = session.stepOf(sheet)}
-	{@const allChecked = session.checkedCount(sheet, attempt) === questions.length}
+	{@const step = session.stepOf(sitting)}
+	{@const allChecked = session.checkedCount(questions, attempt) === questions.length}
 	{@const older = session.attemptsOf(sheet).filter((item) => item.id !== attempt?.id)}
 	{#if session.sheets.length > 1}
 		<div class="mb-6 space-y-4">
@@ -194,9 +152,9 @@
 								size="sm"
 								onclick={() => session.viewAttempt(sheet, item.id)}
 							>
-								{dateLabel(item.createdAt)} · {session.finished(sheet, item)
+								{dateLabel(item.createdAt)} · {session.finished(questions, item)
 									? `${session.scoreOf(item)}/${sheet.max}`
-									: `${session.checkedCount(sheet, item)} of ${questions.length} checked`}
+									: `${session.checkedCount(questions, item)} of ${questions.length} checked`}
 							</Button>
 						{/each}
 					</div>
@@ -248,9 +206,9 @@
 			{/if}
 		</ol>
 		<p class="text-sm text-muted-foreground tabular-nums">
-			{session.checkedCount(sheet, attempt)} of {questions.length} checked · {session.scoreOf(
+			{session.checkedCount(questions, attempt)} of {questions.length} checked · {session.scoreOf(
 				attempt
-			)} / {sheet.max} points{session.finished(sheet, attempt) ? '' : ' so far'}
+			)} / {sheet.max} points{session.finished(questions, attempt) ? '' : ' so far'}
 		</p>
 	</div>
 
@@ -315,7 +273,7 @@
 								class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
 								onclick={() => go(question.id)}
 							>
-								{@render markIcon(marks[index])}
+								<QuizMark mark={marks[index]} />
 								<span class="min-w-0 flex-1">Question {index + 1}</span>
 								<span class="text-xs text-muted-foreground tabular-nums">
 									{answer?.status === 'graded'
@@ -328,86 +286,34 @@
 				</ol>
 			</section>
 		{:else}
-			{@const index = Math.max(
-				0,
-				questions.findIndex((question) => question.id === step)
-			)}
-			{@const question = questions[index]}
-			{@const answer = session.answerIn(attempt, question.id)}
-			{@const mark = session.markOf(answer)}
-			{@const checked = mark !== 'open' && mark !== 'failed'}
-			{@const error = session.errors[question.id]}
-			{@const following = session.nextStep(question.id)}
-			<!-- An attempt under review is read in order; the current one goes on to what is still open. -->
-			{@const after = current ? following : (questions[index + 1]?.id ?? 'results')}
-			{@const card = `${sheet.part.id}:${ordinal}:${question.id}`}
-			{#key card}
-				<QuestionCard
-					{question}
-					bind:values={
-						() => session.valuesOf(attempt, question),
-						(values) => session.setDraft(question, values)
-					}
-					grade={checked ? answer?.result : undefined}
-					locked={checked || !current || session.busy === question.id}
-					explained={explained.has(card)}
-					seed={card}
-					heading={`Question ${index + 1} of ${questions.length}`}
-					outputId={output.id}
-					projectId={output.projectId}
-					{materials}
-				/>
-			{/key}
-			{#if error?.limit}
-				<div class="mt-4">
-					<LimitNotice limit={error.limit} note="Check the answer again then." />
-				</div>
-			{:else if error}
-				<p role="alert" class="mt-4 text-sm text-destructive">{error.message}</p>
-			{:else if mark === 'failed'}
-				<p role="alert" class="mt-4 text-sm text-muted-foreground">
-					This answer could not be graded. Check it again.
-				</p>
-			{/if}
-			<div class="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
-				{#if checked || !current}
-					<Button bind:ref={nextButton} onclick={() => go(after)}>
-						{#if after === 'results'}
-							<Flag />See results
-						{:else}
-							Next question<ArrowRight />
-						{/if}
-					</Button>
-					{#if checked && !explained.has(card)}
-						<Button variant="outline" onclick={() => explained.add(card)}>
-							<Lightbulb />Explain answer
-						</Button>
-					{/if}
-				{:else}
-					<Button
-						disabled={Boolean(session.busy) || !session.hasInput(attempt, question)}
-						onclick={() => check(question)}
-					>
-						{session.busy === question.id
-							? 'Checking…'
-							: mark === 'failed'
-								? 'Check again'
-								: 'Check answer'}
-					</Button>
-					<Button
-						variant="outline"
-						disabled={Boolean(session.busy)}
-						onclick={() => explain(question, card)}
-					>
-						<Lightbulb />Explain answer
-					</Button>
-					{#if following !== 'results'}
-						<Button variant="ghost" class="ml-auto" onclick={() => go(following)}>
-							Skip<ArrowRight />
-						</Button>
-					{/if}
-				{/if}
-			</div>
+			<QuizQuestion
+				{session}
+				{sitting}
+				question={questions.find((question) => question.id === step) ?? questions[0]}
+				{output}
+				{materials}
+				onGo={go}
+			/>
 		{/if}
 	</div>
+{/snippet}
+
+{#if session}
+	<Tabs.Root bind:value={() => session.mode, selectMode}>
+		<Tabs.List class="mb-6">
+			<Tabs.Trigger value="parts"><ListOrdered />By part</Tabs.Trigger>
+			<Tabs.Trigger value="practice"><Shuffle />Practice all</Tabs.Trigger>
+		</Tabs.List>
+		<!-- Only the open view is drawn: both act on what is on screen. -->
+		<Tabs.Content value="parts">
+			{#if session.mode === 'parts' && session.sheet}
+				{@render byPart(session, session.sheet)}
+			{/if}
+		</Tabs.Content>
+		<Tabs.Content value="practice">
+			{#if session.mode === 'practice'}
+				<QuizPractice {session} {output} {materials} />
+			{/if}
+		</Tabs.Content>
+	</Tabs.Root>
 {/if}
