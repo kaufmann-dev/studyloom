@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { chapterSections, lessonSchema, type Answer } from '#lib/domain.js';
+import { chapterSections, lessonQuestions, lessonSchema, type Answer } from '#lib/domain.js';
 import { LessonSession } from './lesson.svelte.js';
 
 const citation = { materialId: '00000000-0000-4000-8000-000000000001', locator: 'page:1' };
@@ -258,6 +258,25 @@ describe('Lesson session', () => {
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
 	});
+	it('sends no answer when the learner asks to see the solution', async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () => Response.json({ answer: answered('q1', 'incorrect') }));
+		const session = new LessonSession('lesson-9', lesson, [], null);
+		try {
+			session.setDraft('q1', { value: '24' });
+			await session.submit(lessonQuestions(lesson)[0], {});
+			expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+				questionId: 'q1',
+				values: {}
+			});
+			expect(session.answerOf('q1')?.result.state).toBe('incorrect');
+		} finally {
+			session.destroy();
+			fetchMock.mockRestore();
+		}
+	});
+
 	it('says nothing about a closed answer without mistakes, but comments on written ones', () => {
 		const right = new LessonSession('lesson-5', lesson, [answered('q1', 'correct')]);
 		right.goToStep(2);

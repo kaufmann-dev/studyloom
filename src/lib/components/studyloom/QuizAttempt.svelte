@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onDestroy, tick, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		ArrowLeft,
 		ArrowRight,
 		Check,
-		Eye,
 		Flag,
+		Lightbulb,
 		LoaderCircle,
 		RotateCcw,
 		TriangleAlert,
@@ -47,6 +48,8 @@
 	/** The question on screen, focused when it changes so the page scrolls to it. */
 	let stage = $state<HTMLElement>();
 	let nextButton = $state<HTMLButtonElement | null>(null);
+	/** The cards, by part, attempt and question, whose worked explanation the learner asked for. */
+	const explained = new SvelteSet<string>();
 
 	const markLabel: Record<Mark, string> = {
 		open: 'not checked',
@@ -72,6 +75,11 @@
 		if (!checked) return;
 		await tick();
 		nextButton?.focus();
+	}
+	/** Reveals the answers without one given, for no points, with the worked explanation. */
+	function explain(question: Question, card: string) {
+		explained.add(card);
+		void check(question, true);
 	}
 	async function tryAgain(sheet: Sheet) {
 		await session?.tryAgain(sheet);
@@ -332,7 +340,8 @@
 			{@const following = session.nextStep(question.id)}
 			<!-- An attempt under review is read in order; the current one goes on to what is still open. -->
 			{@const after = current ? following : (questions[index + 1]?.id ?? 'results')}
-			{#key `${sheet.part.id}:${ordinal}:${question.id}`}
+			{@const card = `${sheet.part.id}:${ordinal}:${question.id}`}
+			{#key card}
 				<QuestionCard
 					{question}
 					bind:values={
@@ -341,7 +350,8 @@
 					}
 					grade={checked ? answer?.result : undefined}
 					locked={checked || !current || session.busy === question.id}
-					seed={`${sheet.part.id}:${ordinal}:${question.id}`}
+					explained={explained.has(card)}
+					seed={card}
 					heading={`Question ${index + 1} of ${questions.length}`}
 					outputId={output.id}
 					projectId={output.projectId}
@@ -368,6 +378,11 @@
 							Next question<ArrowRight />
 						{/if}
 					</Button>
+					{#if checked && !explained.has(card)}
+						<Button variant="outline" onclick={() => explained.add(card)}>
+							<Lightbulb />Explain answer
+						</Button>
+					{/if}
 				{:else}
 					<Button
 						disabled={Boolean(session.busy) || !session.hasInput(attempt, question)}
@@ -382,9 +397,9 @@
 					<Button
 						variant="outline"
 						disabled={Boolean(session.busy)}
-						onclick={() => check(question, true)}
+						onclick={() => explain(question, card)}
 					>
-						<Eye />Show answer
+						<Lightbulb />Explain answer
 					</Button>
 					{#if following !== 'results'}
 						<Button variant="ghost" class="ml-auto" onclick={() => go(following)}>

@@ -260,7 +260,7 @@ const question = (exercise?: string): Question => ({
 	id: 'q',
 	body: 'Mark it: {{t}}',
 	fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'The cell belongs marked.' }],
-	explanation: '',
+	explanation: 'The sources say so, so the cell is marked.',
 	citations: [{ ...ref('page:1'), quote: 'Invented' }],
 	...(exercise && { sourceExercise: ref(exercise) })
 });
@@ -330,6 +330,15 @@ describe('questions', () => {
 		expect(() =>
 			checkQuestions([choices(['Right because.', 'Wrong because.'], '')], context)
 		).toThrow('Question 1: give row a why.');
+	});
+	it('drop questions without a worked explanation', () => {
+		const context = { snapshot, styles, exercises, max: 4 };
+		const unexplained = { ...question(), explanation: ' ' };
+		const explained = question();
+		expect(checkQuestions([unexplained, explained], context)).toEqual([explained]);
+		expect(() => checkQuestions([unexplained], context)).toThrow(
+			'Question 1: write an explanation.'
+		);
 	});
 	it('ask the exercises a batch left out, each call only those still missing', async () => {
 		const answers = [

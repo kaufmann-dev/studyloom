@@ -20,13 +20,14 @@
 
 	/**
 	 * One question: its text with an input wherever a field is placed, and once it is graded the
-	 * marks, explanation and sources.
+	 * marks, notes and sources, with the worked explanation once the learner asks for it.
 	 */
 	let {
 		question,
 		values = $bindable(),
 		grade,
 		locked = false,
+		explained = false,
 		heading,
 		outputId,
 		projectId,
@@ -39,6 +40,8 @@
 		values: Record<string, FieldValue>;
 		grade?: Grade;
 		locked?: boolean;
+		/** Whether the learner asked for the worked explanation; it shows with the grade. */
+		explained?: boolean;
 		heading: string;
 		outputId: string;
 		projectId: string;
@@ -183,8 +186,11 @@
 					{/each}
 				</ul>
 			{/if}
-			{#if question.explanation}
-				<Markdown text={question.explanation} {outputId} class="text-muted-foreground" />
+			{#if explained && question.explanation}
+				<div class="space-y-1.5 border-t border-border pt-3">
+					<p class="font-semibold">Explanation</p>
+					<Markdown text={question.explanation} {outputId} />
+				</div>
 			{/if}
 			<Citations {projectId} citations={question.citations} {materials} />
 		</div>

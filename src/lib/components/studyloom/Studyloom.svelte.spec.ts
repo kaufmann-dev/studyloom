@@ -368,7 +368,8 @@ describe('Study player', () => {
 			segment: 0,
 			segments: 4,
 			title: 'Water follows salt',
-			caption: '',
+			sentences: [],
+			spoken: -1,
 			partial: 'Water moves',
 			verdict: null,
 			error: '',
@@ -413,7 +414,7 @@ describe('Quiz attempt', () => {
 		id,
 		body: 'Value: {{value}}',
 		fields: [{ id: 'value', type: 'number', correct: 25 }],
-		explanation: '',
+		explanation: 'Half of 50 is 25.',
 		citations: [citation]
 	});
 	// The first chapter is not divided; the second has two parts.
@@ -524,8 +525,43 @@ describe('Quiz attempt', () => {
 			]
 		]);
 		expect(onRefresh).toHaveBeenCalledOnce();
+		// The worked explanation waits until it is asked for.
+		const explanation = page.getByText('Half of 50 is 25.');
+		await expect.element(explanation).not.toBeInTheDocument();
+		await page.getByRole('button', { name: 'Explain answer' }).click();
+		await expect.element(explanation).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Explain answer' }))
+			.not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'See results' }).click();
 		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
+	});
+
+	it('explains a question before it is checked by revealing its answer for no points', async () => {
+		localStorage.clear();
+		const calls: [string, unknown][] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			const path = String(input);
+			calls.push([path, JSON.parse(String(init?.body ?? 'null'))]);
+			if (path.endsWith('/attempts'))
+				return response({ attempt: attempt('a4', 'c01p01', []) }, 201);
+			return response({ answer: { ...answer('a4', 'q1', 0), values: {} } }, 202);
+		});
+		render(QuizAttemptView, {
+			output: studyOutput({ quiz }),
+			attempts: [],
+			materials: [],
+			onRefresh: vi.fn()
+		});
+		// What was typed is not sent: the answer is shown instead of checked.
+		await page.getByLabelText('Answer 1').fill('20');
+		await page.getByRole('button', { name: 'Explain answer' }).click();
+		await expect.element(page.getByText('Half of 50 is 25.')).toBeVisible();
+		await expect.element(page.getByText('Not quite')).toBeVisible();
+		expect(calls.at(-1)).toEqual([
+			`/api/outputs/${outputId}/answers`,
+			{ attemptId: 'a4', questionId: 'q1', values: {} }
+		]);
 	});
 });
 
@@ -601,6 +637,29 @@ describe('Question card', () => {
 		await sales.selectOptions('Kunden');
 		await page.getByLabelText('Answer 1').fill('25');
 		await expect.element(sales).toHaveValue('k');
+	});
+	it('shows the worked explanation with the grade only once it is asked for', async () => {
+		const grade = {
+			questionId: 'q1',
+			score: 0,
+			maxScore: 3,
+			state: 'incorrect' as const,
+			fields: ['rate', 'sales', 'work'].map((fieldId) => ({
+				fieldId,
+				state: 'incorrect' as const,
+				score: 0,
+				max: 1,
+				expected: ''
+			}))
+		};
+		const screen = await render(QuestionCard, { ...props, values: {}, grade });
+		await expect
+			.element(page.getByText('Profit divided by capital is 25 percent.'))
+			.toBeInTheDocument();
+		const explanation = page.getByText('Customers are met on the sales market.');
+		await expect.element(explanation).not.toBeInTheDocument();
+		await screen.rerender({ explained: true });
+		await expect.element(explanation).toBeInTheDocument();
 	});
 });
 

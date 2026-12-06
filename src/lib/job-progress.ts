@@ -10,7 +10,8 @@ const initialStage: Record<JobKind, [stage: string, retry: string]> = {
 	grade: ['Grading written answers', 'Retry grades the written answers again.'],
 	ingest: ['Processing the source', 'Retry processes the stored source again.'],
 	voice: ['Preparing lesson audio', 'Retry checks for saved explanation clips.'],
-	recover: ['Preparing recording recovery', 'Retry checks for interrupted recording segments.']
+	recover: ['Preparing recording recovery', 'Retry checks for interrupted recording segments.'],
+	explain: ['Writing explanations', 'Retry keeps the explanations already written.']
 };
 
 const units: Record<JobCheckpoint['unit'], [verb: string, singular: string]> = {
@@ -18,6 +19,7 @@ const units: Record<JobCheckpoint['unit'], [verb: string, singular: string]> = {
 	clips: ['Voicing', 'clip'],
 	illustrations: ['Creating', 'illustration'],
 	segments: ['Recovering', 'segment'],
+	questions: ['Explaining', 'question'],
 	pages: ['Reviewing', 'page'],
 	slides: ['Reviewing', 'slide'],
 	regions: ['Reviewing', 'region']

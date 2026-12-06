@@ -449,8 +449,8 @@ export const questionDraftSchema = z.object({
 	/** Markdown holding every field's placeholder exactly once. */
 	body: z.string().min(1).max(12000),
 	fields: z.array(fieldSchema).min(1).max(60),
-	/** Markdown shown after answering. */
-	explanation: z.string().max(6000),
+	/** A worked solution in Markdown, shown when the learner asks for it. */
+	explanation: z.string().max(12000),
 	/** The source exercise this question asks, if it was taken from the sources. */
 	sourceExercise: z.object({ materialId: idSchema, locator: z.string().max(300) }).optional(),
 	citations: z.array(citationSchema).min(1).max(20)
@@ -1012,7 +1012,9 @@ export type JobKind =
 	| 'lesson'
 	| 'voice'
 	| 'grade'
-	| 'recover';
+	| 'recover'
+	/** Migration-only: rewrites the explanations of a quiz or lesson made before 0035. */
+	| 'explain';
 export const isActiveJob = (job: { status: JobStatus }) =>
 	job.status === 'queued' || job.status === 'running';
 /** What a job works on, when a later job for the same thing takes its place. */
@@ -1308,7 +1310,7 @@ export interface QuizAttempt {
 	createdAt: string;
 }
 export interface JobCheckpoint {
-	unit: 'sections' | 'clips' | 'illustrations' | 'segments' | ReviewProgress['unit'];
+	unit: 'sections' | 'clips' | 'illustrations' | 'segments' | 'questions' | ReviewProgress['unit'];
 	saved: number;
 	total: number;
 	/** One-based index of the first missing unit in processing order. */

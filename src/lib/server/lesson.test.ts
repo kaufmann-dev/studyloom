@@ -199,7 +199,7 @@ describe('lesson writing', () => {
 			id: 'q',
 			body,
 			fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'Marked.' }],
-			explanation: '',
+			explanation: 'Marked, as the sources say.',
 			citations: [ref('page:1')],
 			after: 1
 		});
@@ -234,7 +234,7 @@ describe('lesson writing', () => {
 			id: 'q',
 			body: `${body} {{t}}`,
 			fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'Marked.' }],
-			explanation: '',
+			explanation: 'Marked, as the sources say.',
 			citations: [ref('page:1')],
 			after
 		});
@@ -299,7 +299,7 @@ describe('lesson writing', () => {
 			id: 'q',
 			body: `${locator}: {{t}}`,
 			fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'Marked.' }],
-			explanation: '',
+			explanation: 'Marked, as the sources say.',
 			citations: [ref('page:1')],
 			sourceExercise: ref(locator)
 		});

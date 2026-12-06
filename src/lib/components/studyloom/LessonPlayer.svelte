@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onDestroy, untrack } from 'svelte';
+	import { SvelteSet } from 'svelte/reactivity';
 	import {
 		ArrowLeft,
 		ArrowRight,
 		Captions,
 		Check,
 		CircleHelp,
+		Lightbulb,
 		List,
 		Pause,
 		Play,
@@ -17,6 +19,7 @@
 		type Answer,
 		type LessonSection,
 		type Material,
+		type Question,
 		type StudyOutput
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -75,6 +78,10 @@
 	let section = $derived(session.section);
 	let question = $derived(session.question);
 	let answer = $derived(question && session.answerOf(question.id));
+	/** The question on screen, as one try of it: trying again starts without the explanation. */
+	let card = $derived(question ? `${question.id}:${session.retries}` : '');
+	/** The tries whose worked explanation the learner asked for. */
+	const explained = new SvelteSet<string>();
 	let total = $derived(session.score(lessonSections(lesson)));
 	/** The chapter above the section, and its part when the chapter is divided. */
 	let place = $derived(
@@ -96,6 +103,11 @@
 	const imageUrl = (id: string) => `/api/outputs/${output.id}/images/${id}`;
 	/** Clicking a sentence of the shown narration plays the explanation from there. */
 	const playSentence = playOnClick((index) => session.playFrom(index));
+	/** Reveals the solution without an answer given, for no points, with the worked explanation. */
+	function explain(question: Question) {
+		explained.add(card);
+		void session.submit(question, {});
+	}
 	const doneOf = (sections: LessonSection[]) =>
 		sections.filter((item) => session.isDone(item)).length;
 
@@ -429,7 +441,7 @@
 					</div>
 				{/key}
 			{:else if question}
-				{#key `${question.id}:${session.retries}`}
+				{#key card}
 					<QuestionCard
 						{question}
 						bind:values={
@@ -437,6 +449,7 @@
 						}
 						grade={answer?.result}
 						locked={Boolean(answer) || session.busy === question.id}
+						explained={explained.has(card)}
 						heading={`Question ${step.index + 1} of ${section.questions.length}`}
 						outputId={output.id}
 						projectId={output.projectId}
@@ -459,11 +472,23 @@
 					<Button disabled={session.busy === question.id} onclick={() => session.submit(question)}>
 						{session.busy === question.id ? 'Checking…' : 'Check'}
 					</Button>
+					<Button
+						variant="outline"
+						disabled={session.busy === question.id}
+						onclick={() => explain(question)}
+					>
+						<Lightbulb />Explain answer
+					</Button>
 					<Button variant="ghost" onclick={session.next}>Skip<ArrowRight /></Button>
 				{:else}
 					{#if question && answer?.status !== 'grading'}
 						<Button variant="ghost" onclick={() => session.retry(question)}>
 							<RotateCcw />Try again
+						</Button>
+					{/if}
+					{#if question && !explained.has(card)}
+						<Button variant="outline" onclick={() => explained.add(card)}>
+							<Lightbulb />Explain answer
 						</Button>
 					{/if}
 					<Button onclick={session.next}>Continue<ArrowRight /></Button>
