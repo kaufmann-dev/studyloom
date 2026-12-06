@@ -39,8 +39,7 @@
 		session: 'Study session',
 		lesson: 'Lesson',
 		voice: 'Lesson voice',
-		grade: 'Grading',
-		explain: 'Explanations'
+		grade: 'Grading'
 	};
 	const isCreation = (job: Job) => ['lesson', 'quiz', 'audio', 'session'].includes(job.kind);
 	const nameOf = (job: Job) => materials.find((material) => material.id === job.materialId)?.name;

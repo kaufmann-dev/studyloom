@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, copyFile, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join, basename } from 'node:path';
-import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { db, type Transaction } from './db';
 import * as t from './db/schema';
@@ -47,7 +47,6 @@ import { generateImage } from './gemini';
 import { finishLesson, writeLesson } from './lesson';
 import { beatKeys, ensureClip } from './lesson-voice';
 import {
-	EXPLANATION_RULE,
 	InvalidResult,
 	PART_TEXT,
 	QUESTIONS_PER_SECTION,
@@ -84,7 +83,7 @@ import {
 	saveReviewBatch
 } from './review-checkpoints';
 import { sniffFile } from './extract';
-import { claudeRun, offeredModel, type ClaudeResult } from './claude';
+import { claudeRun, type ClaudeResult } from './claude';
 import { transcribeFile } from './elevenlabs';
 import { prepareSource, transcriptChunk, type Ingestion, type Prepared } from './extract';
 import { MP3_FORMAT, audioDir, audioFile, joinMp3, mp3DurationMs, tooMuchSilence } from './audio';
@@ -757,185 +756,6 @@ async function gradeAnswer(run: GenerationRun) {
 			.where(eq(t.answers.id, answer.id));
 	});
 }
-// Migration-only (drizzle/0035_explain_answers.sql): quizzes and lessons made before explanations
-// were worked solutions get them written once. Remove once production has run these jobs.
-const EXPLAIN_BATCH = 8;
-const explanationsSchema = z.object({
-	explanations: z.array(
-		z.object({ id: z.string(), explanation: z.string().trim().min(1).max(12000) })
-	)
-});
-const imageTargets = (text: string) =>
-	[...text.matchAll(/!\[[^\]]*\]\(([^)\s]*)[^)]*\)/g)].map((match) => match[1]);
-/** A quiz's or lesson's questions by part, each lesson question with what its section taught. */
-function explainedParts(output: typeof t.outputs.$inferSelect) {
-	if (output.kind === 'lesson')
-		return lessonSchema.parse(output.lesson?.lesson).chapters.flatMap((chapter) =>
-			chapter.parts.map((part) =>
-				part.sections.flatMap((section) =>
-					section.questions.map((question) => ({
-						question: question as Question,
-						taught: {
-							section: section.title,
-							narration: section.beats.map((beat) => beat.narration)
-						}
-					}))
-				)
-			)
-		);
-	return quizSchema
-		.parse(output.quiz)
-		.chapters.flatMap((chapter) =>
-			chapter.parts.map((part) =>
-				part.questions.map((question) => ({ question, taught: undefined }))
-			)
-		);
-}
-/** Has Claude write a worked explanation for every question of an existing quiz or lesson. */
-async function rewriteExplanations(run: GenerationRun) {
-	const { job, snapshot } = run;
-	const [output] = await db().select().from(t.outputs).where(eq(t.outputs.id, job.outputId!));
-	if (!output) {
-		await completeJob(job, async () => {});
-		return;
-	}
-	const ask = { ...run, modelId: await offeredModel(run.modelId) };
-	const parts = explainedParts(output);
-	const total = parts.flat().length;
-	const written: Record<string, string> = {
-		...(job.payload.explained as Record<string, string> | undefined)
-	};
-	const texts = (materialId: string, locators: string[]) => {
-		const source = snapshot.find((item) => item.id === materialId);
-		return locators.flatMap(
-			(locator) =>
-				source?.chunks
-					.filter((chunk) => chunk.locator === locator)
-					.map((chunk) => ({ materialId, locator, text: chunk.text })) ?? []
-		);
-	};
-	const exercise = ({ materialId, locator }: { materialId: string; locator: string }) => {
-		const found = snapshot
-			.find((item) => item.id === materialId)
-			?.exercises.find((item) => item.chunks[0] === locator);
-		return (
-			found && {
-				chunks: texts(materialId, found.chunks),
-				solutions: texts(materialId, found.solutions),
-				context: texts(materialId, found.context)
-			}
-		);
-	};
-	for (const part of parts)
-		for (let start = 0; start < part.length; start += EXPLAIN_BATCH) {
-			const batch = part
-				.slice(start, start + EXPLAIN_BATCH)
-				.filter(({ question }) => !(question.id in written));
-			if (!batch.length) continue;
-			run.progress(`Explaining question ${Object.keys(written).length + 1} of ${total}`);
-			await writeData(
-				run.workspace,
-				'questions.json',
-				batch.map(({ question, taught }) => ({
-					id: question.id,
-					body: question.body,
-					fields: question.fields,
-					oldExplanation: question.explanation,
-					cited: [
-						...new Map(
-							question.citations
-								.flatMap((citation) => texts(citation.materialId, [citation.locator]))
-								.map((chunk) => [`${chunk.materialId} ${chunk.locator}`, chunk])
-						).values()
-					],
-					...(question.sourceExercise && { exercise: exercise(question.sourceExercise) }),
-					...(taught && { taught })
-				}))
-			);
-			const result = await checked(
-				(feedback) =>
-					claudeResult(
-						ask,
-						`Write a new explanation for every question in questions.json. Each entry holds the question as the learner sees it (body, with its {{id}} fields), its fields with the right answers and the notes (why), its oldExplanation, the source text it cites${output.kind === 'lesson' ? ' and what its section of the lesson taught' : ''}, and for an exercise of the sources its text and solutions; sources.json holds the rest of the sources. ${EXPLANATION_RULE} Explain the right answers as they are stored, in the language of the question. Show an image only where the body or oldExplanation already shows it, written the same way. Return one explanation per question, by its id.${feedback}`,
-						explanationsSchema
-					),
-				(result) => {
-					const ids = result.explanations.map((item) => item.id);
-					if (
-						ids.length !== batch.length ||
-						batch.some(({ question }) => ids.filter((id) => id === question.id).length !== 1)
-					)
-						throw new Error(
-							'Return exactly one explanation for every question of questions.json, by its id.'
-						);
-					for (const { question } of batch) {
-						const shown = new Set(imageTargets(`${question.body}\n${question.explanation}`));
-						const text = result.explanations.find((item) => item.id === question.id)!;
-						const added = imageTargets(text.explanation).find((target) => !shown.has(target));
-						if (added)
-							throw new Error(
-								`The explanation of ${question.id} shows ${added}, which neither its body nor oldExplanation shows.`
-							);
-					}
-				}
-			);
-			const explained = Object.fromEntries(
-				result.explanations.map((item) => [item.id, item.explanation])
-			);
-			run.signal.throwIfAborted();
-			// Each batch is kept in the payload, so a retry writes only what is still missing.
-			await db().transaction(async (tx) => {
-				await assertJobOwned(tx, job);
-				await tx
-					.update(t.jobs)
-					.set({
-						payload: sql`jsonb_set(${t.jobs.payload}, '{explained}', coalesce(${t.jobs.payload} -> 'explained', '{}'::jsonb) || ${JSON.stringify(explained)}::jsonb)`
-					})
-					.where(eq(t.jobs.id, job.id));
-			});
-			Object.assign(written, explained);
-		}
-	run.signal.throwIfAborted();
-	await completeJob(job, async (tx) => {
-		const [current] = await tx
-			.select({ quiz: t.outputs.quiz, lesson: t.outputs.lesson })
-			.from(t.outputs)
-			.where(eq(t.outputs.id, output.id))
-			.for('update');
-		const explain = <Q extends Question>(question: Q): Q => ({
-			...question,
-			explanation: written[question.id] ?? question.explanation
-		});
-		if (current?.lesson) {
-			const { lesson } = current.lesson;
-			const chapters = lesson.chapters.map((chapter) => ({
-				...chapter,
-				parts: chapter.parts.map((part) => ({
-					...part,
-					sections: part.sections.map((section) => ({
-						...section,
-						questions: section.questions.map(explain)
-					}))
-				}))
-			}));
-			// Only the lesson changes; its voice may have been changed meanwhile.
-			await tx
-				.update(t.outputs)
-				.set({ lesson: { ...current.lesson, lesson: { ...lesson, chapters } } })
-				.where(eq(t.outputs.id, output.id));
-		} else if (current?.quiz) {
-			const { quiz } = current;
-			const chapters = quiz.chapters.map((chapter) => ({
-				...chapter,
-				parts: chapter.parts.map((part) => ({ ...part, questions: part.questions.map(explain) }))
-			}));
-			await tx
-				.update(t.outputs)
-				.set({ quiz: { ...quiz, chapters } })
-				.where(eq(t.outputs.id, output.id));
-		}
-	});
-}
 async function answerChat(run: GenerationRun) {
 	const { job, snapshot, modelId } = run;
 	const history = await db()
@@ -1528,8 +1348,6 @@ async function generate(job: Job, workspace: string, signal: AbortSignal, progre
 			return createLesson(run);
 		case 'summary':
 			return createSummary(run);
-		case 'explain':
-			return rewriteExplanations(run);
 		default:
 			throw new Error(`No worker handles ${job.kind} jobs.`);
 	}

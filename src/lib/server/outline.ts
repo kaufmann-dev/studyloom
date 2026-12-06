@@ -484,7 +484,7 @@ export const partBatches = <T>(batches: SectionBatch[], written: T[], c: number,
 	written.filter((_, i) => batches[i].chapter === c && batches[i].part === p);
 
 /** What a question's explanation holds, for every job that writes one. */
-export const EXPLANATION_RULE =
+const EXPLANATION_RULE =
 	'explanation: a worked solution in Markdown (tables and LaTeX math in $…$ are rendered), shown only when the learner asks for it, whether or not they answered. It leads someone who did not know the answer to every right answer step by step, from the data of the question and what the sources teach: each calculation with its intermediate results, and each statement, option, row or blank with the reason it is right or wrong, so that the learner could solve a similar question on their own afterwards. Explain in your own words rather than restating an answer key; it may build on the whys.';
 
 /** How questions are written, for every job that generates them. */

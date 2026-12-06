@@ -1012,9 +1012,7 @@ export type JobKind =
 	| 'lesson'
 	| 'voice'
 	| 'grade'
-	| 'recover'
-	/** Migration-only: rewrites the explanations of a quiz or lesson made before 0035. */
-	| 'explain';
+	| 'recover';
 export const isActiveJob = (job: { status: JobStatus }) =>
 	job.status === 'queued' || job.status === 'running';
 /** What a job works on, when a later job for the same thing takes its place. */
@@ -1310,7 +1308,7 @@ export interface QuizAttempt {
 	createdAt: string;
 }
 export interface JobCheckpoint {
-	unit: 'sections' | 'clips' | 'illustrations' | 'segments' | 'questions' | ReviewProgress['unit'];
+	unit: 'sections' | 'clips' | 'illustrations' | 'segments' | ReviewProgress['unit'];
 	saved: number;
 	total: number;
 	/** One-based index of the first missing unit in processing order. */

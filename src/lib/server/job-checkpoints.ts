@@ -151,25 +151,6 @@ export async function jobCheckpoint(job: Job): Promise<JobCheckpoint | undefined
 				segments.map((segment) => segment.status === 'recovered')
 			);
 		}
-		case 'explain': {
-			if (!job.outputId) return;
-			// Migration-only: the questions whose new explanation is saved in the payload.
-			const [output] = await db()
-				.select({
-					ids: sql<string[] | null>`coalesce(
-						jsonb_path_query_array(${t.outputs.lesson}, '$.lesson.chapters[*].parts[*].sections[*].questions[*].id'),
-						jsonb_path_query_array(${t.outputs.quiz}, '$.chapters[*].parts[*].questions[*].id')
-					)`
-				})
-				.from(t.outputs)
-				.where(eq(t.outputs.id, job.outputId));
-			if (!output?.ids?.length) return;
-			const explained = (job.payload.explained ?? {}) as Record<string, unknown>;
-			return counted(
-				'questions',
-				output.ids.map((id) => id in explained)
-			);
-		}
 		case 'voice': {
 			if (!job.outputId) return;
 			// Only select the beat IDs used by the voicing worker.
