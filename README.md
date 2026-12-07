@@ -55,7 +55,7 @@ A study tool's page lists the options it was made with and lets you rename or de
 
 ## Run locally
 
-Requires Node **26.x**, pnpm **12.16.1** and PostgreSQL. Locally, use a `studyloom` database in the existing `postgres-sveltekit` Podman container.
+Requires Node **26.x**, pnpm **12.26.0** and PostgreSQL. Locally, use a `studyloom` database in the existing `postgres-sveltekit` Podman container.
 
 ```bash
 pnpm install
