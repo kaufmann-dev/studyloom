@@ -222,23 +222,27 @@
 			{/each}
 		</NativeSelect.Root>
 		<Button variant="outline" disabled={sending} onclick={() => open('')}>
-			<Plus /><span class="hidden sm:inline">New</span><span class="sr-only sm:hidden"
-				>New conversation</span
-			>
+			<Plus /><span class="hidden sm:inline">New</span><span class="sr-only sm:hidden">
+				New conversation
+			</span>
 		</Button>
 		{#if messages.length}
 			<Button
 				variant="ghost"
 				size="icon"
 				aria-label="Copy conversation"
-				onclick={() => copyText(exported, 'Conversation copied.')}><Copy /></Button
+				onclick={() => copyText(exported, 'Conversation copied.')}
 			>
+				<Copy />
+			</Button>
 			<Button
 				variant="ghost"
 				size="icon"
 				aria-label="Download conversation"
-				onclick={() => downloadText('conversation.md', exported)}><Download /></Button
+				onclick={() => downloadText('conversation.md', exported)}
 			>
+				<Download />
+			</Button>
 		{/if}
 	</div>
 	{#if loading}<p role="status" class="text-sm text-muted-foreground">Loading conversation…</p>{/if}

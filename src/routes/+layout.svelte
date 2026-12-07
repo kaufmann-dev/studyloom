@@ -58,8 +58,9 @@
 <a
 	href="#main"
 	class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-background focus:p-3"
-	>Skip to content</a
 >
+	Skip to content
+</a>
 {#snippet signOut(extra: string)}
 	<form action="/auth/logout" method="POST">
 		<Button type="submit" variant="ghost" class={extra}><LogOut />Sign out</Button>
@@ -75,8 +76,8 @@
 {#if !bare}
 	<header class="border-b bg-background">
 		<div class={['mx-auto flex items-center justify-between gap-3 px-4 py-4 sm:px-8', column]}>
-			<a href={resolve('/')} class="flex items-center gap-2 text-lg font-semibold tracking-tight"
-				><span
+			<a href={resolve('/')} class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+				<span
 					aria-hidden="true"
 					class="size-6 shrink-0 bg-foreground"
 					style:mask={`url("${favicon}") center / contain no-repeat`}
@@ -92,20 +93,21 @@
 						variant="ghost"
 						class="aria-[current=page]:bg-muted"
 						aria-current={isCurrent(link.href) ? 'page' : undefined}
-						><link.icon />{link.label}{@render urgentBadge(link.href)}</Button
 					>
+						<link.icon />{link.label}{@render urgentBadge(link.href)}
+					</Button>
 				{/each}
-				<Button variant="ghost" size="icon" aria-label="Toggle color theme" onclick={toggleMode}
-					><SunMoon /></Button
-				>
+				<Button variant="ghost" size="icon" aria-label="Toggle color theme" onclick={toggleMode}>
+					<SunMoon />
+				</Button>
 				{@render signOut('')}
 			</nav>
 			<Sheet.Root bind:open={menuOpen}>
 				<Sheet.Trigger>
 					{#snippet child({ props })}
-						<Button {...props} variant="ghost" size="icon" class="lg:hidden" aria-label="Open menu"
-							><Menu /></Button
-						>
+						<Button {...props} variant="ghost" size="icon" class="lg:hidden" aria-label="Open menu">
+							<Menu />
+						</Button>
 					{/snippet}
 				</Sheet.Trigger>
 				<Sheet.Content side="right">
@@ -118,12 +120,13 @@
 								class="h-11 justify-start aria-[current=page]:bg-muted"
 								aria-current={isCurrent(link.href) ? 'page' : undefined}
 								onclick={() => (menuOpen = false)}
-								><link.icon />{link.label}{@render urgentBadge(link.href)}</Button
 							>
+								<link.icon />{link.label}{@render urgentBadge(link.href)}
+							</Button>
 						{/each}
-						<Button variant="ghost" class="h-11 justify-start" onclick={toggleMode}
-							><SunMoon />Toggle theme</Button
-						>
+						<Button variant="ghost" class="h-11 justify-start" onclick={toggleMode}>
+							<SunMoon />Toggle theme
+						</Button>
 						{@render signOut('h-11 w-full justify-start')}
 					</nav>
 				</Sheet.Content>

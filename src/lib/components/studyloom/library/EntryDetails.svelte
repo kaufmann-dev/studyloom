@@ -67,16 +67,19 @@
 			{#if entry.website}
 				<div class="flex items-center gap-2">
 					<dt>
-						<ArrowUpRight class="size-4 text-muted-foreground" /><span class="sr-only">Website</span
-						>
+						<ArrowUpRight class="size-4 text-muted-foreground" /><span class="sr-only">
+							Website
+						</span>
 					</dt>
 					<dd class="min-w-0">
 						<a
 							href={entry.website}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="block truncate underline underline-offset-4">{entry.website}</a
+							class="block truncate underline underline-offset-4"
 						>
+							{entry.website}
+						</a>
 					</dd>
 				</div>
 			{/if}

@@ -37,13 +37,16 @@
 					type="button"
 					class="min-h-6 underline underline-offset-4"
 					onclick={() => (project.selected = readable.map((material) => material.id))}
-					>Select all</button
 				>
+					Select all
+				</button>
 				<button
 					type="button"
 					class="min-h-6 underline underline-offset-4"
-					onclick={() => (project.selected = [])}>Clear</button
+					onclick={() => (project.selected = [])}
 				>
+					Clear
+				</button>
 			</div>
 			<ul class="max-h-72 overflow-y-auto py-1">
 				{#each readable as material (material.id)}

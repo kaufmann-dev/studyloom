@@ -22,8 +22,9 @@
 					`/projects/${projectId}/sources/${citation.materialId}?locator=${encodeURIComponent(citation.locator)}` as Path
 				)}
 				title={citation.quote ?? citation.locator}
-				><BookOpen class="size-3 shrink-0" /><span class="truncate"
-					>{materials.find((material) => material.id === citation.materialId)?.name ?? 'Source'} · {citation.locator}</span
-				></a
-			>{/each}
+			>
+				<BookOpen class="size-3 shrink-0" /><span class="truncate">
+					{materials.find((material) => material.id === citation.materialId)?.name ?? 'Source'} · {citation.locator}
+				</span>
+			</a>{/each}
 	</div>{/if}

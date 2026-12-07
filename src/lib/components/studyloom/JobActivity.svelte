@@ -96,8 +96,10 @@
 								variant="ghost"
 								size="sm"
 								disabled={busy === job.id}
-								onclick={() => act(job, 'cancel')}>Cancel</Button
+								onclick={() => act(job, 'cancel')}
 							>
+								Cancel
+							</Button>
 						</li>
 					{/each}
 				</ul>
@@ -119,14 +121,17 @@
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'retry')}
-								>{jobProgressLines(job).resumable ? 'Resume processing' : 'Retry'}</Button
 							>
+								{jobProgressLines(job).resumable ? 'Resume processing' : 'Retry'}
+							</Button>
 							<Button
 								variant="ghost"
 								size="sm"
 								disabled={busy === job.id}
-								onclick={() => (discarding = job)}>Discard progress</Button
+								onclick={() => (discarding = job)}
 							>
+								Discard progress
+							</Button>
 						</li>
 					{/each}
 				</ul>
@@ -149,18 +154,21 @@
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'retry')}
-								>{jobProgressLines(job).resumable
+							>
+								{jobProgressLines(job).resumable
 									? isCreation(job)
 										? 'Resume creation'
 										: 'Resume'
-									: 'Retry'}</Button
-							>
+									: 'Retry'}
+							</Button>
 							<Button
 								variant="ghost"
 								size="sm"
 								disabled={busy === job.id}
-								onclick={() => act(job, 'dismiss')}>Dismiss</Button
+								onclick={() => act(job, 'dismiss')}
 							>
+								Dismiss
+							</Button>
 						</li>
 					{/each}
 				</ul>

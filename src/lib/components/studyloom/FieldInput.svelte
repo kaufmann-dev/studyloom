@@ -142,8 +142,9 @@
 			class="inline-flex items-center gap-1 text-xs whitespace-normal text-muted-foreground"
 			data-expected
 		>
-			<ArrowRight class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">Expected:</span
-			>{result.expected}
+			<ArrowRight class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">
+				Expected:
+			</span>{result.expected}
 		</span>
 	{/if}
 {/snippet}

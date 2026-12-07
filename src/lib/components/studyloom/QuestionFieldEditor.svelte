@@ -113,9 +113,9 @@
 		<Form.Field form={editor} name={path('why')}>
 			<Form.Control>
 				{#snippet children({ props })}
-					<Form.Label
-						>Note <span class="font-normal text-muted-foreground">(optional)</span></Form.Label
-					>
+					<Form.Label>
+						Note <span class="font-normal text-muted-foreground">(optional)</span>
+					</Form.Label>
 					<Input
 						{...props}
 						{placeholder}
@@ -295,9 +295,9 @@
 			<Form.Field form={editor} name={path('unit')}>
 				<Form.Control>
 					{#snippet children({ props })}
-						<Form.Label
-							>Unit <span class="font-normal text-muted-foreground">(optional)</span></Form.Label
-						>
+						<Form.Label>
+							Unit <span class="font-normal text-muted-foreground">(optional)</span>
+						</Form.Label>
 						<Input
 							{...props}
 							bind:value={
@@ -339,8 +339,9 @@
 					/>
 				{/snippet}
 			</Form.Control>
-			<Form.Description>What a full answer must contain; Claude grades against it.</Form.Description
-			>
+			<Form.Description>
+				What a full answer must contain; Claude grades against it.
+			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}

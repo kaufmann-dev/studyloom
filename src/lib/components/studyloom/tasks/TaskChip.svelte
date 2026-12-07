@@ -20,9 +20,7 @@
 >
 	<Square class="size-3 shrink-0" />
 	{#if task.source === 'moodle'}<GraduationCap class="size-3 shrink-0" />{/if}
-	<span class="truncate"
-		>{task.moodleFeedbackOpening ? 'Opens ' : ''}{task.dueTime
-			? `${task.dueTime} `
-			: ''}{task.title}</span
-	>
+	<span class="truncate">
+		{task.moodleFeedbackOpening ? 'Opens ' : ''}{task.dueTime ? `${task.dueTime} ` : ''}{task.title}
+	</span>
 </button>

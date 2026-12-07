@@ -183,12 +183,12 @@
 <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
 	<div class="flex items-center gap-1">
 		<Button variant="outline" onclick={() => show(view, today)}>Today</Button>
-		<Button variant="ghost" size="icon" aria-label="Earlier" onclick={() => step(-1)}
-			><ChevronLeft /></Button
-		>
-		<Button variant="ghost" size="icon" aria-label="Later" onclick={() => step(1)}
-			><ChevronRight /></Button
-		>
+		<Button variant="ghost" size="icon" aria-label="Earlier" onclick={() => step(-1)}>
+			<ChevronLeft />
+		</Button>
+		<Button variant="ghost" size="icon" aria-label="Later" onclick={() => step(1)}>
+			<ChevronRight />
+		</Button>
 		<h2 class="ml-2 text-lg font-semibold" aria-live="polite">{heading}</h2>
 	</div>
 	<div class="flex items-center gap-2">

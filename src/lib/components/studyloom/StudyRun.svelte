@@ -62,12 +62,12 @@
 				{#each part.answers as answer (answer.id)}
 					<div class="space-y-1 text-sm">
 						<p>
-							<Badge variant={answer.verdict === 'correct' ? 'secondary' : 'outline'}
-								>{STUDY_VERDICT_LABELS[answer.verdict]}</Badge
-							>
-							<span class="ml-1 text-muted-foreground"
-								>{answer.answer ? `“${answer.answer}”` : 'No answer given'}</span
-							>
+							<Badge variant={answer.verdict === 'correct' ? 'secondary' : 'outline'}>
+								{STUDY_VERDICT_LABELS[answer.verdict]}
+							</Badge>
+							<span class="ml-1 text-muted-foreground">
+								{answer.answer ? `“${answer.answer}”` : 'No answer given'}
+							</span>
 						</p>
 						<p class="leading-6">{answer.feedback}</p>
 					</div>

@@ -148,9 +148,9 @@
 				}}
 			>
 				<Upload class="size-6 text-muted-foreground" />
-				<span class="font-medium"
-					>{busy ? 'Preparing upload…' : 'Choose files or drop them here'}</span
-				>
+				<span class="font-medium">
+					{busy ? 'Preparing upload…' : 'Choose files or drop them here'}
+				</span>
 				<span class="text-xs text-muted-foreground">You can select several files at once.</span>
 			</button>
 		{/if}

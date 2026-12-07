@@ -92,8 +92,10 @@
 										class={[
 											'cursor-pointer box-decoration-clone transition-colors',
 											readAlong.active === sentence.unit ? speaker.mark : 'hover:bg-muted'
-										]}>{sentence.text}</span
+										]}
 									>
+										{sentence.text}
+									</span>
 								{/each}
 							</p>
 							{#if turn.pauseUnit >= 0}

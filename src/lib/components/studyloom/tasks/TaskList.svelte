@@ -46,8 +46,10 @@
 						class={[
 							'font-medium break-words',
 							task.completedAt && 'text-muted-foreground line-through'
-						]}>{task.title}</span
+						]}
 					>
+						{task.title}
+					</span>
 					{#if task.source === 'moodle'}
 						<Badge variant="outline" class="gap-1 font-normal"><GraduationCap />Moodle</Badge>
 					{/if}
@@ -61,8 +63,10 @@
 					{#if showProject && task.projectId && task.projectName}
 						<a
 							href={resolve('/projects/[id]', { id: task.projectId })}
-							class="truncate underline-offset-4 hover:underline">{task.projectName}</a
+							class="truncate underline-offset-4 hover:underline"
 						>
+							{task.projectName}
+						</a>
 					{/if}
 				</p>
 			</div>
@@ -72,8 +76,10 @@
 					size="icon"
 					class="shrink-0"
 					aria-label={`Edit ${task.title}`}
-					onclick={() => (editing = task)}><Pencil /></Button
+					onclick={() => (editing = task)}
 				>
+					<Pencil />
+				</Button>
 			{/if}
 		</li>
 	{/each}

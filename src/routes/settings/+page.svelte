@@ -45,9 +45,9 @@
 					Studyloom uses your Claude subscription for chat, study tools and reading sources.
 				</p>
 			</div>
-			<Button variant="ghost" aria-label="Refresh connection" disabled={loading} onclick={load}
-				><RefreshCw /></Button
-			>
+			<Button variant="ghost" aria-label="Refresh connection" disabled={loading} onclick={load}>
+				<RefreshCw />
+			</Button>
 		</div>
 		{#if loading}<p role="status" class="mt-6 text-muted-foreground">Checking connection…</p>
 		{:else if data}<p class="mt-6 text-sm">

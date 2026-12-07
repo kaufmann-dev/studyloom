@@ -46,9 +46,9 @@
 	<p class="text-lg font-medium" role="status">
 		{#if tutor.phase === 'listening'}<Mic class="mr-1 inline size-5" />{/if}{PHASES[tutor.phase]}
 		{#if tutor.verdict && tutor.phase === 'feedback'}
-			<span class="ml-2 text-sm font-normal text-muted-foreground"
-				>· {STUDY_VERDICT_LABELS[tutor.verdict]}</span
-			>
+			<span class="ml-2 text-sm font-normal text-muted-foreground">
+				· {STUDY_VERDICT_LABELS[tutor.verdict]}
+			</span>
 		{/if}
 	</p>
 	{#if tutor.sentences.length}
@@ -61,8 +61,10 @@
 					class={[
 						'box-decoration-clone transition-colors',
 						tutor.spoken === s && 'bg-tutor/15 dark:bg-tutor/25'
-					]}>{sentence.text}</span
+					]}
 				>
+					{sentence.text}
+				</span>
 			{/each}
 		</p>
 	{/if}

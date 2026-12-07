@@ -246,8 +246,10 @@
 						onclick={() => {
 							kind = filter.value;
 							view = locatorView;
-						}}>{filter.label}</Button
+						}}
 					>
+						{filter.label}
+					</Button>
 				{/each}
 			</div>
 		{/if}
@@ -353,8 +355,9 @@
 								if (media) media.currentTime = turn.startMs / 1000;
 							}}
 							aria-label={`Seek to ${playingTime(turn.startMs)}`}
-							>{playingTime(turn.startMs)}</button
 						>
+							{playingTime(turn.startMs)}
+						</button>
 						<div>
 							{#if turn.speaker}<p class="mb-1 text-xs font-semibold">{turn.speaker}</p>{/if}
 							<p class="text-sm leading-relaxed whitespace-pre-wrap">{turn.text}</p>
@@ -379,8 +382,10 @@
 							<button
 								type="button"
 								class="underline underline-offset-4"
-								onclick={() => showFigure(figure.locator)}>{figure.locator}</button
+								onclick={() => showFigure(figure.locator)}
 							>
+								{figure.locator}
+							</button>
 						</figcaption>
 					</figure>
 				{/each}
@@ -425,8 +430,10 @@
 						class="px-0"
 						aria-expanded={notesOpen}
 						aria-controls="source-notes"
-						onclick={() => (notesOpen = !notesOpen)}>{notesOpen ? 'Show less' : 'Show more'}</Button
+						onclick={() => (notesOpen = !notesOpen)}
 					>
+						{notesOpen ? 'Show less' : 'Show more'}
+					</Button>
 				{/if}
 			</div>
 		{/if}
@@ -437,8 +444,10 @@
 					size="sm"
 					href={material.sourceUrl}
 					target="_blank"
-					rel="noopener noreferrer"><ExternalLink />Open page</Button
+					rel="noopener noreferrer"
 				>
+					<ExternalLink />Open page
+				</Button>
 			{/if}
 			{#if originalReady}
 				<Button variant="outline" size="sm" href={`${fileHref}?download=1`}>

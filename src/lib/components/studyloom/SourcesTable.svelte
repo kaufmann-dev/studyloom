@@ -224,8 +224,10 @@
 								<a
 									href={detail(material)}
 									class="block truncate font-medium hover:underline"
-									title={material.name}>{material.name}</a
+									title={material.name}
 								>
+									{material.name}
+								</a>
 								{#if subtitle(material)}
 									<p class="truncate text-xs text-muted-foreground" title={subtitle(material)}>
 										{subtitle(material)}

@@ -75,8 +75,10 @@
 						variant="outline"
 						size="icon"
 						aria-label="Copy feed address"
-						onclick={() => copyText(feed?.url ?? '', 'Feed address copied.')}><Copy /></Button
+						onclick={() => copyText(feed?.url ?? '', 'Feed address copied.')}
 					>
+						<Copy />
+					</Button>
 				</div>
 				<p class="text-xs text-muted-foreground">
 					Anyone with this address can read your calendar, so keep it private. Calendar apps refresh

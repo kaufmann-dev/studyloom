@@ -157,9 +157,9 @@
 				{...dropZone(ancestor.id, ancestor.name)}
 				class={['min-w-0', dropTarget === ancestor.id && 'bg-accent outline-2 outline-primary']}
 			>
-				<Breadcrumb.Link href={resolve('/library/[id]', { id: ancestor.id })} class="truncate"
-					>{ancestor.name}</Breadcrumb.Link
-				>
+				<Breadcrumb.Link href={resolve('/library/[id]', { id: ancestor.id })} class="truncate">
+					{ancestor.name}
+				</Breadcrumb.Link>
 			</Breadcrumb.Item>
 		{/each}
 		{#if entry}
@@ -203,9 +203,9 @@
 					<DropdownMenu.Content align="end" class="w-40">
 						{#each CREATABLE as kind (kind)}
 							{@const Icon = KIND_ICONS[kind]}
-							<DropdownMenu.Item onSelect={() => (editor = { kind })}
-								><Icon />{LIBRARY_KIND_LABELS[kind]}</DropdownMenu.Item
-							>
+							<DropdownMenu.Item onSelect={() => (editor = { kind })}>
+								<Icon />{LIBRARY_KIND_LABELS[kind]}
+							</DropdownMenu.Item>
 						{/each}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -226,9 +226,9 @@
 			</Empty.Header>
 			<Empty.Content>
 				<div class="flex flex-wrap justify-center gap-2">
-					<Button variant="outline" onclick={() => (uploading = true)}
-						><Upload />Upload files</Button
-					>
+					<Button variant="outline" onclick={() => (uploading = true)}>
+						<Upload />Upload files
+					</Button>
 					<Button onclick={() => (editor = { kind: 'folder' })}><Plus />New folder</Button>
 				</div>
 			</Empty.Content>

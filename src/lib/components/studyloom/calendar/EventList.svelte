@@ -57,13 +57,14 @@
 						</span>
 						{#if occurrence.location}
 							<span class="flex min-w-0 items-center gap-1">
-								<MapPin class="size-3 shrink-0" /><span class="truncate">{occurrence.location}</span
-								>
+								<MapPin class="size-3 shrink-0" /><span class="truncate">
+									{occurrence.location}
+								</span>
 							</span>
 						{/if}
-						{#if showProject && occurrence.projectName}<span class="truncate"
-								>{occurrence.projectName}</span
-							>{/if}
+						{#if showProject && occurrence.projectName}<span class="truncate">
+								{occurrence.projectName}
+							</span>{/if}
 					</span>
 				</span>
 			</button>

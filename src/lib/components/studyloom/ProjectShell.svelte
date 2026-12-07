@@ -77,8 +77,9 @@
 	<a
 		href={resolve('projects')}
 		class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
-		><ArrowLeft class="size-4" />Projects</a
 	>
+		<ArrowLeft class="size-4" />Projects
+	</a>
 </div>
 <ErrorAlert message={project.error} onRetry={() => project.refresh(true)} class="mb-5" />
 {#if !data}
@@ -96,8 +97,10 @@
 					{#each data.project.lecturers as lecturer, index (lecturer.id)}
 						<a
 							href={resolve('/library/[id]', { id: lecturer.id })}
-							class="underline-offset-4 hover:text-foreground hover:underline">{lecturer.name}</a
-						>{index < data.project.lecturers.length - 1 ? ',' : ''}
+							class="underline-offset-4 hover:text-foreground hover:underline"
+						>
+							{lecturer.name}
+						</a>{index < data.project.lecturers.length - 1 ? ',' : ''}
 					{/each}
 				</p>
 			{/if}

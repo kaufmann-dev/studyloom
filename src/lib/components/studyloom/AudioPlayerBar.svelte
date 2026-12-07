@@ -32,8 +32,8 @@
 	{#if chapter.parts.length > 1}
 		<span class="block truncate text-xs text-muted-foreground">
 			Part {readAlong.part + 1}<span class="sm:hidden">:</span><span class="hidden sm:inline">
-				of {chapter.parts.length} ·</span
-			>
+				of {chapter.parts.length} ·
+			</span>
 			{part.title}
 		</span>
 	{/if}

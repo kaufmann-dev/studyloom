@@ -73,8 +73,10 @@
 							class={[
 								'flex size-6 items-center justify-center text-xs',
 								date === today && 'bg-foreground font-semibold text-background'
-							]}>{Number(date.slice(8))}</span
+							]}
 						>
+							{Number(date.slice(8))}
+						</span>
 					</button>
 					<div class="mt-1 hidden space-y-0.5 md:block">
 						{#each day.tasks.slice(0, VISIBLE) as task (task.id)}

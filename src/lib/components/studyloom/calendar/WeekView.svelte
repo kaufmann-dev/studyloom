@@ -88,15 +88,17 @@
 				aria-current={date === today ? 'date' : undefined}
 				onclick={() => onOpenDay(date)}
 			>
-				<span class="text-muted-foreground"
-					>{dateOf(date).toLocaleDateString(undefined, { weekday: 'short' })}</span
-				>
+				<span class="text-muted-foreground">
+					{dateOf(date).toLocaleDateString(undefined, { weekday: 'short' })}
+				</span>
 				<span
 					class={[
 						'ml-1 inline-flex size-6 items-center justify-center font-medium',
 						date === today && 'bg-foreground text-background'
-					]}>{Number(date.slice(8))}</span
+					]}
 				>
+					{Number(date.slice(8))}
+				</span>
 			</button>
 		{/each}
 	</div>
@@ -123,8 +125,10 @@
 				{#each hours.slice(1) as hour (hour)}
 					<span
 						class="absolute right-1 -translate-y-1/2 text-[0.65rem] text-muted-foreground"
-						style:top={offset(hour * 60)}>{timeOf(hour * 60)}</span
+						style:top={offset(hour * 60)}
 					>
+						{timeOf(hour * 60)}
+					</span>
 				{/each}
 			</div>
 			{#each plan as day (day.date)}

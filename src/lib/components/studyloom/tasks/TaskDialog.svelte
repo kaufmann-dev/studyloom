@@ -94,9 +94,9 @@
 	</Dialog.Header>
 	<p class="text-sm">
 		{taskSchedule(synced, tasks.clock.now)}
-		{#if !synced.moodleFeedbackOpening || synced.completedAt}<span class="text-muted-foreground"
-				>· {dueLabel(synced, tasks.clock.now)}</span
-			>{/if}
+		{#if !synced.moodleFeedbackOpening || synced.completedAt}<span class="text-muted-foreground">
+				· {dueLabel(synced, tasks.clock.now)}
+			</span>{/if}
 	</p>
 	{#if synced.notes}
 		<p class="text-sm whitespace-pre-wrap text-muted-foreground">{synced.notes}</p>
@@ -190,8 +190,10 @@
 								size="icon"
 								aria-label="Delete task"
 								disabled={busy}
-								onclick={() => (confirmDelete = true)}><Trash2 /></Button
+								onclick={() => (confirmDelete = true)}
 							>
+								<Trash2 />
+							</Button>
 						{/if}
 					</div>
 					<div class="flex gap-2">

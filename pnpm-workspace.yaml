@@ -5,5 +5,4 @@ allowBuilds:
   esbuild: true
 overrides:
   '@esbuild-kit/core-utils>esbuild': ^0.28.1
-  'minimatch@>=7 <11.0.1': ^11.0.4
   'runed@>=0.35.1 <0.38.0': ^0.38.0

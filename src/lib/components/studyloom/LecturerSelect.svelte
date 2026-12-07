@@ -72,8 +72,9 @@
 							<a
 								href={resolve('/library')}
 								class="underline underline-offset-4 hover:text-foreground"
-								>Mark a contact as lecturer in the Library</a
-							>.
+							>
+								Mark a contact as lecturer in the Library
+							</a>.
 						</div>
 					{:else}
 						<Command.Empty>No matching lecturers.</Command.Empty>

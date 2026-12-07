@@ -173,8 +173,10 @@
 						class="relative shrink-0"
 						aria-label={`Unpin ${pin.label}`}
 						disabled={pins.busy === pin.targetId}
-						onclick={() => unpin(pin)}><PinOff /></Button
+						onclick={() => unpin(pin)}
 					>
+						<PinOff />
+					</Button>
 				</li>
 			{/each}
 		</ul>

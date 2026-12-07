@@ -33,9 +33,9 @@
 <section aria-labelledby="{uid}-title" class="space-y-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h2 id="{uid}-title" class="text-sm font-semibold">Record audio</h2>
-		<span class="font-mono text-sm tabular-nums" aria-label="Recorded duration"
-			>{recorder.duration}</span
-		>
+		<span class="font-mono text-sm tabular-nums" aria-label="Recorded duration">
+			{recorder.duration}
+		</span>
 	</div>
 	<div class="flex flex-wrap items-end gap-3">
 		<div class="min-w-0 space-y-1.5">
@@ -65,24 +65,22 @@
 			</div>
 		{/if}
 		{#if inactive}
-			<Button onclick={() => recorder.start(projectId, source, deviceId)}
-				><Mic class="size-4" />Start recording</Button
-			>
+			<Button onclick={() => recorder.start(projectId, source, deviceId)}>
+				<Mic class="size-4" />Start recording
+			</Button>
 		{:else}
 			{#if recorder.state === 'recording'}
-				<Button variant="outline" onclick={() => recorder.pause()}
-					><Pause class="size-4" />Pause</Button
-				>
+				<Button variant="outline" onclick={() => recorder.pause()}>
+					<Pause class="size-4" />Pause
+				</Button>
 			{:else if !busy}
-				<Button variant="outline" onclick={() => recorder.resume()}
-					><Play class="size-4" />Resume</Button
-				>
+				<Button variant="outline" onclick={() => recorder.resume()}>
+					<Play class="size-4" />Resume
+				</Button>
 			{/if}
-			<Button onclick={save} disabled={busy}
-				><Square class="size-4" />{recorder.state === 'saving'
-					? 'Saving…'
-					: 'Stop and save'}</Button
-			>
+			<Button onclick={save} disabled={busy}>
+				<Square class="size-4" />{recorder.state === 'saving' ? 'Saving…' : 'Stop and save'}
+			</Button>
 		{/if}
 	</div>
 	{#if source !== 'microphone' && inactive}
@@ -117,8 +115,8 @@
 						!turn.final && 'text-muted-foreground'
 					]}
 				>
-					{#if turn.speaker}<span class="font-medium"
-							>{turn.speaker}:
+					{#if turn.speaker}<span class="font-medium">
+							{turn.speaker}:
 						</span>{/if}{turn.text}{#if !turn.final}<span class="sr-only"> (provisional)</span>{/if}
 				</p>
 			{/each}
@@ -130,9 +128,9 @@
 			{#each recorder.unfinished as recording (recording.id)}
 				<div class="flex min-w-0 items-center justify-between gap-3">
 					<span class="truncate text-sm" title={recording.name}>{recording.name}</span>
-					<Button variant="outline" size="sm" onclick={() => recover(recording)}
-						><RotateCcw class="size-4" />Recover and save</Button
-					>
+					<Button variant="outline" size="sm" onclick={() => recover(recording)}>
+						<RotateCcw class="size-4" />Recover and save
+					</Button>
 				</div>
 			{/each}
 		</div>

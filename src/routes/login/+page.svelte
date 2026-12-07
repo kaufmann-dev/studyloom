@@ -21,16 +21,20 @@
 	{#if page.url.searchParams.has('error')}<p role="alert" class="mt-5 text-sm text-destructive">
 			Sign-in could not be completed. Please try again.
 		</p>{/if}
-	<Button href={signInHref} class="mt-8 h-11 justify-between"
-		>Sign in with Pocket ID<ArrowRight /></Button
-	>
+	<Button href={signInHref} class="mt-8 h-11 justify-between">
+		Sign in with Pocket ID<ArrowRight />
+	</Button>
 	<div class="mt-12 flex gap-5 text-sm text-muted-foreground">
 		<a
 			class="underline underline-offset-4"
-			href={`https://legal.kaufmann.dev/imprint?site=${legalDomain}`}>Imprint</a
-		><a
-			class="underline underline-offset-4"
-			href={`https://legal.kaufmann.dev/privacy?site=${legalDomain}`}>Privacy</a
+			href={`https://legal.kaufmann.dev/imprint?site=${legalDomain}`}
 		>
+			Imprint
+		</a><a
+			class="underline underline-offset-4"
+			href={`https://legal.kaufmann.dev/privacy?site=${legalDomain}`}
+		>
+			Privacy
+		</a>
 	</div>
 </div>

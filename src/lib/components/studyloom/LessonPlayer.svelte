@@ -430,8 +430,10 @@
 											class={[
 												'cursor-pointer box-decoration-clone transition-colors',
 												session.spoken === s ? 'bg-tutor/15 dark:bg-tutor/25' : 'hover:bg-muted'
-											]}>{sentence.text}</span
+											]}
 										>
+											{sentence.text}
+										</span>
 									{/each}
 								{:else}
 									{beat.narration}

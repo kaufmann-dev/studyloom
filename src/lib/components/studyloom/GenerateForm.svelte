@@ -326,9 +326,9 @@
 					</NativeSelect.Root>
 				{/snippet}
 			</Form.Control>
-			<Form.Description
-				>You can add, change or remove the voice later in the lesson.</Form.Description
-			>
+			<Form.Description>
+				You can add, change or remove the voice later in the lesson.
+			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
@@ -415,13 +415,13 @@
 			<Form.Field form={editor} name="voiceId" class={[!dialogue && 'sm:col-span-2']}>
 				<Form.Control>
 					{#snippet children({ props })}
-						<Form.Label
-							>{kind === 'session' || kind === 'lesson'
+						<Form.Label>
+							{kind === 'session' || kind === 'lesson'
 								? 'Voice'
 								: dialogue
 									? 'Tutor voice'
-									: 'Narrator voice'}</Form.Label
-						>
+									: 'Narrator voice'}
+						</Form.Label>
 						<NativeSelect.Root
 							{...props}
 							class="w-full"

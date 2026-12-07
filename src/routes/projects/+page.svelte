@@ -128,8 +128,9 @@
 						<a
 							href={resolve('/projects/[id]', { id: project.id })}
 							class="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-							>{project.name}</a
 						>
+							{project.name}
+						</a>
 					</h2>
 					<div class="relative -mt-1.5 -mr-2 shrink-0">
 						<PinButton {pins} targetType="project" targetId={project.id} name={project.name} />
@@ -165,9 +166,9 @@
 	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title>New project</Dialog.Title>
-			<Dialog.Description
-				>Give the course, topic or meeting a name you will recognise.</Dialog.Description
-			>
+			<Dialog.Description>
+				Give the course, topic or meeting a name you will recognise.
+			</Dialog.Description>
 		</Dialog.Header>
 		<form onsubmit={createProject} class="space-y-4" novalidate>
 			<Form.Field form={projectForm} name="name">

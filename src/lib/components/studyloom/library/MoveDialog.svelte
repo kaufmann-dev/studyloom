@@ -128,8 +128,9 @@
 	<Dialog.Content class="sm:max-w-lg">
 		<Dialog.Header>
 			<Dialog.Title class="break-words">Move “{entry.name}”</Dialog.Title>
-			<Dialog.Description>Currently in {loading ? '…' : pathTo(entry.parentId)}.</Dialog.Description
-			>
+			<Dialog.Description>
+				Currently in {loading ? '…' : pathTo(entry.parentId)}.
+			</Dialog.Description>
 		</Dialog.Header>
 		<div class="space-y-3">
 			{#if folders.length >= FILTER_THRESHOLD}
