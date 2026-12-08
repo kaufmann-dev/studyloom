@@ -6,3 +6,5 @@ allowBuilds:
 overrides:
   '@esbuild-kit/core-utils>esbuild': ^0.28.1
   'runed@>=0.35.1 <0.38.0': ^0.38.0
+patchedDependencies:
+  mermaid@12.4.1: patches/mermaid@12.4.1.patch

@@ -1,0 +1,16 @@
+diff --git a/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs b/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
+index 248950aa2fc02d8c79903b7cfce15d1043d30da0..08bb2e7546e7fefae18be9cdc35865de4b59568e 100644
+--- a/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
++++ b/dist/chunks/mermaid.core/chunk-ND7LMLKX.mjs
+@@ -684,8 +684,9 @@ async function addHtmlSpan(element, node, width, classes, addBackground = false,
+   if (addBackground) {
+     div.attr("class", "labelBkg");
+   }
+-  const bbox = await fastdom_default2.measure(() => div.node().getBoundingClientRect());
+-  if (bbox.width === width) {
++  // Wrap whenever the text overflows: at a browser zoom other than 100% the measured width misses `width` by a fraction.
++  const [bbox, overflows] = await fastdom_default2.measure(() => [div.node().getBoundingClientRect(), div.node().scrollWidth > div.node().clientWidth]);
++  if (overflows) {
+     div.style("display", "table");
+     div.style("white-space", "break-spaces");
+     div.style("width", width + "px");

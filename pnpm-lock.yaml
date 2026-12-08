@@ -212,6 +212,9 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': ^0.28.1
   runed@>=0.35.1 <0.38.0: ^0.38.0
 
+patchedDependencies:
+  mermaid@12.4.1: f4acd6fb81df5ed1b8aea69f888ab2de292c92f68890de671e05871b8ea92265
+
 importers:
 
   .:
@@ -239,7 +242,7 @@ importers:
         version: 18.4.0
       mermaid:
         specifier: ^12.4.1
-        version: 12.4.1
+        version: 12.4.1(patch_hash=f4acd6fb81df5ed1b8aea69f888ab2de292c92f68890de671e05871b8ea92265)
       mode-watcher:
         specifier: ^1.1.0
         version: 1.1.0(svelte@5.60.2(@typescript-eslint/types@8.74.0))
@@ -5696,7 +5699,7 @@ snapshots:
 
   merge-descriptors@2.0.0: {}
 
-  mermaid@12.4.1:
+  mermaid@12.4.1(patch_hash=f4acd6fb81df5ed1b8aea69f888ab2de292c92f68890de671e05871b8ea92265):
     dependencies:
       '@braintree/sanitize-url': 7.1.2
       '@iconify/utils': 3.1.8
