@@ -265,7 +265,7 @@ export function planOutline(
 ) {
 	const exercises = sourceExercises(snapshot).length;
 	const task = `Outline ${options.purpose} over all selected sources.json, for a learner who wants to understand the content well enough to pass an exam on it. ${COVERAGE_BRIEFS[options.coverage]}
-Chapters: when the sources are divided into chapters, as a lecture script usually is, make one chapter per source chapter, in their order and with their titles, so the learner can match them to the lectures. When the sources have no usable chapters, group the content into chapters by topic yourself.
+Chapters: teach the subject matter, not how the sources are packaged. Material about the sources themselves, such as contents, reading guides, study plans and checklists, gets no section, and an overview, summary, cheat sheet or question catalogue that repeats what other selected sources teach gets no chapter of its own: its points go into the sections that teach their topic. When the sources are divided into chapters, as a lecture script or a series of lecture files usually is, make one chapter per source chapter, in their order and with their titles, so the learner can match them to the lectures. When the sources have no usable chapters, group the content into chapters by topic yourself.
 Sections: within a chapter, divide the content for understanding, not along the sources' subchapters. Each section is one idea or a few closely linked ideas that can be taught in a few minutes, and the sections are ordered so that each builds only on earlier ones. Split long passages into several sections and merge passages that only make sense together. The coverage decides what the sections include and how deep they go, and so how many there are.
 Parts: a chapter with far more sections than a typical chapter of this outline (more than about twice as many) is divided into parts of about typical size, each a stretch that makes sense on its own, with its own title. Every other chapter has exactly one part, titled like the chapter.
 For every section list the chunks it teaches from as materialId and locator pairs (chunks of kind text and solution; a chunk may serve several sections). ${
@@ -276,7 +276,7 @@ For every section list the chunks it teaches from as materialId and locator pair
 						: 'Assign the most instructive ones, each to exactly one section'
 				}, as materialId and the locator of its first chunk: the section that teaches what the exercise asks, or a closing review section of its chapter when it spans the chapter.`
 			: 'Leave exercises empty: the sources hold no exercises.'
-	} Titles are in the language of the sources. Use run_command with Python to list locators, kinds and exercises from sources.json instead of typing them from memory.`;
+	} Titles are plain words in the language of the sources, without the sources' numbering, since the app numbers chapters itself, and never file names. Use run_command with Python to list locators, kinds and exercises from sources.json instead of typing them from memory.`;
 	return checked(
 		(feedback) => ask(task + feedback, outlineSchema),
 		(outline) => repairOutline(outline, snapshot, options.coverage)
