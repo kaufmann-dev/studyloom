@@ -40,46 +40,40 @@ export function dueLabel(task: Due, now: Date): string {
 	if (days <= 7) return `In ${days} days${time}`;
 	return `${dayLabel(task.dueDate, now)}${time}`;
 }
-/** Earliest deadline first; on the same day a timed task comes before one due by end of day. */
-export function compareDue(
-	a: Pick<Task, 'dueDate' | 'dueTime' | 'createdAt'>,
-	b: Pick<Task, 'dueDate' | 'dueTime' | 'createdAt'>
-): number {
-	return (
-		a.dueDate.localeCompare(b.dueDate) ||
-		(a.dueTime ?? '24:00').localeCompare(b.dueTime ?? '24:00') ||
-		String(a.createdAt).localeCompare(String(b.createdAt))
-	);
-}
-
-type Availability = Pick<
+type Sortable = Pick<
 	Task,
-	'dueDate' | 'dueTime' | 'opensDate' | 'opensTime' | 'moodleFeedbackOpening' | 'createdAt'
+	'dueDate' | 'dueTime' | 'opensDate' | 'opensTime' | 'moodleFeedbackOpening'
 >;
 const stampOf = (date: string, time?: string | null) => `${date}T${time ?? '00:00'}`;
 const localStamp = (instant: Date) => `${localDate(instant)}T${localTime(instant)}`;
 
-/**
- * The local wall-clock time (`YYYY-MM-DDTHH:MM`) a task became available: its Moodle opening,
- * or else when Studyloom first stored it.
- */
-export function availableSince(task: Availability): string {
+/** When a task opens (`YYYY-MM-DDTHH:MM`, wall-clock), or `null` when Moodle gives no opening. */
+function opening(task: Sortable): string | null {
 	if (task.opensDate) return stampOf(task.opensDate, task.opensTime);
 	if (task.moodleFeedbackOpening) return stampOf(task.dueDate, task.dueTime);
-	return localStamp(new Date(task.createdAt));
+	return null;
+}
+/** Earliest deadline first (a timed task before one due by end of day), then earliest opening. */
+export function compareDue(a: Sortable, b: Sortable): number {
+	return (
+		a.dueDate.localeCompare(b.dueDate) ||
+		(a.dueTime ?? '24:00').localeCompare(b.dueTime ?? '24:00') ||
+		(opening(a) ?? '').localeCompare(opening(b) ?? '')
+	);
 }
 /**
- * Newest first: tasks already available, most recently opened or added first, then those not
- * open yet, soonest opening first; ties fall back to the deadline.
+ * Newest opening first, then tasks without an opening, then those not open yet (soonest first);
+ * ties fall back to the deadline.
  */
 export function compareNewest(now: Date) {
 	const current = localStamp(now);
-	return (a: Availability, b: Availability): number => {
-		const since = [availableSince(a), availableSince(b)];
-		const [aOpen, bOpen] = since.map((stamp) => stamp <= current);
-		if (aOpen !== bOpen) return aOpen ? -1 : 1;
-		const order = aOpen ? since[1].localeCompare(since[0]) : since[0].localeCompare(since[1]);
-		return order || compareDue(a, b);
+	const rank = (open: string | null) => (open === null ? 1 : open <= current ? 0 : 2);
+	return (a: Sortable, b: Sortable): number => {
+		const [x, y] = [opening(a), opening(b)];
+		const byRank = rank(x) - rank(y);
+		if (byRank) return byRank;
+		if (x && y && x !== y) return x <= current ? y.localeCompare(x) : x.localeCompare(y);
+		return compareDue(a, b);
 	};
 }
 

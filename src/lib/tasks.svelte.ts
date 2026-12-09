@@ -42,7 +42,8 @@ export class Tasks {
 	}
 	/** The open tasks in the chosen order. */
 	get ordered() {
-		return this.order === 'newest' ? [...this.open].sort(compareNewest(this.clock.now)) : this.open;
+		const compare = this.order === 'newest' ? compareNewest(this.clock.now) : compareDue;
+		return [...this.open].sort(compare);
 	}
 	setOrder(next: TaskOrder) {
 		this.order = next;

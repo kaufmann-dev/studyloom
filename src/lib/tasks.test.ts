@@ -51,6 +51,13 @@ describe('task urgency', () => {
 		expect(dueLabel(opening, now)).toBe('Opening date');
 		expect(urgency({ ...opening, completedAt: now.toISOString() }, now)).toBe('done');
 	});
+	it('sorts the same deadline by opening', () => {
+		const sorted = [
+			{ ...task('2026-10-03'), opensDate: '2026-09-20' },
+			{ ...task('2026-10-03'), opensDate: '2026-09-10' }
+		].sort(compareDue);
+		expect(sorted.map((item) => item.opensDate)).toEqual(['2026-09-10', '2026-09-20']);
+	});
 	it('sorts by deadline with timed tasks before end-of-day ones', () => {
 		const sorted = [task('2026-10-03'), task('2026-10-02'), task('2026-10-03', '09:00')].sort(
 			compareDue
@@ -81,14 +88,14 @@ describe('newest order', () => {
 			])
 		).toEqual(['feedback', 'older', 'due soon']);
 	});
-	it('uses when a task was first stored when it has no opening', () => {
+	it('puts tasks without an opening after opened ones, by deadline', () => {
 		expect(
 			titles([
-				item('stored first', { createdAt: new Date(2026, 8, 20).toISOString() }),
-				item('stored later', { createdAt: new Date(2026, 8, 28).toISOString() }),
-				item('opened between', { opensDate: '2026-09-25' })
+				item('no opening, later', { dueDate: '2027-01-04' }),
+				item('no opening, sooner', { dueDate: '2026-12-22' }),
+				item('opened', { opensDate: '2026-09-25' })
 			])
-		).toEqual(['stored later', 'opened between', 'stored first']);
+		).toEqual(['opened', 'no opening, sooner', 'no opening, later']);
 	});
 	it('puts tasks not open yet last, soonest opening first', () => {
 		expect(

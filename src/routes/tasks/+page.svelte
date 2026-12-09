@@ -18,7 +18,7 @@
 	let now = $derived(tasks.clock.now);
 	let groups = $derived.by(() => {
 		const by = (...states: Urgency[]) =>
-			tasks.open.filter((task) => states.includes(urgency(task, now)));
+			tasks.ordered.filter((task) => states.includes(urgency(task, now)));
 		return [
 			{ title: 'Do now', tasks: by('overdue', 'today') },
 			{ title: 'Next 3 days', tasks: by('soon') },
