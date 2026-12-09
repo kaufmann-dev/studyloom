@@ -783,7 +783,7 @@ export const generationInput = z.object({
 	audioStyle: z.enum(['narration', 'dialogue']).default('narration'),
 	/** Lessons only: whether and when the tutor's voice is made. */
 	voiceMode: z.enum(VOICE_MODE_NAMES).default('off'),
-	/** Lessons only: generate an illustration where no figure of the sources fits. */
+	/** Lessons only: generated illustrations may be chosen for slides. */
 	illustrations: z.boolean().default(false)
 });
 export const outputPatchInput = z.object({
@@ -1297,7 +1297,7 @@ export interface LessonInfo {
 	lesson: Lesson;
 	/** Null while the lesson is read as text only; a voice can be chosen at any time. */
 	voice: LessonVoice | null;
-	/** Whether slides without a fitting source figure were illustrated. */
+	/** Whether slides could be generated illustrations. */
 	illustrations: boolean;
 }
 /** One checked answer to a lesson or quiz question, graded at once except for free text. */

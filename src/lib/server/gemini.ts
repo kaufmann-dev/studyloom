@@ -3,7 +3,7 @@ import { ClientError, ProviderLimit } from './config';
 import { imageType } from './figures';
 
 // GEMINI_API_KEY stays in this module: never pass it to Claude, commands or the browser.
-// It pays for one thing: illustrations of lesson slides that no figure of the sources covers.
+// It pays for one thing: illustrations of lesson slides.
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 /** Nano Banana 2.1; Google lists no "newest image model" alias, so bump this with new versions. */
