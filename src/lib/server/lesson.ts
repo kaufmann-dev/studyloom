@@ -90,9 +90,9 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. A picture can show what text and boxes cannot, such as a concrete example, an object, a scene, a spatial arrangement or an analogy.'
 			: ''
 	}
-questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
+questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus the exercises assigned to the section as the rules below say, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
 citations: the evidence for the section's explanation.
-${questionRules(styles, hasFigures, true)}`;
+${questionRules(styles, hasFigures, coverage === 'comprehensive' ? 'steps' : 'fitting')}`;
 }
 
 /** The figures of the sources some sections show on slides and in their questions. */
@@ -265,7 +265,7 @@ export async function writeLesson(run: LessonRun) {
 			for (const question of await askLeftOut(run.ask, missing, {
 				snapshot,
 				styles,
-				stepwise: true
+				exercises: 'steps'
 			})) {
 				const { materialId, locator } = question.sourceExercise!;
 				const k = batch.sections.findIndex(({ section }) =>

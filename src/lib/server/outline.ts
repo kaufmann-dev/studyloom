@@ -488,16 +488,30 @@ const EXPLANATION_RULE =
 	'explanation: a worked solution in Markdown (tables and LaTeX math in $…$ are rendered), shown only when the learner asks for it, whether or not they answered. It leads someone who did not know the answer to every right answer step by step, from the data of the question and what the sources teach: each calculation with its intermediate results, and each statement, option, row or blank with the reason it is right or wrong, so that the learner could solve a similar question on their own afterwards. Explain in your own words rather than restating an answer key; it may build on the whys. Options appear without letters and in an order drawn anew for each learner, so name each option by what it says, never by a letter, id or position, even where the solution in the sources does.';
 
 /**
- * How questions are written, for every job that generates them. A lesson teaches step by step, so
- * it asks a long source exercise as several short questions rather than whole.
+ * How assigned source exercises become questions: as they stand (`whole`, quizzes), or in a lesson,
+ * which teaches step by step, whole only when they can be answered as one step and otherwise led
+ * through in several short questions where every exercise must be asked (`steps`), or else left
+ * for questions of Claude's own on what they practise (`fitting`).
  */
-export function questionRules(styles: QuestionStyle[], hasFigures: boolean, stepwise: boolean) {
-	const exercises = stepwise
-		? 'turn each into questions a learner can follow step by step, and set sourceExercise on each to its materialId and locator. Ask an exercise as it stands only when it can be taken in and answered as one step; lead through a longer one in several short questions in its order, each asking one task or step with only the data it needs, so that together they ask everything the exercise asks.'
-		: "turn each one into at least one question that asks what the exercise asks, in the exercise's own format whatever the styles above, and set sourceExercise to its materialId and locator.";
+export type ExerciseUse = 'whole' | 'steps' | 'fitting';
+const EXERCISE_RULES: Record<ExerciseUse, string> = {
+	whole:
+		"turn each one into at least one question that asks what the exercise asks, in the exercise's own format whatever the styles above, and set sourceExercise to its materialId and locator.",
+	steps:
+		'turn each into questions a learner can follow step by step, and set sourceExercise on each to its materialId and locator. Ask an exercise as it stands only when it can be taken in and answered as one step; lead through a longer one in several short questions in its order, each asking one task or step with only the data it needs, so that together they ask everything the exercise asks.',
+	fitting:
+		'ask one as it stands, with sourceExercise set to its materialId and locator, only when it can be taken in and answered as one step. Do not ask a longer one: write your own short questions on what it practises instead, without sourceExercise.'
+};
+
+/** How questions are written, for every job that generates them. */
+export function questionRules(
+	styles: QuestionStyle[],
+	hasFigures: boolean,
+	exercises: ExerciseUse
+) {
 	return `Each question: body is Markdown that holds every answer field as a {{id}} placeholder exactly once, inside a sentence, in a list or in the cells of a table, never inside code or a formula. fields describes each placeholder by type: select (one option; display "radio" for a stand-alone choice, "dropdown" inside text or a table), multiselect (any number of options as checkboxes; correct lists every right option and may be empty), toggle (a table cell to mark or leave empty), text (a word or short phrase; accepted lists every answer that counts), number (correct as a plain number, tolerance for rounding, unit if any, which is shown after the field, so the body does not write it again), essay (free text with modelAnswer and rubric). Build matching and classification as a table with one dropdown per row, yes/no decisions as a table with a dropdown or toggle per cell, several true/false statements as one dropdown per statement, calculations as number fields. Options of a radio select or multiselect may use inline Markdown and $…$ math; dropdown options are plain text, without Markdown or LaTeX. Options are shown in random order: no text names an option by its letter or position, even where the source's solution does, and no option refers to others, such as "all of the above". Field and option ids are short lowercase words. why: a note on one decision the learner can get wrong, shown, and in a lesson read aloud, only when they get that decision wrong. Every option of a radio select or multiselect has a why, and so does every dropdown, toggle, text and number field; leave the other whys empty. A why is one complete sentence, at most two, of plain text in the language of the sources, without Markdown, LaTeX, symbols or option letters. Its subject is the option, statement, row or blank in your own words, shortened if it is long; it then says whether that is right or wrong, or what belongs there, and joins the reason into the same sentence. In a lesson it is read aloud to a learner who may not be looking at the screen, so it makes sense heard on its own; never a verdict word followed by a fragment. ${EXPLANATION_RULE} Every question cites its evidence in citations only, never in its text.
 Most questions you write yourself make the learner think, such as applying an idea to a case, explaining why, comparing, or spotting a misconception; a few ask for a key term or fact directly. Their wrong options are mistakes a learner could plausibly make, yet clearly wrong according to the sources. A question about a case or example states the figures and details it needs, so it checks whether the learner can apply what was taught, not whether they remember an example's data. The questions you write yourself use only these styles: ${styles.map((style) => `${style} (${STYLE_RULES[style]})`).join('; ')}.
-Assigned exercises (the exercises of the sections in part.json, each with its chunks, solutions and the context it relies on): ${exercises} Questions stand on their own without the source pages: include the context an exercise relies on, and rewrite an exercise that relies on how the pages look, such as marked words, headings, or page and figure numbers, to practise the same thing on the content itself. Take the answer from the exercise's solutions (marked options are "- [x]", marked table cells "X"). If it has none, work it out from the content and say so in the explanation. Tasks that cannot be answered by clicking or typing, such as drawing or group work, become essay fields.
+Assigned exercises (the exercises of the sections in part.json, each with its chunks, solutions and the context it relies on): ${EXERCISE_RULES[exercises]} Questions stand on their own without the source pages: include the context an exercise relies on, and rewrite an exercise that relies on how the pages look, such as marked words, headings, or page and figure numbers, to practise the same thing on the content itself. Take the answer from the exercise's solutions (marked options are "- [x]", marked table cells "X"). If it has none, work it out from the content and say so in the explanation. Tasks that cannot be answered by clicking or typing, such as drawing or group work, become essay fields.
 ${
 	hasFigures
 		? 'To show a figure of the sources, write ![label](asset:<id>) with an id from the figures of sources.json; the image files are in figures/ under that id, so view one before you use it. Write no other images.'
@@ -610,13 +624,13 @@ export const questionBatchSchema = z.object({
 export async function askLeftOut(
 	ask: Ask,
 	missing: SourceRef[],
-	context: { snapshot: Snapshot; styles: QuestionStyle[]; stepwise: boolean }
+	context: { snapshot: Snapshot; styles: QuestionStyle[]; exercises: ExerciseUse }
 ) {
 	const { snapshot, styles } = context;
 	const rules = questionRules(
 		styles,
 		snapshot.some((source) => source.figures.length > 0),
-		context.stepwise
+		context.exercises
 	);
 	const added: Question[] = [];
 	let left = missing;
