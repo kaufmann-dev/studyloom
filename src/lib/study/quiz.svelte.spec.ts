@@ -115,18 +115,20 @@ describe('QuizSession', () => {
 		expect(session.checkedCount(basics.part.questions, session.shown?.attempt)).toBe(1);
 	});
 
-	it('shows the solution without an answer, then the part results', async () => {
+	it('finishes the part once its last open question is checked', async () => {
 		const server = [attempt('a1', 'c01p01', [answer('a1', 'q1', 1)])];
 		const fetchMock = vi
 			.spyOn(globalThis, 'fetch')
 			.mockImplementation(async () => json({ answer: answer('a1', 'q2', 0) }, 202));
 		const session = new QuizSession(outputId, quiz, () => server, vi.fn());
 		const [basics] = session.sheets;
-		await session.reveal(basics.part.questions[1]);
+		const q2 = basics.part.questions[1];
+		session.setDraft(q2, { value: '20' });
+		expect(await session.check(q2)).toBe(true);
 		expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
 			attemptId: 'a1',
 			questionId: 'q2',
-			values: {}
+			values: { value: '20' }
 		});
 		expect(session.finished(basics.part.questions, session.shown?.attempt)).toBe(true);
 		expect(session.nextStep('q2')).toBe('results');

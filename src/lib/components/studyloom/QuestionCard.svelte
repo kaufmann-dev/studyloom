@@ -20,8 +20,9 @@
 
 	/**
 	 * One question: its text with an input wherever a field is placed, and once it is graded the
-	 * marks, notes and sources, with the worked explanation once the learner asks for it. Solved,
-	 * on the answer sheet, it shows the right answers in place of inputs, and its sources.
+	 * marks, notes and sources. The worked explanation shows whenever the learner asks for it,
+	 * before or after the grade. Solved, on the answer sheet, it shows the right answers in place
+	 * of inputs, and its sources.
 	 */
 	let {
 		question,
@@ -42,7 +43,7 @@
 		values: Record<string, FieldValue>;
 		grade?: Grade;
 		locked?: boolean;
-		/** Whether the learner asked for the worked explanation; it shows with the grade. */
+		/** Whether the learner asked for the worked explanation; it shows before or after a grade. */
 		explained?: boolean;
 		/** Shows the right answers in place of inputs, for the answer sheet. */
 		solved?: boolean;
@@ -161,7 +162,7 @@
 			{@html html}
 		</div>
 	{/key}
-	{#if grade || (solved && (explained || question.citations.length))}
+	{#if grade || explained || (solved && question.citations.length)}
 		<div class="space-y-2 bg-muted p-4 text-sm">
 			{#if grade}
 				<p class="flex items-center gap-1.5 font-semibold">

@@ -42,16 +42,11 @@
 	);
 	let card = $derived(`${sitting.seed}:${question.id}`);
 
-	async function check(reveal = false) {
-		const done = reveal ? await session.reveal(question) : await session.check(question);
+	async function check() {
+		const done = await session.check(question);
 		if (!done) return;
 		await tick();
 		nextButton?.focus();
-	}
-	/** Reveals the answers without one given, for no points, with the worked explanation. */
-	function explain() {
-		session.explained.add(card);
-		void check(true);
 	}
 </script>
 
@@ -110,9 +105,11 @@
 					? 'Check again'
 					: 'Check answer'}
 		</Button>
-		<Button variant="outline" disabled={Boolean(session.busy)} onclick={explain}>
-			<Lightbulb />Explain answer
-		</Button>
+		{#if !session.explained.has(card)}
+			<Button variant="outline" onclick={() => session.explained.add(card)}>
+				<Lightbulb />Explain answer
+			</Button>
+		{/if}
 		{#if following !== 'results'}
 			<Button variant="ghost" class="ml-auto" onclick={() => onGo(following)}>
 				Skip<ArrowRight />

@@ -19,7 +19,6 @@
 		type Answer,
 		type LessonSection,
 		type Material,
-		type Question,
 		type StudyOutput
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
@@ -103,11 +102,6 @@
 	const imageUrl = (id: string) => `/api/outputs/${output.id}/images/${id}`;
 	/** Clicking a sentence of the shown narration plays the explanation from there. */
 	const playSentence = playOnClick((index) => session.playFrom(index));
-	/** Reveals the solution without an answer given, for no points, with the worked explanation. */
-	function explain(question: Question) {
-		explained.add(card);
-		void session.submit(question, {});
-	}
 	const doneOf = (sections: LessonSection[]) =>
 		sections.filter((item) => session.isDone(item)).length;
 
@@ -474,13 +468,11 @@
 					<Button disabled={session.busy === question.id} onclick={() => session.submit(question)}>
 						{session.busy === question.id ? 'Checking…' : 'Check'}
 					</Button>
-					<Button
-						variant="outline"
-						disabled={session.busy === question.id}
-						onclick={() => explain(question)}
-					>
-						<Lightbulb />Explain answer
-					</Button>
+					{#if !explained.has(card)}
+						<Button variant="outline" onclick={() => explained.add(card)}>
+							<Lightbulb />Explain answer
+						</Button>
+					{/if}
 					<Button variant="ghost" onclick={session.next}>Skip<ArrowRight /></Button>
 				{:else}
 					{#if question && answer?.status !== 'grading'}

@@ -328,10 +328,6 @@ export class QuizSession {
 	check(question: Question) {
 		return this.#send(question, this.valuesOf(this.sitting?.attempt, question));
 	}
-	/** Shows the solution without an answer, for no points. */
-	reveal(question: Question) {
-		return this.#send(question, {});
-	}
 	/** Starts the part again, with its options in a new order. */
 	async tryAgain(sheet: Sheet) {
 		if (this.busy) return;

@@ -258,17 +258,17 @@ describe('Lesson session', () => {
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
 	});
-	it('sends no answer when the learner asks to see the solution', async () => {
+	it('sends what was typed into the question', async () => {
 		const fetchMock = vi
 			.spyOn(globalThis, 'fetch')
 			.mockImplementation(async () => Response.json({ answer: answered('q1', 'incorrect') }));
 		const session = new LessonSession('lesson-9', lesson, [], null);
 		try {
 			session.setDraft('q1', { value: '24' });
-			await session.submit(lessonQuestions(lesson)[0], {});
+			await session.submit(lessonQuestions(lesson)[0]);
 			expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
 				questionId: 'q1',
-				values: {}
+				values: { value: '24' }
 			});
 			expect(session.answerOf('q1')?.result.state).toBe('incorrect');
 		} finally {

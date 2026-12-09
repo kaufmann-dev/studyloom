@@ -268,11 +268,8 @@ export class LessonSession {
 		};
 	}
 
-	/**
-	 * Sends the answer on the current screen, or no answer to see the solution for no points; free
-	 * text is graded by a job that is waited for.
-	 */
-	async submit(question: Question, values: Values = this.valuesOf(question.id)) {
+	/** Sends the answer on the current screen; free text is graded by a job that is waited for. */
+	async submit(question: Question) {
 		if (this.busy) return;
 		this.busy = question.id;
 		this.error = '';
@@ -280,7 +277,7 @@ export class LessonSession {
 		try {
 			const { answer, jobId } = await api<{ answer: Answer; jobId?: string }>(
 				`/api/outputs/${this.outputId}/answers`,
-				{ body: { questionId: question.id, values } }
+				{ body: { questionId: question.id, values: this.valuesOf(question.id) } }
 			);
 			this.answers = { ...this.answers, [question.id]: answer };
 			if (jobId) {

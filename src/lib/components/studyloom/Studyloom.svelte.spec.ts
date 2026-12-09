@@ -540,7 +540,7 @@ describe('Quiz attempt', () => {
 		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
 	});
 
-	it('explains a question before it is checked by revealing its answer for no points', async () => {
+	it('explains a question before it is checked and leaves it open to answer', async () => {
 		localStorage.clear();
 		const calls: [string, unknown][] = [];
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -548,7 +548,7 @@ describe('Quiz attempt', () => {
 			calls.push([path, JSON.parse(String(init?.body ?? 'null'))]);
 			if (path.endsWith('/attempts'))
 				return response({ attempt: attempt('a4', 'c01p01', []) }, 201);
-			return response({ answer: { ...answer('a4', 'q1', 0), values: {} } }, 202);
+			return response({ answer: answer('a4', 'q1', 1) }, 202);
 		});
 		render(QuizAttemptView, {
 			output: studyOutput({ quiz }),
@@ -556,14 +556,26 @@ describe('Quiz attempt', () => {
 			materials: [],
 			onRefresh: vi.fn()
 		});
-		// What was typed is not sent: the answer is shown instead of checked.
-		await page.getByLabelText('Answer 1').fill('20');
+		// The explanation helps with the answer: nothing is sent and the question stays open.
 		await page.getByRole('button', { name: 'Explain answer' }).click();
-		await expect.element(page.getByText('Half of 50 is 25.')).toBeVisible();
-		await expect.element(page.getByText('Not quite')).toBeVisible();
-		expect(calls.at(-1)).toEqual([
-			`/api/outputs/${outputId}/answers`,
-			{ attemptId: 'a4', questionId: 'q1', values: {} }
+		const explanation = page.getByText('Half of 50 is 25.');
+		await expect.element(explanation).toBeVisible();
+		await expect
+			.element(page.getByRole('button', { name: 'Explain answer' }))
+			.not.toBeInTheDocument();
+		expect(calls).toEqual([]);
+		const field = page.getByLabelText('Answer 1');
+		await expect.element(field).toBeEnabled();
+		await field.fill('25');
+		await page.getByRole('button', { name: 'Check answer' }).click();
+		await expect.element(page.getByText('Correct', { exact: true })).toBeVisible();
+		await expect.element(explanation).toBeVisible();
+		expect(calls).toEqual([
+			[`/api/outputs/${outputId}/attempts`, { partId: 'c01p01' }],
+			[
+				`/api/outputs/${outputId}/answers`,
+				{ attemptId: 'a4', questionId: 'q1', values: { value: '25' } }
+			]
 		]);
 	});
 
@@ -816,6 +828,18 @@ describe('Question card', () => {
 		await expect.element(explanation).not.toBeInTheDocument();
 		await screen.rerender({ explained: true });
 		await expect.element(explanation).toBeInTheDocument();
+	});
+	it('shows the worked explanation before a grade and keeps the fields open', async () => {
+		render(QuestionCard, { ...props, values: {}, explained: true });
+		await expect
+			.element(page.getByText('Customers are met on the sales market.'))
+			.toBeInTheDocument();
+		await expect.element(page.getByLabelText('Answer 1')).toBeEnabled();
+		await expect.element(page.getByLabelText('Absatzmarkt, Partner')).toBeEnabled();
+		// The notes on mistakes wait for a grade.
+		await expect
+			.element(page.getByText('Profit divided by capital is 25 percent.'))
+			.not.toBeInTheDocument();
 	});
 
 	it('corrects a question in the question form: fields removed, added and answered', async () => {
