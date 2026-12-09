@@ -92,7 +92,7 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 	}
 questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
 citations: the evidence for the section's explanation.
-${questionRules(styles, hasFigures)}`;
+${questionRules(styles, hasFigures, true)}`;
 }
 
 /** The figures of the sources some sections show on slides and in their questions. */
@@ -142,8 +142,8 @@ export function checkBatch(
 				snapshot: context.snapshot,
 				styles: context.styles,
 				exercises,
-				// An exercise with several tasks may become several questions.
-				max: 12 + exercises.length * 2
+				// A long exercise is asked step by step in several questions.
+				max: 12 + exercises.length * 8
 			})
 				// A question placed past the last beat is asked after it.
 				.map((question) => ({ ...question, after: Math.min(question.after, last) }))
@@ -262,7 +262,11 @@ export async function writeLesson(run: LessonRun) {
 				unasked(draft.sections[k].questions, section.exercises)
 			);
 			if (!missing.length) return draft;
-			for (const question of await askLeftOut(run.ask, missing, { snapshot, styles })) {
+			for (const question of await askLeftOut(run.ask, missing, {
+				snapshot,
+				styles,
+				stepwise: true
+			})) {
 				const { materialId, locator } = question.sourceExercise!;
 				const k = batch.sections.findIndex(({ section }) =>
 					section.exercises.some((ref) => ref.materialId === materialId && ref.locator === locator)

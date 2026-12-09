@@ -847,7 +847,7 @@ async function createQuiz(run: GenerationRun) {
 		? 'For each section write the questions for every exercise assigned to it and nothing else, in the order of the sections.'
 		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
 	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${PART_TEXT} ${asked}
-${questionRules(styles, hasFigures)}`;
+${questionRules(styles, hasFigures, false)}`;
 	const staged = stagedRun(run);
 	const assigned = (batch: SectionBatch) =>
 		batch.sections.flatMap(({ section }) => section.exercises);
@@ -876,7 +876,7 @@ ${questionRules(styles, hasFigures)}`;
 					? unasked(result.questions, assigned(batch))
 					: [];
 			if (!missing.length) return result;
-			const added = await askLeftOut(staged.ask, missing, { snapshot, styles });
+			const added = await askLeftOut(staged.ask, missing, { snapshot, styles, stepwise: false });
 			return { questions: [...result.questions, ...added] };
 		}
 	});

@@ -346,7 +346,7 @@ describe('questions', () => {
 			{ questions: [question('page:3#2')] }
 		];
 		const ask = vi.fn(async () => answers.shift()) as unknown as Ask;
-		const added = await askLeftOut(ask, exercises, { snapshot, styles });
+		const added = await askLeftOut(ask, exercises, { snapshot, styles, stepwise: false });
 		// The question that asks no exercise is dropped, not the call.
 		expect(added.map((item) => item.sourceExercise?.locator)).toEqual(['page:3#1', 'page:3#2']);
 		const second = vi.mocked(ask).mock.calls[1][0] as string;
@@ -355,7 +355,7 @@ describe('questions', () => {
 	});
 	it('stop asking left-out exercises when a call asks none of them', async () => {
 		const ask = vi.fn(async () => ({ questions: [] })) as unknown as Ask;
-		await expect(askLeftOut(ask, exercises, { snapshot, styles })).rejects.toThrow(
+		await expect(askLeftOut(ask, exercises, { snapshot, styles, stepwise: false })).rejects.toThrow(
 			'2 assigned exercises have no question: page:3#1, page:3#2.'
 		);
 		expect(ask).toHaveBeenCalledTimes(1);
