@@ -9,6 +9,7 @@
 	import EventList from '#lib/components/studyloom/calendar/EventList.svelte';
 	import TaskDialog from '#lib/components/studyloom/tasks/TaskDialog.svelte';
 	import TaskList from '#lib/components/studyloom/tasks/TaskList.svelte';
+	import TaskOrderToggle from '#lib/components/studyloom/tasks/TaskOrderToggle.svelte';
 	import { addDays, localDate, occurrences } from '#lib/calendar.js';
 	import { Events } from '#lib/calendar.svelte.js';
 	import type { Occurrence, Pin } from '#lib/domain.js';
@@ -81,9 +82,12 @@
 	<section aria-labelledby="tasks-heading" class="min-w-0">
 		<div class="mb-5 flex items-center justify-between gap-3">
 			<h2 id="tasks-heading" class="text-xl font-semibold">Tasks</h2>
-			<Button variant="outline" size="sm" onclick={() => (addingTask = true)}>
-				<Plus />Add task
-			</Button>
+			<div class="flex flex-wrap items-center justify-end gap-2">
+				{#if tasks.open.length > 1}<TaskOrderToggle />{/if}
+				<Button variant="outline" size="sm" onclick={() => (addingTask = true)}>
+					<Plus />Add task
+				</Button>
+			</div>
 		</div>
 		{#if !tasks.loaded}
 			<p role="status" class="py-10 text-muted-foreground">Loading tasks…</p>
@@ -94,7 +98,7 @@
 				Nothing due. Add a task to keep track of a deadline.
 			</p>
 		{:else}
-			<TaskList tasks={tasks.open.slice(0, VISIBLE_TASKS)} />
+			<TaskList tasks={tasks.ordered.slice(0, VISIBLE_TASKS)} />
 			{#if tasks.open.length > VISIBLE_TASKS}
 				<Button href={resolve('/tasks')} variant="link" class="mt-2 px-0">
 					View all {plural(tasks.open.length, 'task')}

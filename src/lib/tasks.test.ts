@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareDue, dueLabel, isUrgent, urgency } from './tasks';
+import { compareDue, compareNewest, dueLabel, isUrgent, taskSchedule, urgency } from './tasks';
 
 const now = new Date(2026, 9, 1, 12, 0);
 const task = (
@@ -60,5 +60,63 @@ describe('task urgency', () => {
 			'2026-10-03 09:00',
 			'2026-10-03 null'
 		]);
+	});
+});
+
+describe('newest order', () => {
+	const item = (title: string, extra: Record<string, unknown> = {}) => ({
+		...task('2026-12-01'),
+		title,
+		...extra
+	});
+	const titles = (items: ReturnType<typeof item>[]) =>
+		[...items].sort(compareNewest(now)).map((entry) => entry.title);
+
+	it('lists what opened most recently first, whatever its deadline', () => {
+		expect(
+			titles([
+				item('due soon', { dueDate: '2026-10-02', opensDate: '2026-09-01' }),
+				item('feedback', { dueDate: '2027-02-19', opensDate: '2026-09-30', opensTime: '17:00' }),
+				item('older', { opensDate: '2026-09-10' })
+			])
+		).toEqual(['feedback', 'older', 'due soon']);
+	});
+	it('uses when a task was first stored when it has no opening', () => {
+		expect(
+			titles([
+				item('stored first', { createdAt: new Date(2026, 8, 20).toISOString() }),
+				item('stored later', { createdAt: new Date(2026, 8, 28).toISOString() }),
+				item('opened between', { opensDate: '2026-09-25' })
+			])
+		).toEqual(['stored later', 'opened between', 'stored first']);
+	});
+	it('puts tasks not open yet last, soonest opening first', () => {
+		expect(
+			titles([
+				item('opens later', { opensDate: '2026-11-01' }),
+				item('open', { opensDate: '2026-09-01' }),
+				item('opens today', { opensDate: '2026-10-01', opensTime: '13:00' }),
+				item('lone opening', { dueDate: '2026-10-05', moodleFeedbackOpening: true })
+			])
+		).toEqual(['open', 'opens today', 'lone opening', 'opens later']);
+	});
+	it('falls back to the deadline on the same opening', () => {
+		expect(
+			titles([
+				item('later', { dueDate: '2026-12-20', opensDate: '2026-09-30' }),
+				item('sooner', { dueDate: '2026-10-20', opensDate: '2026-09-30' })
+			])
+		).toEqual(['sooner', 'later']);
+	});
+	it('says whether an opening has passed', () => {
+		expect(taskSchedule({ ...task('2026-10-20'), opensDate: '2026-09-30' }, now)).toMatch(
+			/^Opened .* · Due /
+		);
+		expect(taskSchedule({ ...task('2026-10-20'), opensDate: '2026-10-02' }, now)).toMatch(
+			/^Opens .* · Due /
+		);
+		expect(
+			taskSchedule({ ...task('2026-10-01', '12:00'), moodleFeedbackOpening: true }, now)
+		).toMatch(/^Opened /);
 	});
 });

@@ -5,6 +5,7 @@
 	import ErrorAlert from '#lib/components/studyloom/ErrorAlert.svelte';
 	import TaskDialog from '#lib/components/studyloom/tasks/TaskDialog.svelte';
 	import TaskList from '#lib/components/studyloom/tasks/TaskList.svelte';
+	import TaskOrderToggle from '#lib/components/studyloom/tasks/TaskOrderToggle.svelte';
 	import { urgency, type Urgency } from '#lib/tasks.js';
 	import { getTasks } from '#lib/tasks.svelte.js';
 	import { errorText, plural } from '#lib/ui.js';
@@ -56,10 +57,13 @@
 <ErrorAlert message={tasks.error} onRetry={() => tasks.load()} class="mb-5" />
 <ErrorAlert message={doneError} onRetry={loadDone} class="mb-5" />
 <Tabs.Root bind:value={() => tab, select}>
-	<Tabs.List class="mb-7">
-		<Tabs.Trigger value="open">Open ({tasks.open.length})</Tabs.Trigger>
-		<Tabs.Trigger value="done">Done</Tabs.Trigger>
-	</Tabs.List>
+	<div class="mb-7 flex flex-wrap items-center justify-between gap-3">
+		<Tabs.List>
+			<Tabs.Trigger value="open">Open ({tasks.open.length})</Tabs.Trigger>
+			<Tabs.Trigger value="done">Done</Tabs.Trigger>
+		</Tabs.List>
+		{#if tab === 'open' && tasks.open.length > 1}<TaskOrderToggle />{/if}
+	</div>
 	<Tabs.Content value="open">
 		{#if !tasks.loaded}
 			<p role="status" class="py-12 text-muted-foreground">Loading tasks…</p>
@@ -74,6 +78,8 @@
 					<Button class="mt-6" onclick={() => (creating = true)}><Plus />Add a task</Button>
 				</div>
 			{/if}
+		{:else if tasks.order === 'newest'}
+			<TaskList tasks={tasks.ordered} />
 		{:else}
 			<div class="space-y-8">
 				{#each groups as group (group.title)}

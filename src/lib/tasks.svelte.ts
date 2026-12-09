@@ -2,10 +2,12 @@ import { createContext } from 'svelte';
 import { createSubscriber } from 'svelte/reactivity';
 import type { z } from 'zod';
 import type { Task, taskInput, taskPatchInput } from './domain';
-import { compareDue, isUrgent } from './tasks';
+import { compareDue, compareNewest, isUrgent } from './tasks';
 import { api, errorText } from './ui';
 
 const MINUTE = 60_000;
+const ORDER = 'studyloom:task-order';
+export type TaskOrder = 'deadline' | 'newest';
 
 /** The current time, re-read every minute wherever it is used reactively. */
 class Clock {
@@ -31,13 +33,33 @@ export class Tasks {
 	loaded = $state(false);
 	/** Why the last load failed, for the pages that list tasks. */
 	error = $state('');
+	/** How open tasks are listed; remembered in this browser only. */
+	order = $state<TaskOrder>('deadline');
 
 	get urgentCount() {
 		const now = this.clock.now;
 		return this.open.filter((task) => isUrgent(task, now)).length;
 	}
+	/** The open tasks in the chosen order. */
+	get ordered() {
+		return this.order === 'newest' ? [...this.open].sort(compareNewest(this.clock.now)) : this.open;
+	}
+	setOrder(next: TaskOrder) {
+		this.order = next;
+		try {
+			localStorage.setItem(ORDER, next);
+		} catch {
+			// Not remembered, which changes nothing for this visit.
+		}
+	}
 	/** Loads the open tasks; a failure is kept in `error` instead of being thrown. */
 	async load() {
+		try {
+			// Read here, in the browser, so the server-rendered page never differs from it.
+			this.order = localStorage.getItem(ORDER) === 'newest' ? 'newest' : 'deadline';
+		} catch {
+			// Storage unavailable: keep the default order.
+		}
 		try {
 			this.open = (await api<{ tasks: Task[] }>('/api/tasks')).tasks;
 			this.error = '';
