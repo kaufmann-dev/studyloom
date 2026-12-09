@@ -30,6 +30,16 @@ describe('reading calendar files', () => {
 			endTime: '09:00'
 		});
 	});
+	it('decodes HTML entities in Moodle titles only', () => {
+		const lines = vevent(
+			'UID:a',
+			'DTSTART:20270104T235900',
+			'SUMMARY:Problem Framing &amp; Design Thinking &#039;Pre&#x27; ist fällig.'
+		);
+		const moodle = parseIcs(calendar(...lines), 'Europe/Berlin', 'https://moodle.test');
+		expect(moodle.events[0].title).toBe("Problem Framing & Design Thinking 'Pre' ist fällig.");
+		expect(read(...lines).events[0].title).toContain('&amp;');
+	});
 	it('reads all-day, floating, UTC and zoned times', () => {
 		expect(one('DTSTART;VALUE=DATE:20261005', 'DTEND;VALUE=DATE:20261008')).toMatchObject({
 			startDate: '2026-10-05',

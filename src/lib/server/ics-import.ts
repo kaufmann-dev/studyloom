@@ -139,6 +139,21 @@ const unescapeText = (value: string) =>
 	value.replace(/\\([\s\S])/g, (_, character: string) =>
 		character === 'n' || character === 'N' ? '\n' : character
 	);
+const ENTITIES: Record<string, string> = {
+	amp: '&',
+	lt: '<',
+	gt: '>',
+	quot: '"',
+	apos: "'",
+	nbsp: '\u00a0'
+};
+/** Moodle runs titles and course names through `format_string`, which writes `&` as `&amp;`. */
+const decodeEntities = (value: string) =>
+	value.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|([a-z]+));/gi, (entity, decimal, hex, name) => {
+		if (name) return ENTITIES[name.toLowerCase()] ?? entity;
+		const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
+		return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+	});
 
 class Reader {
 	constructor(
@@ -208,13 +223,13 @@ function readMoodleWindow(reader: Reader, span: Span, moodleOrigin?: string) {
 	if (!moodleOrigin || !reader.raw('UID') || reader.raw('RRULE') || reader.all('EXDATE').length)
 		return;
 	if (!span.startTime || span.startDate !== span.endDate || span.startTime !== span.endTime) return;
-	const title = unescapeText(reader.raw('SUMMARY'));
+	const title = decodeEntities(unescapeText(reader.raw('SUMMARY')));
 	if (title.length > 200 || !availabilityMarker(title)) return;
 	const categories = reader.all('CATEGORIES');
 	if (categories.length !== 1) return;
 	const rawCourse = categories[0].value.trim();
 	if (!rawCourse || rawCourse.replace(/\\./g, '').includes(',')) return;
-	const course = unescapeText(rawCourse);
+	const course = decodeEntities(unescapeText(rawCourse));
 	if (feedbackMarker(title)) return { moodleFeedbackCourse: course };
 	const key = quizKey(reader, course, moodleOrigin);
 	if (key) return { moodleQuizKey: key };
@@ -336,8 +351,12 @@ export function parseIcs(text: string, timeZone: string, moodleOrigin?: string):
 	const events = new Map<string, ParsedEvent[]>();
 	const changes: { uid: string; reader: Reader }[] = [];
 	const tasks = new Map<string, ParsedTask>();
+	const summary = (reader: Reader) => {
+		const text = unescapeText(reader.raw('SUMMARY'));
+		return (moodleOrigin ? decodeEntities(text) : text).slice(0, 200).trim();
+	};
 	const content = (reader: Reader) => ({
-		title: reader.text('SUMMARY', 200).trim() || 'Untitled',
+		title: summary(reader) || 'Untitled',
 		location: reader.text('LOCATION', 300),
 		notes: reader.text('DESCRIPTION', 4000)
 	});
