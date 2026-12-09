@@ -19,7 +19,7 @@
 	}
 >
 	<ToggleGroup.Item value="deadline" title="Earliest deadline first">Deadline</ToggleGroup.Item>
-	<ToggleGroup.Item value="newest" title="Most recently opened or added first">
+	<ToggleGroup.Item value="newest" title="Most recently opened first, then by deadline">
 		Newest
 	</ToggleGroup.Item>
 </ToggleGroup.Root>
