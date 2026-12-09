@@ -87,7 +87,7 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 			: ''
 	} kind "content": Markdown with at most about sixty words that condenses what the narration says instead of repeating its sentences, such as a few key points, a small table, a formula in LaTeX ($…$) or a \`\`\`mermaid diagram of a process or structure.${
 		illustrated
-			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. A picture can show what text and boxes cannot, such as a concrete example, an object, a scene, a spatial arrangement or an analogy.'
+			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows.'
 			: ''
 	}
 questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus the exercises assigned to the section as the rules below say, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
