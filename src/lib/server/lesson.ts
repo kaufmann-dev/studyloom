@@ -43,7 +43,7 @@ import { writeAtomic } from './voicing';
 // (a slide and what the tutor says about it), with questions the learner answers by typing and
 // clicking asked after the beats that taught what they need.
 
-/** A slide as Claude writes it: a figure of the sources by its id, or Markdown content. */
+/** A slide as Claude writes it: a figure of the sources by its id, Markdown content or a picture to generate. */
 const slideDraftSchema = z.discriminatedUnion('kind', [
 	z.object({
 		kind: z.literal('figure'),
@@ -51,7 +51,6 @@ const slideDraftSchema = z.discriminatedUnion('kind', [
 		caption: z.string().max(400)
 	}),
 	z.object({ kind: z.literal('content'), markdown: z.string().min(1).max(6000) }),
-	/** A picture to generate, where the sources have none that fits. */
 	z.object({
 		kind: z.literal('illustration'),
 		prompt: z.string().min(1).max(1500),
@@ -88,7 +87,7 @@ beats: one to five steps, each one idea shown on a slide while a tutor speaks. n
 			: ''
 	} kind "content": Markdown with at most about sixty words that condenses what the narration says instead of repeating its sentences, such as a few key points, a small table, a formula in LaTeX ($…$) or a \`\`\`mermaid diagram of a process or structure.${
 		illustrated
-			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows.'
+			? ' kind "illustration": a picture generated from prompt, which describes one clean explanatory diagram or illustration in the style of a textbook figure, on a white background, with at most a few short labels in the language of the sources and no long text; caption says in one sentence what it shows. A picture can show what text and boxes cannot, such as a concrete example, an object, a scene, a spatial arrangement or an analogy.'
 			: ''
 	}
 questions: about ${QUESTIONS_PER_SECTION[coverage]} questions that check what this section taught, plus every exercise assigned to the section, in the order they are asked. after: the number of the beat a question follows. A section that only introduces the chapter may ask nothing.
