@@ -6,8 +6,8 @@ import { imageType } from './figures';
 // It pays for one thing: illustrations of lesson slides.
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
-/** Nano Banana 2.1; Google lists no "newest image model" alias, so bump this with new versions. */
-const IMAGE_MODEL = 'gemini-nano-banana-2.1';
+/** Nano Banana 3; Google lists no "newest image model" alias, so bump this with new versions. */
+const IMAGE_MODEL = 'gemini-nano-banana-3';
 const API_REVISION = '2026-05-20';
 const RETRY_DELAYS_MS = [2000, 6000];
 const TIMEOUT_MS = 180_000;

@@ -118,7 +118,7 @@ Required environment variables:
 
 Optional environment variables:
 
-- `GEMINI_API_KEY`: Google Gemini API key; generated illustrations for lesson slides (Nano Banana 2.1). Without it lessons use the figures of your sources and text slides; runtime secret.
+- `GEMINI_API_KEY`: Google Gemini API key; generated illustrations for lesson slides (Nano Banana 3). Without it lessons use the figures of your sources and text slides; runtime secret.
 - `MAX_UPLOAD_BYTES`: maximum source size; default `2147483648`.
 - `HOST`: bind address; default `0.0.0.0`.
 - `PORT`: supplied by Coolify; standalone default `3000`.
