@@ -81,6 +81,8 @@ export function fileSize(bytes: number): string {
 export function plural(count: number, noun: string, many = `${noun}s`): string {
 	return `${count} ${count === 1 ? noun : many}`;
 }
+/** A score from 0 to 1 as a whole percentage, rounded down so only a full score reads 100%. */
+export const percent = (score: number) => `${Math.floor(score * 100 + 1e-9)}%`;
 /** "just now", "12 min ago", "3 h ago", or the date for anything older than a day. */
 export function timeAgo(value: string | Date, now = new Date()): string {
 	const minutes = Math.floor((now.getTime() - new Date(value).getTime()) / 60_000);

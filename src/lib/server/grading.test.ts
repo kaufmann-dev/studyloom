@@ -57,11 +57,11 @@ describe('field grading', () => {
 		expect(gradeField(empty, true).state).toBe('incorrect');
 	});
 	it('gives partial credit for several right answers and none for ticking everything', () => {
-		const multi = field({ id: 'f', type: 'multiselect', points: 2, options, correct: ['a', 'c'] });
-		expect(gradeField(multi, ['a', 'c'])).toMatchObject({ state: 'correct', score: 2 });
-		expect(gradeField(multi, ['a'])).toMatchObject({ state: 'partial', score: 1 });
-		expect(gradeField(multi, ['a', 'b', 'c'])).toMatchObject({ state: 'partial', score: 1 });
-		expect(gradeField(multi, ['b']).state).toBe('incorrect');
+		const multi = field({ id: 'f', type: 'multiselect', options, correct: ['a', 'c'] });
+		expect(gradeField(multi, ['a', 'c'])).toMatchObject({ state: 'correct', score: 1 });
+		expect(gradeField(multi, ['a'])).toMatchObject({ state: 'partial', score: 0.5 });
+		expect(gradeField(multi, ['a', 'b', 'c'])).toMatchObject({ state: 'partial', score: 0.5 });
+		expect(gradeField(multi, ['b'])).toMatchObject({ state: 'incorrect', score: 0 });
 		const none = field({ id: 'f', type: 'multiselect', options, correct: [] });
 		expect(gradeField(none, []).state).toBe('correct');
 		expect(gradeField(none, ['a']).state).toBe('incorrect');
@@ -95,18 +95,15 @@ describe('questions', () => {
 			{ id: 'b', type: 'toggle', correct: false }
 		]
 	);
-	it('adds up the fields of a table question', () => {
+	it('scores a table question as the mean of its fields', () => {
 		const parsed = questionSchema.parse(matrix);
-		expect(gradeQuestion(parsed, { a: true })).toMatchObject({
-			state: 'correct',
-			score: 2,
-			maxScore: 2
-		});
+		expect(gradeQuestion(parsed, { a: true })).toMatchObject({ state: 'correct', score: 1 });
 		expect(gradeQuestion(parsed, { a: true, b: true })).toMatchObject({
 			state: 'partial',
-			score: 1
+			score: 0.5
 		});
-		expect(gradeQuestion(parsed, undefined)).toMatchObject({ state: 'partial', score: 1 });
+		expect(gradeQuestion(parsed, undefined)).toMatchObject({ state: 'partial', score: 0.5 });
+		expect(gradeQuestion(parsed, { b: true })).toMatchObject({ state: 'incorrect', score: 0 });
 	});
 	it('requires every field in the body exactly once and correct answers among the options', () => {
 		expect(() => questionSchema.parse({ ...matrix, body: 'Only {{a}}' })).toThrow('{{b}}');

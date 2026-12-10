@@ -304,7 +304,7 @@ describe('section batches', () => {
 const question = (exercise?: string): Question => ({
 	id: 'q',
 	body: 'Mark it: {{t}}',
-	fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'The cell belongs marked.' }],
+	fields: [{ id: 't', type: 'toggle', correct: true, why: 'The cell belongs marked.' }],
 	explanation: 'The sources say so, so the cell is marked.',
 	citations: [{ ...ref('page:1'), quote: 'Invented' }],
 	...(exercise && { sourceExercise: ref(exercise) })
@@ -346,7 +346,6 @@ describe('questions', () => {
 					id: 'pick',
 					type: 'select',
 					display: 'radio',
-					points: 1,
 					options: options(whys),
 					correct: 'o0',
 					why: ''
@@ -355,13 +354,12 @@ describe('questions', () => {
 					id: 'row',
 					type: 'select',
 					display: 'dropdown',
-					points: 1,
 					options: options(['', '']),
 					correct: 'o1',
 					why: dropdownWhy
 				},
-				{ id: 'many', type: 'multiselect', points: 1, options: options(whys), correct: ['o1'] },
-				{ id: 'essay', type: 'essay', points: 1, modelAnswer: 'Because.', rubric: '' }
+				{ id: 'many', type: 'multiselect', options: options(whys), correct: ['o1'] },
+				{ id: 'essay', type: 'essay', modelAnswer: 'Because.', rubric: '' }
 			]
 		});
 		const noted = choices(['Right because.', 'Wrong because.'], 'The row belongs to o1.');

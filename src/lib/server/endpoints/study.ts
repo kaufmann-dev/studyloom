@@ -321,8 +321,6 @@ async function editQuestions(
 							.update(t.answers)
 							.set({
 								result,
-								score: result.score,
-								maxScore: result.maxScore,
 								status: pending ? 'grading' : 'graded',
 								...(pending ? { feedback: '' } : {})
 							})
@@ -539,8 +537,6 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 			const values = {
 				values: answer.values,
 				result,
-				score: result.score,
-				maxScore: result.maxScore,
 				status: written ? ('grading' as const) : ('graded' as const),
 				feedback: ''
 			};

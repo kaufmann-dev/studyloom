@@ -39,22 +39,21 @@ function newField(kind: FieldKind, id: string): QuestionField {
 			return {
 				id,
 				type: 'select',
-				points: 1,
 				display: kind === 'choice' ? 'radio' : 'dropdown',
 				options: blankOptions(),
 				correct: 'o1',
 				why: ''
 			};
 		case 'multiple':
-			return { id, type: 'multiselect', points: 1, options: blankOptions(), correct: [] };
+			return { id, type: 'multiselect', options: blankOptions(), correct: [] };
 		case 'text':
-			return { id, type: 'text', points: 1, accepted: [''], why: '' };
+			return { id, type: 'text', accepted: [''], why: '' };
 		case 'number':
-			return { id, type: 'number', points: 1, correct: 0, tolerance: 0, why: '' };
+			return { id, type: 'number', correct: 0, tolerance: 0, why: '' };
 		case 'toggle':
-			return { id, type: 'toggle', points: 1, correct: true, why: '' };
+			return { id, type: 'toggle', correct: true, why: '' };
 		case 'essay':
-			return { id, type: 'essay', points: 1, modelAnswer: '', rubric: '' };
+			return { id, type: 'essay', modelAnswer: '', rubric: '' };
 	}
 }
 

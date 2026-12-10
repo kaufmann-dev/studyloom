@@ -65,9 +65,8 @@ const answered = (questionId: string, state: 'correct' | 'incorrect', feedback =
 		result: {
 			questionId,
 			score,
-			maxScore: 1,
 			state,
-			fields: [{ fieldId: 'value', state, score, max: 1, expected: '25' }]
+			fields: [{ fieldId: 'value', state, score, expected: '25' }]
 		},
 		status: 'graded',
 		feedback,
@@ -253,7 +252,7 @@ describe('Lesson session', () => {
 		session.goTo(0, 1);
 		expect(session.isDone(two)).toBe(true);
 		session.goToStep(2);
-		expect(session.score(chapterSections(lesson.chapters[0]))).toEqual({ earned: 0, possible: 1 });
+		expect(session.score(chapterSections(lesson.chapters[0]))).toEqual({ questions: 1, score: 0 });
 		session.retry(one.questions[0]);
 		expect(session.answerOf('q1')).toBeUndefined();
 		expect(session.valuesOf('q1')).toEqual({});
@@ -325,6 +324,6 @@ describe('Lesson session', () => {
 		session.goTo(1, 2);
 		const again = new LessonSession('lesson-4', divided, []);
 		expect(again.section.id).toBe('c02s03');
-		expect(again.score(chapterSections(divided.chapters[1]))).toEqual({ earned: 0, possible: 2 });
+		expect(again.score(chapterSections(divided.chapters[1]))).toEqual({ questions: 2, score: 0 });
 	});
 });

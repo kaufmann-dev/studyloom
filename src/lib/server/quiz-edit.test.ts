@@ -129,7 +129,7 @@ describe('askedTheSame', () => {
 	const changed = (change: (question: Question) => Question) =>
 		askedTheSame(choice, change(structuredClone(choice)));
 
-	it('holds when only the solution, its notes or the points change', () => {
+	it('holds when only the solution or its notes change', () => {
 		expect(changed((q) => ({ ...q, explanation: 'Rent is paid anyway.' }))).toBe(true);
 		expect(
 			changed((q) => ({
@@ -139,7 +139,6 @@ describe('askedTheSame', () => {
 						? {
 								...field,
 								correct: 'a',
-								points: 2,
 								options: field.options.map((option) => ({ ...option, why: 'Changed.' }))
 							}
 						: field
@@ -164,7 +163,7 @@ describe('askedTheSame', () => {
 			changed((q) => ({
 				...q,
 				body: `${q.body} {{more}}`,
-				fields: [...q.fields, { id: 'more', type: 'toggle', points: 1, correct: true, why: '' }]
+				fields: [...q.fields, { id: 'more', type: 'toggle', correct: true, why: '' }]
 			}))
 		).toBe(false);
 	});
@@ -179,11 +178,11 @@ describe('regraded', () => {
 		expect(regraded(before, after, answer)).toMatchObject({ state: 'correct', score: 1 });
 	});
 
-	const essay = (modelAnswer: string, points = 1): Question => ({
+	const essay = (modelAnswer: string, explanation = ''): Question => ({
 		id: 'q5',
 		body: 'Explain: {{text}}',
-		fields: [{ id: 'text', type: 'essay', points, modelAnswer, rubric: 'Names the cause.' }],
-		explanation: '',
+		fields: [{ id: 'text', type: 'essay', modelAnswer, rubric: 'Names the cause.' }],
+		explanation,
 		citations: []
 	});
 	const graded = {
@@ -191,14 +190,12 @@ describe('regraded', () => {
 		result: {
 			questionId: 'q5',
 			score: 0.5,
-			maxScore: 1,
 			state: 'partial' as const,
 			fields: [
 				{
 					fieldId: 'text',
 					state: 'partial' as const,
 					score: 0.5,
-					max: 1,
 					expected: 'Because.',
 					feedback: 'Half.'
 				}
@@ -206,13 +203,14 @@ describe('regraded', () => {
 		}
 	};
 
-	it('keeps a written grade, at the new points, while the model answer and rubric stay', () => {
-		expect(regraded(essay('Because.'), essay('Because.', 2), graded)).toMatchObject({
-			state: 'partial',
-			score: 1,
-			maxScore: 2,
-			fields: [{ state: 'partial', score: 1, max: 2, feedback: 'Half.' }]
-		});
+	it('keeps a written grade while the model answer and rubric stay', () => {
+		expect(regraded(essay('Because.'), essay('Because.', 'Name the cause.'), graded)).toMatchObject(
+			{
+				state: 'partial',
+				score: 0.5,
+				fields: [{ state: 'partial', score: 0.5, feedback: 'Half.' }]
+			}
+		);
 	});
 
 	it('leaves a written field to be graded again when its model answer changed', () => {

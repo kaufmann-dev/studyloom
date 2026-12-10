@@ -30,7 +30,7 @@
 	import { getProject } from '#lib/project.svelte.js';
 	import { playOnClick } from '#lib/read-along.svelte.js';
 	import { LessonSession, PLAYBACK_RATES } from '#lib/study/lesson.svelte.js';
-	import { plural } from '#lib/ui.js';
+	import { percent, plural } from '#lib/ui.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import LessonVoiceDialog from './LessonVoiceDialog.svelte';
 	import LimitNotice from './LimitNotice.svelte';
@@ -148,10 +148,10 @@
 	</li>
 {/snippet}
 
-{#snippet points(sections: LessonSection[])}
+{#snippet scoreOf(sections: LessonSection[])}
 	{@const score = session.score(sections)}
 	<span class="shrink-0 text-muted-foreground tabular-nums">
-		{score.possible ? `${score.earned} / ${score.possible}` : 'No questions'}
+		{score.questions ? percent(score.score) : 'No questions'}
 	</span>
 {/snippet}
 
@@ -306,22 +306,19 @@
 			<section class="space-y-6" aria-labelledby="lesson-summary">
 				<div>
 					<h3 id="lesson-summary" class="text-lg font-semibold">You reached the end</h3>
-					{#if total.possible}
+					{#if total.questions}
 						<p class="mt-1 text-sm text-muted-foreground">
-							{total.earned} of {total.possible} points across {plural(
-								session.questionCount,
-								'question'
-							)}.
+							{percent(total.score)} right across {plural(session.questionCount, 'question')}.
 						</p>
 					{/if}
 				</div>
-				{#if total.possible}
+				{#if total.questions}
 					<ul class="divide-y border">
 						{#each outline as { chapter, sections, parts }, c (chapter.id)}
 							<li class="px-4 py-2.5 text-sm">
 								<div class="flex items-center justify-between gap-3">
 									<span class="min-w-0 truncate">{c + 1}. {chapter.title}</span>
-									{@render points(sections)}
+									{@render scoreOf(sections)}
 								</div>
 								{#if parts.length > 1}
 									<ul class="mt-1.5 space-y-1 pl-4">
@@ -330,7 +327,7 @@
 												<span class="min-w-0 truncate text-muted-foreground">
 													Part {p + 1} · {part.title}
 												</span>
-												{@render points(items.map(({ item }) => item))}
+												{@render scoreOf(items.map(({ item }) => item))}
 											</li>
 										{/each}
 									</ul>

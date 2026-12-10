@@ -46,7 +46,6 @@ const answer = (
 	result: {
 		questionId,
 		score,
-		maxScore: 1,
 		state: status === 'graded' ? (score ? 'correct' : 'incorrect') : 'pending',
 		fields: []
 	},
@@ -77,7 +76,8 @@ describe('QuizSession', () => {
 		];
 		const session = new QuizSession(outputId, quiz, () => server, vi.fn());
 		const [basics, writing] = session.sheets;
-		expect(session.standing).toEqual({ earned: 1, possible: 3, finished: 1 });
+		// Every question of the quiz counts the same: one right of three.
+		expect(session.standing).toEqual({ score: 1 / 3, finished: 1 });
 		// The newest attempt is still open: it goes on at its first unchecked question.
 		expect(session.shownIn(basics)).toMatchObject({ ordinal: 2, current: true });
 		expect(session.stepOf(session.partSitting(basics))).toBe('q2');
@@ -132,7 +132,7 @@ describe('QuizSession', () => {
 		});
 		expect(session.finished(basics.part.questions, session.shown?.attempt)).toBe(true);
 		expect(session.nextStep('q2')).toBe('results');
-		expect(session.scoreOf(session.shown?.attempt)).toBe(1);
+		expect(session.scoreOf(basics.part.questions, session.shown?.attempt)).toBe(0.5);
 	});
 
 	it('goes on while a written answer is graded and offers it again when grading fails', async () => {
@@ -182,14 +182,14 @@ describe('QuizSession', () => {
 		const session = new QuizSession(outputId, quiz, () => [], refresh);
 		const [basics] = session.sheets;
 		session.setDraft(basics.part.questions[1], { value: '20' });
-		expect(basics.max).toBe(2);
+		expect(basics.part.questions).toHaveLength(2);
 		await session.deleteQuestion('q2');
 		expect(fetchMock.mock.calls[0]).toEqual([
 			`/api/outputs/${outputId}/questions/q2`,
 			expect.objectContaining({ method: 'DELETE' })
 		]);
 		expect(session.questions.map((question) => question.id)).toEqual(['q1', 'q3']);
-		expect(session.sheets[0].max).toBe(1);
+		expect(session.sheets[0].part.questions).toHaveLength(1);
 		expect(session.drafts).toEqual({});
 		expect(refresh).toHaveBeenCalledOnce();
 	});

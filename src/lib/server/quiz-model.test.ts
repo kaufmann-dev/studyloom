@@ -22,7 +22,7 @@ const ref = (locator: string) => ({ materialId, locator });
 const question = (id: string, body = 'Mark it: {{t}}'): Question => ({
 	id,
 	body,
-	fields: [{ id: 't', type: 'toggle', points: 1, correct: true, why: 'It belongs marked.' }],
+	fields: [{ id: 't', type: 'toggle', correct: true, why: 'It belongs marked.' }],
 	explanation: 'Because the sources say so.',
 	citations: [ref('page:1')]
 });

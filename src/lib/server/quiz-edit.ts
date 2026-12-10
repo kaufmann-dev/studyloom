@@ -98,8 +98,8 @@ export function askedTheSame(before: Question, after: Question) {
 
 /**
  * An answer graded again against the rewritten question. Closed fields follow the new solution at
- * once. A written field keeps its grade, at the field's new points, while its model answer and
- * rubric are the same; otherwise it is left pending for Claude to grade again.
+ * once. A written field keeps its grade while its model answer and rubric are the same; otherwise
+ * it is left pending for Claude to grade again.
  */
 export function regraded(
 	before: Question,
@@ -121,13 +121,7 @@ export function regraded(
 			kept.state === 'pending'
 		)
 			return grade;
-		const score = kept.max > 0 ? (kept.score / kept.max) * now.points : 0;
-		return {
-			...kept,
-			score: Math.round(score * 100) / 100,
-			max: now.points,
-			expected: now.modelAnswer
-		};
+		return { ...kept, expected: now.modelAnswer };
 	});
 	return summarise(after.id, fields);
 }

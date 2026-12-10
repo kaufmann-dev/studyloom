@@ -11,8 +11,7 @@ import {
 	index,
 	uniqueIndex,
 	check,
-	primaryKey,
-	real
+	primaryKey
 } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
@@ -494,8 +493,6 @@ export const answers = pgTable(
 		questionId: text('question_id').notNull(),
 		values: jsonb('values').$type<QuestionAnswer['values']>().notNull(),
 		result: jsonb('result').$type<Grade>().notNull(),
-		score: real('score').notNull(),
-		maxScore: real('max_score').notNull(),
 		status: text('status').$type<'graded' | 'grading' | 'failed'>().notNull(),
 		feedback: text('feedback').notNull().default(''),
 		createdAt: time('created_at')

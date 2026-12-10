@@ -14,7 +14,7 @@
 
 	type Choice = Extract<QuestionField, { options: unknown }>;
 
-	/** One answer field of the question form: its solution, notes and points, by its kind. */
+	/** One answer field of the question form: its solution and notes, by its kind. */
 	let {
 		editor,
 		index,
@@ -132,39 +132,17 @@
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 		<code class="bg-muted px-1.5 py-0.5 text-xs">{'{{' + field.id + '}}'}</code>
 		<span class="text-sm font-medium">{FIELD_KINDS[kindOf(field)]}</span>
-		<div class="ml-auto flex items-center gap-2">
-			<Form.Field
-				form={editor}
-				name={path('points')}
-				class="flex flex-wrap items-center gap-2 space-y-0"
-			>
-				<Form.Control>
-					{#snippet children({ props })}
-						<Form.Label class="font-normal">Points</Form.Label>
-						<Input
-							{...props}
-							type="number"
-							min="0.5"
-							max="10"
-							step="0.5"
-							class="h-8 w-20"
-							bind:value={() => field.points, (points) => change({ ...field, points })}
-						/>
-					{/snippet}
-				</Form.Control>
-				<Form.FieldErrors />
-			</Form.Field>
-			<Button
-				variant="ghost"
-				size="icon-sm"
-				aria-label={`Remove field ${field.id}`}
-				title={removable ? 'Remove field' : 'A question keeps at least one answer field'}
-				disabled={!removable}
-				onclick={onRemove}
-			>
-				<Trash2 />
-			</Button>
-		</div>
+		<Button
+			variant="ghost"
+			size="icon-sm"
+			class="ml-auto"
+			aria-label={`Remove field ${field.id}`}
+			title={removable ? 'Remove field' : 'A question keeps at least one answer field'}
+			disabled={!removable}
+			onclick={onRemove}
+		>
+			<Trash2 />
+		</Button>
 	</div>
 
 	{#if field.type === 'select'}

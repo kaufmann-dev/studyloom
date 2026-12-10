@@ -5,7 +5,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import { markLabel, type Mark, type QuizSession } from '#lib/study/quiz.svelte.js';
-	import { plural } from '#lib/ui.js';
+	import { percent, plural } from '#lib/ui.js';
 	import ConfirmDialog from './ConfirmDialog.svelte';
 	import QuizMark from './QuizMark.svelte';
 	import QuizQuestion from './QuizQuestion.svelte';
@@ -57,9 +57,7 @@
 						<span class="text-muted-foreground">· {session.sheetOf(question)?.heading}</span>
 					</span>
 					<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
-						{answer?.status === 'graded'
-							? `${answer.result.score} / ${answer.result.maxScore}`
-							: markLabel[mark]}
+						{answer?.status === 'graded' ? percent(answer.result.score) : markLabel[mark]}
 					</span>
 				</button>
 			</li>

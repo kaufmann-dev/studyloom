@@ -13,7 +13,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import { QuizSession, markLabel, type Mark, type Sheet } from '#lib/study/quiz.svelte.js';
-	import { dateLabel, plural } from '#lib/ui.js';
+	import { dateLabel, percent, plural } from '#lib/ui.js';
 	import LimitNotice from './LimitNotice.svelte';
 	import QuizAnswerSheet from './QuizAnswerSheet.svelte';
 	import QuizMark from './QuizMark.svelte';
@@ -91,7 +91,7 @@
 			)
 				? ' · Grading…'
 				: finished
-					? ` · ${session!.scoreOf(finished)} / ${item.max} points`
+					? ` · ${percent(session!.scoreOf(item.part.questions, finished))}`
 					: ''}
 		</span>
 	</button>
@@ -108,7 +108,7 @@
 		<div class="mb-6 space-y-4">
 			<p class="text-sm">
 				<span class="font-semibold">
-					Overall: {session.standing.earned} / {session.standing.possible} points
+					Overall: {percent(session.standing.score)}
 				</span>
 				<span class="text-muted-foreground">
 					· newest finished score of each part · {session.standing.finished} of {plural(
@@ -164,7 +164,7 @@
 								onclick={() => session.viewAttempt(sheet, item.id)}
 							>
 								{dateLabel(item.createdAt)} · {session.finished(questions, item)
-									? `${session.scoreOf(item)}/${sheet.max}`
+									? percent(session.scoreOf(questions, item))
 									: `${session.checkedCount(questions, item)} of ${questions.length} checked`}
 							</Button>
 						{/each}
@@ -217,9 +217,9 @@
 			{/if}
 		</ol>
 		<p class="text-sm text-muted-foreground tabular-nums">
-			{session.checkedCount(questions, attempt)} of {questions.length} checked · {session.scoreOf(
-				attempt
-			)} / {sheet.max} points{session.finished(questions, attempt) ? '' : ' so far'}
+			{session.checkedCount(questions, attempt)} of {questions.length} checked · {percent(
+				session.scoreOf(questions, attempt)
+			)}{session.finished(questions, attempt) ? '' : ' so far'}
 		</p>
 	</div>
 
@@ -242,7 +242,7 @@
 				>
 					<div>
 						<p class="text-lg font-semibold">
-							Part score: {session.scoreOf(attempt)} / {sheet.max}
+							Part score: {percent(session.scoreOf(questions, attempt))}
 						</p>
 						<p class="mt-1 text-sm text-muted-foreground">
 							{tally
@@ -288,7 +288,7 @@
 								<span class="min-w-0 flex-1">Question {index + 1}</span>
 								<span class="text-xs text-muted-foreground tabular-nums">
 									{answer?.status === 'graded'
-										? `${answer.result.score} / ${answer.result.maxScore}`
+										? percent(answer.result.score)
 										: markLabel[marks[index]]}
 								</span>
 							</button>

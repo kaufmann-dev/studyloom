@@ -14,7 +14,7 @@ const citation = { materialId: '6f1c2d3e-4a5b-4c6d-8e7f-0a1b2c3d4e5f', locator: 
 /** A question asking for one number. */
 const numberQuestion = (body: string, correct: number) => ({
 	body: `${body} {{n}}`,
-	fields: [{ id: 'n', type: 'number' as const, points: 1, correct, tolerance: 0, why: '' }],
+	fields: [{ id: 'n', type: 'number' as const, correct, tolerance: 0, why: '' }],
 	explanation: `It is ${correct}.`
 });
 const quiz = {
@@ -89,7 +89,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Editing quiz questions by hand'
 			// A changed solution regrades the answers given.
 			await edit('questions/c01p01q01', 'PUT', { question: numberQuestion('Rent?', 12) });
 			expect(await answersTo('c01p01q01')).toMatchObject([
-				{ status: 'graded', score: 1, result: { state: 'correct' } }
+				{ status: 'graded', result: { state: 'correct', score: 1 } }
 			]);
 			// A changed question discards them, and keeps its sources.
 			const reworded = await edit('questions/c01p01q02', 'PUT', {

@@ -252,19 +252,19 @@ export class LessonSession {
 			? section.questions.every((question) => this.answers[question.id])
 			: this.seen.includes(section.id);
 	}
-	/** Points earned and possible in a set of sections, counting open questions as zero. */
+	/**
+	 * How many questions a set of sections asks and how right their answers are, from 0 to 1: every
+	 * question counts the same, and open ones count as wrong.
+	 */
 	score(sections: LessonSection[]) {
 		const questions = sections.flatMap((section) => section.questions);
+		const earned = questions.reduce(
+			(sum, question) => sum + (this.answers[question.id]?.result.score ?? 0),
+			0
+		);
 		return {
-			earned: questions.reduce(
-				(sum, question) => sum + (this.answers[question.id]?.result.score ?? 0),
-				0
-			),
-			possible: questions.reduce(
-				(sum, question) =>
-					sum + question.fields.reduce((points, field) => points + field.points, 0),
-				0
-			)
+			questions: questions.length,
+			score: questions.length ? earned / questions.length : 0
 		};
 	}
 

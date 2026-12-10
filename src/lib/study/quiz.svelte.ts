@@ -14,22 +14,18 @@ import { waitForJob } from '../polling';
 import { api, errorText, limitOf } from '../ui';
 
 type Values = Record<string, FieldValue>;
-const tidy = (points: number) => Math.round(points * 100) / 100;
-const pointsOf = (question: Question) =>
-	question.fields.reduce((points, field) => points + field.points, 0);
 export const filled = (value: FieldValue | undefined) =>
 	value === true ||
 	(typeof value === 'string' && value.trim() !== '') ||
 	(Array.isArray(value) && value.length > 0);
 
-/** A part with where it sits in the quiz and what it is worth. */
+/** A part with where it sits in the quiz. */
 export interface Sheet {
 	part: QuizPart;
 	chapter: number;
 	/** Its name in the list of parts, and above its questions. */
 	label: string;
 	heading: string;
-	max: number;
 }
 /** What is on screen: the attempt a part shows, or the practice's current round. */
 export interface Sitting {
@@ -78,7 +74,7 @@ export class QuizSession {
 	readonly outputId: string;
 	/** The quiz as opened, or as the last edit on its answer sheet left it; polls never touch it. */
 	quiz: Quiz;
-	/** Every part with where it sits in the quiz and what it is worth. */
+	/** Every part with where it sits in the quiz. */
 	sheets = $derived.by(() =>
 		this.quiz.chapters.flatMap((chapter, c) =>
 			chapter.parts.map((part, p): Sheet => {
@@ -89,8 +85,7 @@ export class QuizSession {
 					label: divided ? `Part ${p + 1} · ${part.title}` : `${c + 1}. ${chapter.title}`,
 					heading: divided
 						? `${c + 1}. ${chapter.title} · Part ${p + 1}: ${part.title}`
-						: `${c + 1}. ${chapter.title}`,
-					max: tidy(part.questions.reduce((sum, question) => sum + pointsOf(question), 0))
+						: `${c + 1}. ${chapter.title}`
 				};
 			})
 		)
@@ -247,14 +242,19 @@ export class QuizSession {
 			return mark === 'correct' || mark === 'partial' || mark === 'incorrect';
 		});
 	}
-	/** Points earned in an attempt, counting questions not graded yet as zero. */
-	scoreOf(attempt: QuizAttempt | undefined) {
-		return tidy(
-			(attempt?.answers ?? []).reduce(
-				(sum, answer) => sum + (answer.status === 'graded' ? answer.result.score : 0),
-				0
-			)
-		);
+	/** The scores of an attempt's answers to these questions, adding up those not graded as zero. */
+	#earned(questions: Question[], attempt: QuizAttempt | undefined) {
+		return questions.reduce((sum, question) => {
+			const answer = this.answerIn(attempt, question.id);
+			return sum + (answer?.status === 'graded' ? answer.result.score : 0);
+		}, 0);
+	}
+	/**
+	 * How right an attempt is, from 0 to 1: every question counts the same, and those not graded
+	 * yet count as wrong.
+	 */
+	scoreOf(questions: Question[], attempt: QuizAttempt | undefined) {
+		return questions.length ? this.#earned(questions, attempt) / questions.length : 0;
 	}
 	/** The part's newest finished attempt, which is what its standing is. */
 	newestFinished(sheet: Sheet) {
@@ -265,15 +265,19 @@ export class QuizSession {
 			attempt.answers.some((answer) => answer.status === 'grading')
 		);
 	}
+	/**
+	 * How right the whole quiz is from the newest finished attempt of each part, from 0 to 1: every
+	 * question counts the same, and those of parts not finished yet count as wrong.
+	 */
 	standing = $derived.by(() => {
-		const scored = this.sheets.flatMap((sheet) => {
+		const finished = this.sheets.flatMap((sheet) => {
 			const attempt = this.newestFinished(sheet);
-			return attempt ? [this.scoreOf(attempt)] : [];
+			return attempt ? [this.#earned(sheet.part.questions, attempt)] : [];
 		});
+		const earned = finished.reduce((sum, score) => sum + score, 0);
 		return {
-			earned: tidy(scored.reduce((sum, score) => sum + score, 0)),
-			possible: tidy(this.sheets.reduce((sum, sheet) => sum + sheet.max, 0)),
-			finished: scored.length
+			score: this.questions.length ? earned / this.questions.length : 0,
+			finished: finished.length
 		};
 	});
 

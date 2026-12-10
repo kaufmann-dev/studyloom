@@ -711,7 +711,7 @@ export async function gradeEssays(
 				return {
 					...field,
 					state: score === 1 ? 'correct' : score ? 'partial' : 'incorrect',
-					score: score * field.max,
+					score,
 					feedback
 				};
 			})
@@ -755,7 +755,7 @@ async function gradeAnswer(run: GenerationRun) {
 	await completeJob(job, async (tx) => {
 		await tx
 			.update(t.answers)
-			.set({ result, score: result.score, status: 'graded', feedback })
+			.set({ result, status: 'graded', feedback })
 			.where(eq(t.answers.id, answer.id));
 	});
 }

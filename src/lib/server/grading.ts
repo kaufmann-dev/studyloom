@@ -73,12 +73,10 @@ export function gradeField(
 	value: FieldValue | undefined,
 	body = ''
 ): FieldGrade {
-	const max = field.points;
 	const grade = (share: number): FieldGrade => ({
 		fieldId: field.id,
 		state: share >= 1 ? 'correct' : share > 0 ? 'partial' : 'incorrect',
-		score: Math.round(share * max * 100) / 100,
-		max,
+		score: share,
 		expected: expectedAnswer(field, body)
 	});
 	switch (field.type) {
@@ -108,19 +106,22 @@ export function gradeField(
 		}
 		case 'essay':
 			return typeof value === 'string' && value.trim()
-				? { fieldId: field.id, state: 'pending', score: 0, max, expected: field.modelAnswer }
+				? { fieldId: field.id, state: 'pending', score: 0, expected: field.modelAnswer }
 				: grade(0);
 	}
 }
 
-/** The overall state of a question from the grades of its fields. */
+/**
+ * The overall state of a question from the grades of its fields, each of which counts the same:
+ * the question's score is the mean of theirs.
+ */
 export function summarise(questionId: string, fields: FieldGrade[]): Grade {
-	const score = fields.reduce((sum, field) => sum + field.score, 0);
-	const maxScore = fields.reduce((sum, field) => sum + field.max, 0);
+	const score = fields.length
+		? fields.reduce((sum, field) => sum + field.score, 0) / fields.length
+		: 0;
 	return {
 		questionId,
-		score: Math.round(score * 100) / 100,
-		maxScore,
+		score,
 		state: fields.some((field) => field.state === 'pending')
 			? 'pending'
 			: fields.every((field) => field.state === 'correct')

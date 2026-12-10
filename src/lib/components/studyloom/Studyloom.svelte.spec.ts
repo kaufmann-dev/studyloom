@@ -520,14 +520,12 @@ describe('Quiz attempt', () => {
 		result: {
 			questionId,
 			score,
-			maxScore: 1,
 			state: score ? 'correct' : 'incorrect',
 			fields: [
 				{
 					fieldId: 'value',
 					state: score ? 'correct' : 'incorrect',
 					score,
-					max: 1,
 					expected: '25'
 				}
 			]
@@ -557,13 +555,13 @@ describe('Quiz attempt', () => {
 			materials: [],
 			onRefresh: vi.fn()
 		});
-		await expect.element(page.getByText('Overall: 1 / 3 points', { exact: false })).toBeVisible();
+		await expect.element(page.getByText('Overall: 33%', { exact: false })).toBeVisible();
 		const parts = page.getByRole('navigation', { name: 'Quiz parts' });
 		await expect
-			.element(parts.getByRole('button', { name: /Part 1 · Cost types.*0 \/ 1 points/ }))
+			.element(parts.getByRole('button', { name: /Part 1 · Cost types.* · 0%/ }))
 			.toBeVisible();
 		// A finished part opens on its results.
-		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
+		await expect.element(page.getByText('Part score: 100%')).toBeVisible();
 	});
 
 	it('checks one question at a time and starts the attempt with the first check', async () => {
@@ -611,7 +609,7 @@ describe('Quiz attempt', () => {
 			.element(page.getByRole('button', { name: 'Explain answer' }))
 			.not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'See results' }).click();
-		await expect.element(page.getByText('Part score: 1 / 1')).toBeVisible();
+		await expect.element(page.getByText('Part score: 100%')).toBeVisible();
 	});
 
 	it('explains a question before it is checked and leaves it open to answer', async () => {
@@ -747,7 +745,6 @@ describe('Quiz attempt', () => {
 					id: 'f1',
 					type: 'select',
 					display: 'radio',
-					points: 1,
 					options: [
 						{ id: 'o1', text: 'Piece wages', why: '' },
 						{ id: 'o2', text: 'Rent', why: '' }
@@ -842,7 +839,6 @@ describe('Question card', () => {
 			{
 				id: 'rate',
 				type: 'number' as const,
-				points: 1,
 				correct: 25,
 				tolerance: 0,
 				unit: '%',
@@ -852,7 +848,6 @@ describe('Question card', () => {
 				id,
 				type: 'select' as const,
 				display: 'dropdown' as const,
-				points: 1,
 				options: [
 					{ id: 'k', text: 'Kunden', why: '' },
 					{ id: 'm', text: 'Mitarbeitende', why: '' }
@@ -884,13 +879,11 @@ describe('Question card', () => {
 		const grade = {
 			questionId: 'q1',
 			score: 0,
-			maxScore: 3,
 			state: 'incorrect' as const,
 			fields: ['rate', 'sales', 'work'].map((fieldId) => ({
 				fieldId,
 				state: 'incorrect' as const,
 				score: 0,
-				max: 1,
 				expected: ''
 			}))
 		};

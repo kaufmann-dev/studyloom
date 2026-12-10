@@ -274,6 +274,20 @@
       "when": 1796567754194,
       "tag": "0038_quiz_practice",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796930260119,
+      "tag": "0039_question_scores",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796930284033,
+      "tag": "0040_drop_answer_scores",
+      "breakpoints": true
     }
   ]
 }

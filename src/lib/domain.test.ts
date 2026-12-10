@@ -44,7 +44,6 @@ const levels = ['normativ', 'strategisch', 'operativ', 'dispositiv'];
 const dropdown = (id: string): Extract<QuestionField, { type: 'select' }> => ({
 	id,
 	type: 'select',
-	points: 1,
 	display: 'dropdown',
 	options: levels.map((text, i) => ({ id: `o${i}`, text, why: '' })),
 	correct: 'o0',
@@ -56,7 +55,7 @@ const texts = (field: QuestionField) =>
 		: [];
 
 it('orders the options of a question by its seed, the same in every row', () => {
-	const typed: QuestionField = { id: 'note', type: 'text', points: 1, accepted: ['x'], why: '' };
+	const typed: QuestionField = { id: 'note', type: 'text', accepted: ['x'], why: '' };
 	const question = {
 		fields: [
 			dropdown('a'),
@@ -89,8 +88,8 @@ const choice = (
 		why: `${option.toUpperCase()} explained.`
 	}));
 	return type === 'multiselect'
-		? { id, type, points: 1, options, correct }
-		: { id, type: 'select', display: 'radio', points: 1, options, correct: correct[0], why: '' };
+		? { id, type, options, correct }
+		: { id, type: 'select', display: 'radio', options, correct: correct[0], why: '' };
 };
 
 it('finds the options of a choice list that were judged wrong', () => {
@@ -109,11 +108,11 @@ it('finds the options of a choice list that were judged wrong', () => {
 
 it('notes only the mistakes of an answer, in the order of the question', () => {
 	const fields: QuestionField[] = [
-		{ id: 'cell', type: 'toggle', points: 1, correct: true, why: 'The cell belongs marked.' },
-		{ id: 'term', type: 'text', points: 1, accepted: ['Liquidity'], why: 'The term is liquidity.' },
-		{ id: 'rate', type: 'number', points: 1, correct: 25, tolerance: 0, why: 'Divide by four.' },
-		{ id: 'blank', type: 'number', points: 1, correct: 2, tolerance: 0, why: '' },
-		{ id: 'essay', type: 'essay', points: 1, modelAnswer: 'Because.', rubric: '' },
+		{ id: 'cell', type: 'toggle', correct: true, why: 'The cell belongs marked.' },
+		{ id: 'term', type: 'text', accepted: ['Liquidity'], why: 'The term is liquidity.' },
+		{ id: 'rate', type: 'number', correct: 25, tolerance: 0, why: 'Divide by four.' },
+		{ id: 'blank', type: 'number', correct: 2, tolerance: 0, why: '' },
+		{ id: 'essay', type: 'essay', modelAnswer: 'Because.', rubric: '' },
 		dropdown('row'),
 		choice('many', 'multiselect', ['a', 'b']),
 		choice('one', 'radio', ['b'])
@@ -125,7 +124,6 @@ it('notes only the mistakes of an answer, in the order of the question', () => {
 			fieldId,
 			state,
 			score: 0,
-			max: 1,
 			expected: ''
 		}))
 	});
@@ -185,7 +183,6 @@ it("shows a number field's unit only where the text does not already say it", ()
 	const field: QuestionField = {
 		id: 'v',
 		type: 'number',
-		points: 1,
 		correct: 65000,
 		tolerance: 0,
 		unit: 'Euro',

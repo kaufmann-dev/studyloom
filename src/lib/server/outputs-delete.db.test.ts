@@ -57,7 +57,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Deleting a study tool', () => {
 													{
 														id: 'why',
 														type: 'essay',
-														points: 1,
 														modelAnswer: 'Because.',
 														rubric: ''
 													}

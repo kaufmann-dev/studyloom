@@ -370,7 +370,6 @@ export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 };
 /** Field and option ids are written by the model and used as keys, so they stay simple. */
 const fieldId = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/, 'Use a short lowercase id.');
-const points = z.number().min(0.5).max(10).default(1);
 /**
  * A note on one decision a learner can get wrong: what is right and why, in plain text that reads
  * well aloud. It is shown, and in a lesson said, only when the learner gets that decision wrong.
@@ -393,7 +392,6 @@ export const fieldSchema = z.discriminatedUnion('type', [
 	z.object({
 		id: fieldId,
 		type: z.literal('select'),
-		points,
 		display: z.enum(['dropdown', 'radio']),
 		options: z.array(optionSchema).min(2, 'Give at least two options.').max(12),
 		correct: fieldId,
@@ -404,17 +402,15 @@ export const fieldSchema = z.discriminatedUnion('type', [
 	z.object({
 		id: fieldId,
 		type: z.literal('multiselect'),
-		points,
 		options: z.array(optionSchema).min(2, 'Give at least two options.').max(30),
 		correct: z.array(fieldId).max(30)
 	}),
 	/** One cell that is marked or left empty. */
-	z.object({ id: fieldId, type: z.literal('toggle'), points, correct: z.boolean(), why }),
+	z.object({ id: fieldId, type: z.literal('toggle'), correct: z.boolean(), why }),
 	/** A word or short phrase; compared without case and outer spaces. */
 	z.object({
 		id: fieldId,
 		type: z.literal('text'),
-		points,
 		accepted: z
 			.array(z.string().min(1).max(300))
 			.min(1, 'Give at least one accepted answer.')
@@ -424,7 +420,6 @@ export const fieldSchema = z.discriminatedUnion('type', [
 	z.object({
 		id: fieldId,
 		type: z.literal('number'),
-		points,
 		correct: z.number('Enter the right number.'),
 		tolerance: z.number().min(0).default(0),
 		unit: z.string().max(40).optional(),
@@ -434,7 +429,6 @@ export const fieldSchema = z.discriminatedUnion('type', [
 	z.object({
 		id: fieldId,
 		type: z.literal('essay'),
-		points,
 		modelAnswer: z.string().min(1, 'Write a model answer.').max(6000),
 		rubric: z.string().max(6000)
 	})
@@ -1335,17 +1329,18 @@ export interface Answer {
 export interface FieldGrade {
 	fieldId: string;
 	state: 'correct' | 'partial' | 'incorrect' | 'pending';
+	/** How right the field is, from 0 to 1. */
 	score: number;
-	max: number;
 	/** The right answer in words, for display. */
 	expected: string;
 	/** Claude's comment on a written answer. */
 	feedback?: string;
 }
+/** How one answer was graded. Every question counts the same, whatever its fields. */
 export interface Grade {
 	questionId: string;
+	/** How right the question is, from 0 to 1: the mean of its fields' scores. */
 	score: number;
-	maxScore: number;
 	state: FieldGrade['state'];
 	fields: FieldGrade[];
 }

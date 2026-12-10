@@ -14,6 +14,7 @@
 		shuffleOptions
 	} from '#lib/domain.js';
 	import { renderMarkdown } from '#lib/markdown.js';
+	import { percent } from '#lib/ui.js';
 	import Citations from './Citations.svelte';
 	import FieldInput from './FieldInput.svelte';
 	import Markdown from './Markdown.svelte';
@@ -178,11 +179,10 @@
 							<span class="text-warning">
 								{grade.state === 'partial' ? 'Partly right' : 'Not quite'}
 							</span>
+							{#if grade.state === 'partial'}
+								<span class="font-normal text-muted-foreground">· {percent(grade.score)}</span>
+							{/if}
 						{/if}
-						<span class="font-normal text-muted-foreground">
-							· {grade.score} / {grade.maxScore}
-							{grade.maxScore === 1 ? 'point' : 'points'}
-						</span>
 					{/if}
 				</p>
 				{#if fieldNotes.length}
