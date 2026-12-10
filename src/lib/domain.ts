@@ -371,8 +371,9 @@ export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 /** Field and option ids are written by the model and used as keys, so they stay simple. */
 const fieldId = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/, 'Use a short lowercase id.');
 /**
- * A note on one decision a learner can get wrong: what is right and why, in plain text that reads
- * well aloud. It is shown, and in a lesson said, only when the learner gets that decision wrong.
+ * A note on one decision a learner can get wrong: what is true about its matter and why, in plain
+ * text that makes sense on its own, read or heard, without the question or its options. It is
+ * shown, and in a lesson said, only when the learner gets that decision wrong.
  */
 const why = z.string().max(600).default('');
 const optionSchema = z.object({
