@@ -35,12 +35,14 @@ describe('optionList', () => {
 		const options = {
 			questionSource: 'modeled',
 			baseQuizId: base.id,
+			perBaseQuestion: 2,
 			sourceFigures: true
 		} as const;
 		expect(show({ kind: 'quiz', options })).toEqual([
 			'Model: Opus',
 			'Questions: New questions modeled on a quiz',
 			'Base quiz: Sample exam',
+			'Per base question: 2 questions',
 			'Figures from your sources: Used'
 		]);
 		const [, , linked] = optionList(

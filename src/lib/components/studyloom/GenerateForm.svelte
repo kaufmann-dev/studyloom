@@ -69,6 +69,7 @@
 		questionStyles: true,
 		questionSource: true,
 		baseQuizId: true,
+		perBaseQuestion: true,
 		sourceFigures: true,
 		exerciseSets: true,
 		voiceId: true,
@@ -86,6 +87,7 @@
 				questionStyles: [...QUESTION_STYLE_NAMES],
 				questionSource: untrack(() => (baseQuizId ? 'modeled' : 'both')),
 				baseQuizId: untrack(() => baseQuizId ?? ''),
+				perBaseQuestion: 1,
 				sourceFigures: true,
 				exerciseSets: [],
 				voiceId: '',
@@ -202,6 +204,7 @@
 					...$form,
 					questionSource,
 					baseQuizId: modeled && baseQuiz ? baseQuiz.id : '',
+					perBaseQuestion: modeled ? $form.perBaseQuestion : 1,
 					exerciseSets: asksExercises ? chosenSets : [],
 					modelId: availableModel(models, $form.modelId),
 					voiceId,
@@ -308,6 +311,29 @@
 					</Button>
 				</Form.Description>
 			{/if}
+			<Form.FieldErrors />
+		</Form.Field>
+		<Form.Field form={editor} name="perBaseQuestion">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Questions per base question</Form.Label>
+					<NativeSelect.Root
+						{...props}
+						class="w-full"
+						bind:value={
+							() => String($form.perBaseQuestion), (next) => ($form.perBaseQuestion = Number(next))
+						}
+						disabled={busy}
+					>
+						<NativeSelect.Option value="1">1 · As many as the base quiz</NativeSelect.Option>
+						<NativeSelect.Option value="2">2 · Twice as many</NativeSelect.Option>
+						<NativeSelect.Option value="3">3 · Three times as many</NativeSelect.Option>
+					</NativeSelect.Root>
+				{/snippet}
+			</Form.Control>
+			<Form.Description>
+				Questions on the same base question follow one another, each asking something else.
+			</Form.Description>
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}

@@ -835,8 +835,8 @@ const twoDigits = (value: number) => String(value + 1).padStart(2, '0');
 /**
  * A quiz is written a few sections at a time along an outline of the sources, and handed in part
  * by part. The outline and every finished batch are kept in the output's plan, so a retry never
- * writes a batch twice. A quiz modeled on another takes its outline from the base quiz and asks a
- * new counterpart of each base question.
+ * writes a batch twice. A quiz modeled on another takes its outline from the base quiz and asks,
+ * for each base question, clearly different questions on its topic area.
  */
 async function createQuiz(run: GenerationRun) {
 	const { job, snapshot } = run;
@@ -846,14 +846,17 @@ async function createQuiz(run: GenerationRun) {
 	// Exam practice: every exercise of the sources and nothing else, whatever the coverage.
 	const exercisesOnly = questionSource === 'sources';
 	const base = questionSource === 'modeled' ? quizBaseSchema.parse(job.payload.base) : null;
-	// A modeled quiz asks each base question in its own format, whatever kind that is.
+	const perBaseQuestion = base
+		? z.number().int().min(1).max(3).parse(job.payload.perBaseQuestion)
+		: 1;
+	// A modeled quiz builds its questions like the base questions, whatever kind they are.
 	const styles = base ? [...QUESTION_STYLE_NAMES] : questionStylesOf(job);
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
 	const asked = exercisesOnly
 		? 'For each section write the questions for every exercise assigned to it and nothing else, in the order of the sections.'
 		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
 	const task = base
-		? baseTask(hasFigures, base.earlier.length > 0)
+		? baseTask(hasFigures, base.earlier.length > 0, perBaseQuestion)
 		: `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${PART_TEXT} ${asked}
 ${questionRules(styles, hasFigures, 'whole')}`;
 	const staged = stagedRun(run);
@@ -879,8 +882,10 @@ ${questionRules(styles, hasFigures, 'whole')}`;
 				exercises,
 				exercisesOnly,
 				// An exercise with several tasks may become several questions; a modeled section
-				// asks one counterpart.
-				max: base ? batch.sections.length * 3 : batch.sections.length * 12 + exercises.length * 2
+				// asks its questions per base question.
+				max: base
+					? batch.sections.length * 3 * perBaseQuestion
+					: batch.sections.length * 12 + exercises.length * 2
 			});
 		},
 		// Every exercise is asked at comprehensive coverage and in exam practice; those left out
@@ -931,7 +936,7 @@ ${questionRules(styles, hasFigures, 'whole')}`;
 		// Coverage and question types decide nothing when only the sources' exercises are asked or
 		// the quiz follows a base quiz.
 		options: base
-			? { ...sourceUse, baseQuizId: base.quizId }
+			? { ...sourceUse, baseQuizId: base.quizId, perBaseQuestion }
 			: exercisesOnly
 				? sourceUse
 				: { coverage, questionStyles: styles, ...sourceUse },

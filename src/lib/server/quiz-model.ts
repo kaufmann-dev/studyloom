@@ -20,9 +20,10 @@ import {
 	type SourceRef
 } from './outline';
 
-// A quiz modeled on another keeps the base quiz's chapters and parts and asks a new counterpart of
-// each base question: the same format, topic and difficulty, written afresh from the sources. The
-// base quiz is frozen into the job when it is queued, so a retry never depends on it still existing.
+// A quiz modeled on another keeps the base quiz's chapters and parts and asks, for each base
+// question, one to three clearly different questions on the same topic area, built similarly and
+// as hard, written afresh from the sources. The base quiz is frozen into the job when it is queued,
+// so a retry never depends on it still existing.
 
 /** A question of the base quiz as Claude reads it: never one of the sources' exercises itself. */
 const baseQuestionSchema = questionDraftSchema
@@ -148,12 +149,12 @@ export function baseOutline(base: QuizBase, match: BaseMatch, snapshot: Snapshot
 }
 
 /**
- * Has Claude name the chunks that teach each question of base.json, which the job has written to
- * its workspace, and builds the new quiz's outline from them.
+ * Has Claude name the chunks that teach the topic area of each question of base.json, which the
+ * job has written to its workspace, and builds the new quiz's outline from them.
  */
 export async function matchBase(ask: Ask, base: QuizBase, snapshot: Snapshot) {
 	const task =
-		'base.json holds the quiz a new quiz is modeled on, chapter by chapter and part by part. For every question of base.json, by its id, name the chunks of sources.json that teach what it asks, as materialId and locator pairs (its citations may help where they still exist), and give its topic: what it asks, in a few plain words in the language of the sources. The new quiz asks a counterpart of each question from these chunks. Leave locators empty only when the selected sources do not teach what a question asks; it then gets no counterpart. Use run_command with Python to list the ids of base.json and the locators of sources.json instead of typing them from memory.';
+		'base.json holds the quiz a new quiz is modeled on, chapter by chapter and part by part. The new quiz asks other questions on the same topic areas. For every question of base.json, by its id, name the chunks of sources.json that teach its topic area, as materialId and locator pairs: everything a different question on that area could draw on, usually the whole subsection, not only what the question itself asks (its citations may help where they still exist). Give its topic area in a few plain words in the language of the sources. Leave locators empty only when the selected sources do not teach that area at all; the question then gets no successor. Use run_command with Python to list the ids of base.json and the locators of sources.json instead of typing them from memory.';
 	const match = await checked(
 		(feedback) => ask(task + feedback, baseMatchSchema),
 		(result) => void baseOutline(base, result, snapshot)
@@ -181,11 +182,15 @@ export function basePartData(base: QuizBase, outline: Outline, batch: SectionBat
 	};
 }
 
-/** The task of each batch of a modeled quiz. */
-export const baseTask = (hasFigures: boolean, hasEarlier: boolean) =>
-	`Write the questions of a new quiz modeled on another one, for the sections of part.json, in the language of the sources. Each section stands for one question of the base quiz, given in baseQuestions under the section's number, and names the chunks that teach what it asks. ${PART_TEXT} For each section write one question that someone who mastered its base question could solve too: the same format, with the same kinds of fields laid out the same way, the same topic and skill and the same difficulty, but a new case, new figures and new wording, never a paraphrase of the base question or of an exercise of the sources. Take what is right from the section's chunks rather than from the base question, and cite them.${
+/** The task of each batch of a modeled quiz, which asks `perBaseQuestion` questions per section. */
+export const baseTask = (hasFigures: boolean, hasEarlier: boolean, perBaseQuestion: number) =>
+	`Write the questions of a new quiz modeled on another one, for the sections of part.json, in the language of the sources. Each section stands for one question of the base quiz, given in baseQuestions under the section's number, and names the chunks that teach its topic area. ${PART_TEXT} For each section write ${
+		perBaseQuestion === 1 ? 'one question' : `${perBaseQuestion} questions, one after another,`
+	} on the same topic area that clearly differ from the base question: ask another aspect, concept, case or step that the chunks teach, never the same question with other values, names or wording. Build each similarly, with similar kinds of fields in a similar layout, and make it as hard as the base question. Parts of the base question, such as its setting or one of its steps, may return as long as the question as a whole asks something else.${
+		perBaseQuestion > 1 ? ' The questions of a section also differ clearly from one another.' : ''
+	} Take what is right from the section's chunks rather than from the base question, and cite them.${
 		hasEarlier
-			? ' earlier in part.json holds questions that quizzes modeled on the same base quiz already asked in this part: choose cases, figures and wording that differ from those as well.'
+			? ' earlier in part.json holds questions that quizzes modeled on the same base quiz already asked in this part: ask other things than those as well.'
 			: ''
 	} Leave sourceExercise unset.
 ${questionRules(QUESTION_STYLE_NAMES, hasFigures, 'whole')}`;

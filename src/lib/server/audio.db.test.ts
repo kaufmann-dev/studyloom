@@ -681,7 +681,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			const { output } = await (await callApi(`/api/outputs/${first.jobId}`)).json();
 			expect(output).toMatchObject({
 				title: 'Sample exam (2)',
-				options: { questionSource: 'modeled', baseQuizId: base.id, sourceFigures: true }
+				options: {
+					questionSource: 'modeled',
+					baseQuizId: base.id,
+					perBaseQuestion: 1,
+					sourceFigures: true
+				}
 			});
 			expect(output.quiz.chapters).toMatchObject([
 				{
@@ -693,17 +698,24 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 				}
 			]);
 
-			// The next one is numbered on and told what the first asked in each part.
+			// The next one, with two questions per base question, is numbered on and told what the
+			// first asked in each part.
 			parts.length = 0;
 			variant(3);
-			const second = await (await model({})).json();
+			const second = await (await model({ perBaseQuestion: 2 })).json();
 			await waitFor(second.jobId, 'succeeded');
+			const batches = vi.mocked(claudeRun).mock.calls.slice(1);
+			expect(batches).toHaveLength(2);
+			for (const [call] of batches) expect(call.prompt).toContain('write 2 questions');
 			expect(parts.map((part) => part.earlier)).toEqual([
 				['Variant 2 of c01p01q01: {{value}}'],
 				['Variant 2 of c01p02q01: {{value}}']
 			]);
 			const next = await (await callApi(`/api/outputs/${second.jobId}`)).json();
-			expect(next.output.title).toBe('Sample exam (3)');
+			expect(next.output).toMatchObject({
+				title: 'Sample exam (3)',
+				options: { perBaseQuestion: 2 }
+			});
 		}));
 });
 

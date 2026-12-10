@@ -394,15 +394,24 @@ describe('Quiz form', () => {
 			onCreated: () => {}
 		});
 		await expect.element(page.getByLabelText('Coverage')).toBeInTheDocument();
+		await expect
+			.element(page.getByLabelText('Questions per base question'))
+			.not.toBeInTheDocument();
 		await page.getByLabelText('Questions').selectOptions('modeled');
 		await expect.element(page.getByLabelText('Base quiz')).toHaveValue(base.id);
 		await expect.element(page.getByLabelText('Coverage')).not.toBeInTheDocument();
 		await expect.element(page.getByText('Question types')).not.toBeInTheDocument();
 		await page.getByRole('button', { name: 'Select its sources' }).click();
 		expect(onSelectSources).toHaveBeenCalledWith(base.materialIds);
+		await expect.element(page.getByLabelText('Questions per base question')).toHaveValue('1');
+		await page.getByLabelText('Questions per base question').selectOptions('2');
 		await page.getByRole('button', { name: 'Create quiz' }).click();
 		await expect.element(page.getByRole('alert')).toHaveTextContent('Stop here');
-		expect(bodies[0]).toMatchObject({ questionSource: 'modeled', baseQuizId: base.id });
+		expect(bodies[0]).toMatchObject({
+			questionSource: 'modeled',
+			baseQuizId: base.id,
+			perBaseQuestion: 2
+		});
 	});
 	it('starts modeled on the quiz it was opened from', async () => {
 		render(GenerateForm, {

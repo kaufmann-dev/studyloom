@@ -169,7 +169,17 @@ describe('base quizzes', () => {
 		});
 	});
 	it('mention earlier quizzes only when there are some', () => {
-		expect(baseTask(false, true)).toContain('earlier in part.json');
-		expect(baseTask(false, false)).not.toContain('earlier in part.json');
+		expect(baseTask(false, true, 1)).toContain('earlier in part.json');
+		expect(baseTask(false, false, 1)).not.toContain('earlier in part.json');
+	});
+	it('ask other questions on the topic area, as many per base question as chosen', () => {
+		const one = baseTask(false, false, 1);
+		const three = baseTask(false, false, 3);
+		for (const task of [one, three])
+			expect(task).toContain('on the same topic area that clearly differ from the base question');
+		expect(one).toContain('For each section write one question on');
+		expect(one).not.toContain('differ clearly from one another');
+		expect(three).toContain('For each section write 3 questions, one after another, on');
+		expect(three).toContain('The questions of a section also differ clearly from one another.');
 	});
 });

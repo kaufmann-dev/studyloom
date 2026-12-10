@@ -68,8 +68,15 @@ export function optionList(
 	outputs: Pick<OutputSummary, 'id' | 'title'>[]
 ): { label: string; value: string; outputId?: string }[] {
 	const { kind, audio, study, lesson } = output;
-	const { coverage, questionStyles, questionSource, sourceFigures, exerciseSets, baseQuizId } =
-		output.options;
+	const {
+		coverage,
+		questionStyles,
+		questionSource,
+		sourceFigures,
+		exerciseSets,
+		baseQuizId,
+		perBaseQuestion
+	} = output.options;
 	const baseQuiz = outputs.find((item) => item.id === baseQuizId);
 	const figures = {
 		label: 'Figures from your sources',
@@ -87,6 +94,13 @@ export function optionList(
 			label: 'Base quiz',
 			value: baseQuizId && (baseQuiz?.title ?? 'Deleted'),
 			outputId: baseQuiz?.id
+		},
+		{
+			label: 'Per base question',
+			value:
+				perBaseQuestion === undefined
+					? undefined
+					: `${perBaseQuestion} question${perBaseQuestion === 1 ? '' : 's'}`
 		},
 		{ label: 'Exercise sets', value: exerciseSets?.join(', ') },
 		{ label: 'Coverage', value: coverage && COVERAGES[coverage].label },

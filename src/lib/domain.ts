@@ -350,7 +350,7 @@ export const QUESTION_SOURCES = {
 	},
 	modeled: {
 		label: 'New questions modeled on a quiz',
-		hint: 'Every question of the quiz you choose gets a new counterpart of the same kind, topic and difficulty, written from your sources: another mock exam in the same structure.'
+		hint: 'For every question of the quiz you choose, a clearly different question on the same topic area, built similarly and as hard, written from your sources: another mock exam in the same structure.'
 	}
 } as const;
 export type QuestionSource = keyof typeof QUESTION_SOURCES;
@@ -784,6 +784,8 @@ export const generationInput = z.object({
 	questionSource: z.enum(QUESTION_SOURCE_NAMES).default('both'),
 	/** Quizzes modeled on another quiz: that quiz. */
 	baseQuizId: idSchema.or(z.literal('')).default(''),
+	/** Quizzes modeled on another quiz: the new questions written for each base question. */
+	perBaseQuestion: z.number().int().min(1).max(3).default(1),
 	/** Quizzes and lessons: show the sources' figures. */
 	sourceFigures: z.boolean().default(true),
 	/** Quizzes and lessons that ask the sources' exercises: the sets they are taken from. */
@@ -1281,6 +1283,8 @@ export interface OutputOptions {
 	exerciseSets?: string[];
 	/** Quizzes modeled on another quiz: its id (it may have been deleted since). */
 	baseQuizId?: string;
+	/** Quizzes modeled on another quiz: the questions written for each base question. */
+	perBaseQuestion?: number;
 }
 export interface StudyOutput {
 	id: string;
