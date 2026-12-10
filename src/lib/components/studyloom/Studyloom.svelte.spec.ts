@@ -343,6 +343,9 @@ describe('Audio summary form', () => {
 					description: 'Most capable for complex work'
 				}
 			],
+			quizzes: [],
+			available: ['material-1'],
+			onSelectSources: () => {},
 			onCreated: () => {}
 		});
 		await expect.element(page.getByLabelText('Narrator voice')).toHaveValue('voice1');
@@ -357,6 +360,68 @@ describe('Audio summary form', () => {
 			learnerVoiceId: 'voice2',
 			speechModelId: 'm1'
 		});
+	});
+});
+
+describe('Quiz form', () => {
+	const base = {
+		id: '22222222-2222-4222-8222-222222222222',
+		projectId: 'project-1',
+		kind: 'quiz' as const,
+		title: 'Sample exam',
+		materialIds: ['material-1', 'material-2'],
+		createdAt: '2026-11-22T08:00:00Z'
+	};
+	it('models a quiz on another, without coverage or question types, from its sources', async () => {
+		const bodies: unknown[] = [];
+		vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+			if (String(input).endsWith('/generate')) {
+				bodies.push(JSON.parse(String(init?.body)));
+				return response({ message: 'Stop here' }, 503);
+			}
+			return response({});
+		});
+		const onSelectSources = vi.fn();
+		render(GenerateForm, {
+			projectId: 'project-1',
+			kind: 'quiz',
+			materialIds: ['material-1'],
+			exerciseSets: [],
+			models: [{ modelId: 'opus', displayLabel: 'Opus', description: '' }],
+			quizzes: [base],
+			available: ['material-1', 'material-2'],
+			onSelectSources,
+			onCreated: () => {}
+		});
+		await expect.element(page.getByLabelText('Coverage')).toBeInTheDocument();
+		await page.getByLabelText('Questions').selectOptions('modeled');
+		await expect.element(page.getByLabelText('Base quiz')).toHaveValue(base.id);
+		await expect.element(page.getByLabelText('Coverage')).not.toBeInTheDocument();
+		await expect.element(page.getByText('Question types')).not.toBeInTheDocument();
+		await page.getByRole('button', { name: 'Select its sources' }).click();
+		expect(onSelectSources).toHaveBeenCalledWith(base.materialIds);
+		await page.getByRole('button', { name: 'Create quiz' }).click();
+		await expect.element(page.getByRole('alert')).toHaveTextContent('Stop here');
+		expect(bodies[0]).toMatchObject({ questionSource: 'modeled', baseQuizId: base.id });
+	});
+	it('starts modeled on the quiz it was opened from', async () => {
+		render(GenerateForm, {
+			projectId: 'project-1',
+			kind: 'quiz',
+			materialIds: base.materialIds,
+			exerciseSets: [],
+			models: [{ modelId: 'opus', displayLabel: 'Opus', description: '' }],
+			quizzes: [base],
+			available: base.materialIds,
+			baseQuizId: base.id,
+			onSelectSources: () => {},
+			onCreated: () => {}
+		});
+		await expect.element(page.getByLabelText('Questions')).toHaveValue('modeled');
+		await expect.element(page.getByLabelText('Base quiz')).toHaveValue(base.id);
+		await expect
+			.element(page.getByRole('button', { name: 'Select its sources' }))
+			.not.toBeInTheDocument();
 	});
 });
 

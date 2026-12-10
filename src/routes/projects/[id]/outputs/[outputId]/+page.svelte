@@ -4,11 +4,14 @@
 	import { page } from '$app/state';
 	import { ArrowLeft } from '@lucide/svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
+	import GenerateDialog from '#lib/components/studyloom/GenerateDialog.svelte';
 	import OutputViewer from '#lib/components/studyloom/OutputViewer.svelte';
 	import { getProject } from '#lib/project.svelte.js';
 
 	const project = getProject();
 	let outputId = $derived(page.params.outputId ?? '');
+	/** The quiz a new quiz is being modeled on in the dialog. */
+	let modeling = $state<string | null>(null);
 </script>
 
 <Button
@@ -24,6 +27,11 @@
 		{outputId}
 		materials={project.materials}
 		models={project.models}
+		outputs={project.data?.outputs ?? []}
+		onCreateSimilar={(output) => {
+			project.selectSources(output.materialIds);
+			modeling = output.id;
+		}}
 		onChanged={() => project.refresh()}
 		onDeleted={async () => {
 			await project.refresh();
@@ -31,3 +39,8 @@
 		}}
 	/>
 {/key}
+<GenerateDialog
+	kind={modeling ? 'quiz' : null}
+	baseQuizId={modeling ?? undefined}
+	onClose={() => (modeling = null)}
+/>

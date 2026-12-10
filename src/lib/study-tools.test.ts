@@ -3,10 +3,12 @@ import type { ClaudeModel, StudyOutput } from './domain';
 import { optionList } from './study-tools';
 
 const models: ClaudeModel[] = [{ modelId: 'opus', displayLabel: 'Opus', description: '' }];
-const show = (output: Partial<StudyOutput> & Pick<StudyOutput, 'kind'>) =>
+const base = { id: '00000000-0000-4000-8000-000000000009', title: 'Sample exam' };
+const show = (output: Partial<StudyOutput> & Pick<StudyOutput, 'kind'>, outputs = [base]) =>
 	optionList(
 		{ modelId: 'opus', audio: null, study: null, lesson: null, options: {}, ...output },
-		models
+		models,
+		outputs
 	).map(({ label, value }) => `${label}: ${value}`);
 
 describe('optionList', () => {
@@ -28,5 +30,25 @@ describe('optionList', () => {
 			})
 		).toContain('Question types: Multiple choice, Written answer');
 		expect(show({ kind: 'quiz' })).toEqual(['Model: Opus']);
+	});
+	it('names the base quiz of a modeled quiz and links to it while it exists', () => {
+		const options = {
+			questionSource: 'modeled',
+			baseQuizId: base.id,
+			sourceFigures: true
+		} as const;
+		expect(show({ kind: 'quiz', options })).toEqual([
+			'Model: Opus',
+			'Questions: New questions modeled on a quiz',
+			'Base quiz: Sample exam',
+			'Figures from your sources: Used'
+		]);
+		const [, , linked] = optionList(
+			{ kind: 'quiz', modelId: 'opus', audio: null, study: null, lesson: null, options },
+			models,
+			[base]
+		);
+		expect(linked.outputId).toBe(base.id);
+		expect(show({ kind: 'quiz', options }, [])).toContain('Base quiz: Deleted');
 	});
 });

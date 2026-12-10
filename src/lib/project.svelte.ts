@@ -94,6 +94,12 @@ export class ProjectState {
 		this.projectId = projectId;
 	}
 
+	/** Selects the readable ones of these sources, and keeps the selection when none is readable. */
+	selectSources(ids: string[]) {
+		const readable = ids.filter((id) => this.readable.some((material) => material.id === id));
+		if (readable.length) this.selected = readable;
+	}
+
 	/** Reloads the project and keeps polling while jobs or recordings are active. */
 	refresh = (interaction = false) => this.#poller.run(interaction);
 

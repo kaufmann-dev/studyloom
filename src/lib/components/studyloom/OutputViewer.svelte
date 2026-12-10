@@ -1,11 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { Copy, Download, Trash2 } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import { Copy, Download, Sparkles, Trash2 } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import type {
 		ClaudeModel,
 		Answer,
 		Material,
+		OutputSummary,
 		QuizAttempt,
 		StudyOutput,
 		StudyRun
@@ -30,12 +32,18 @@
 		outputId,
 		materials,
 		models,
+		outputs,
+		onCreateSimilar,
 		onChanged,
 		onDeleted
 	}: {
 		outputId: string;
 		materials: Material[];
 		models: ClaudeModel[];
+		/** The project's study tools, which options may name. */
+		outputs: OutputSummary[];
+		/** Opens the creation of a new quiz modeled on this one. */
+		onCreateSimilar: (output: StudyOutput) => void;
 		/** Called after a rename, so lists show the new title. */
 		onChanged: () => void | Promise<void>;
 		/** Called after the study tool is deleted, to leave its page. */
@@ -106,15 +114,34 @@
 				].join(' · ')}
 			</p>
 			<dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-				{#each optionList(output, models) as option (option.label)}
+				{#each optionList(output, models, outputs) as option (option.label)}
 					<div class="flex min-w-0 gap-1.5">
 						<dt class="shrink-0 text-muted-foreground">{option.label}</dt>
-						<dd class="min-w-0 break-words">{option.value}</dd>
+						<dd class="min-w-0 break-words">
+							{#if option.outputId}
+								<a
+									class="underline underline-offset-4 hover:text-primary"
+									href={resolve('/projects/[id]/outputs/[outputId]', {
+										id: output.projectId,
+										outputId: option.outputId
+									})}
+								>
+									{option.value}
+								</a>
+							{:else}
+								{option.value}
+							{/if}
+						</dd>
 					</div>
 				{/each}
 			</dl>
 		</div>
 		<div class="flex flex-wrap gap-2">
+			{#if quiz}
+				<Button variant="outline" size="sm" onclick={() => onCreateSimilar(output)}>
+					<Sparkles />Create similar quiz
+				</Button>
+			{/if}
 			{#if output.audio}
 				<Button variant="outline" size="sm" href={`${audioUrl}?download`}>
 					<Download />Download MP3

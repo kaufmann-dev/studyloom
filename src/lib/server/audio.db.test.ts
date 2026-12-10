@@ -13,6 +13,7 @@ import {
 	sourceExercises,
 	studyAnswers
 } from './db/schema';
+import { quizSchema } from '../domain';
 import { silenceMp3 } from './audio';
 import { speak, speakAligned, speechCatalog } from './elevenlabs';
 import { startWorkers } from './jobs';
@@ -569,6 +570,140 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Quizzes', () => {
 			await waitFor(jobId, 'succeeded');
 			// The outline is built without Claude: the only call asks the exercises.
 			expect(claudeRun).toHaveBeenCalledTimes(1);
+		}));
+
+	it('models new quizzes on a base quiz, part by part and apart from earlier ones', () =>
+		withWorkers('modeled', async (project) => {
+			const material = await readySource(project.id, [
+				{ locator: 'page:1', text: 'Rentability relates profit to the capital employed.' },
+				{ locator: 'page:2', text: 'Liquidity keeps a company able to pay.' },
+				{ locator: 'page:3#1', kind: 'exercise', text: '4. Rentability of 1.000 on 4.000?' }
+			]);
+			await sortedExercise(material.id, 'page:3#1', []);
+			const ref = (locator: string) => ({ materialId: material.id, locator });
+			const asked = (id: string, body: string) => ({
+				id,
+				body: `${body} {{value}}`,
+				fields: [{ id: 'value', type: 'number', correct: 25, why: 'Divide profit by capital.' }],
+				explanation: '1000 * 100 / 4000',
+				citations: [ref('page:1')]
+			});
+			const [base] = await db()
+				.insert(outputs)
+				.values({
+					projectId: project.id,
+					kind: 'quiz',
+					title: 'Sample exam',
+					content: '',
+					quiz: quizSchema.parse({
+						title: 'Exam',
+						chapters: [
+							{
+								id: 'c01',
+								title: 'Key figures',
+								parts: [
+									{
+										id: 'c01p01',
+										title: 'Rentability',
+										questions: [
+											{ ...asked('c01p01q01', 'Rentability:'), sourceExercise: ref('page:3#1') }
+										]
+									},
+									{
+										id: 'c01p02',
+										title: 'Liquidity',
+										questions: [asked('c01p02q01', 'Liquidity:')]
+									}
+								]
+							}
+						],
+						images: []
+					}),
+					options: { questionSource: 'sources' },
+					materialIds: [material.id],
+					sourceSnapshot: [],
+					modelId: 'test-model'
+				})
+				.returning();
+			const model = (body: Record<string, unknown>) =>
+				callApi(`/api/projects/${project.id}/generate`, {
+					body: {
+						kind: 'quiz',
+						materialIds: [material.id],
+						modelId: 'test-model',
+						questionSource: 'modeled',
+						baseQuizId: base.id,
+						...body
+					}
+				}).catch((cause) => cause);
+			expect(await model({ kind: 'lesson' })).toMatchObject({ status: 400 });
+			expect(await model({ baseQuizId: '' })).toMatchObject({
+				status: 400,
+				body: { message: 'Choose a base quiz.' }
+			});
+			expect(await model({ baseQuizId: material.id })).toMatchObject({ status: 404 });
+
+			/** Claude matches the base questions to chunks, then writes one question per part. */
+			const parts: { baseQuestions: { id: string }[]; earlier: string[] }[] = [];
+			const variant = (n: number) => {
+				vi.mocked(claudeRun)
+					.mockReset()
+					.mockResolvedValueOnce(
+						result({
+							questions: [
+								{ id: 'c01p01q01', topic: 'Rentability', locators: [ref('page:1')] },
+								{ id: 'c01p02q01', topic: 'Liquidity', locators: [ref('page:2')] }
+							]
+						})
+					)
+					.mockImplementation(async ({ workspace }) => {
+						const part = JSON.parse(await readFile(join(workspace, 'files', 'part.json'), 'utf8'));
+						parts.push(part);
+						return result({
+							questions: [asked('x', `Variant ${n} of ${part.baseQuestions[0].id}:`)]
+						});
+					});
+			};
+			variant(2);
+			const first = await (await model({})).json();
+			const job = await waitFor(first.jobId, 'succeeded');
+			// The new quiz reads the sources' teaching, not their exercises.
+			expect(
+				(job.payload.snapshot as { chunks: { locator: string }[] }[])[0].chunks.map(
+					(chunk) => chunk.locator
+				)
+			).toEqual(['page:1', 'page:2']);
+			expect(vi.mocked(claudeRun).mock.calls[0][0].prompt).toContain('base.json');
+			expect(parts.map((part) => part.baseQuestions.map((question) => question.id))).toEqual([
+				['c01p01q01'],
+				['c01p02q01']
+			]);
+			const { output } = await (await callApi(`/api/outputs/${first.jobId}`)).json();
+			expect(output).toMatchObject({
+				title: 'Sample exam (2)',
+				options: { questionSource: 'modeled', baseQuizId: base.id, sourceFigures: true }
+			});
+			expect(output.quiz.chapters).toMatchObject([
+				{
+					title: 'Key figures',
+					parts: [
+						{ title: 'Rentability', questions: [{ body: 'Variant 2 of c01p01q01: {{value}}' }] },
+						{ title: 'Liquidity', questions: [{ body: 'Variant 2 of c01p02q01: {{value}}' }] }
+					]
+				}
+			]);
+
+			// The next one is numbered on and told what the first asked in each part.
+			parts.length = 0;
+			variant(3);
+			const second = await (await model({})).json();
+			await waitFor(second.jobId, 'succeeded');
+			expect(parts.map((part) => part.earlier)).toEqual([
+				['Variant 2 of c01p01q01: {{value}}'],
+				['Variant 2 of c01p02q01: {{value}}']
+			]);
+			const next = await (await callApi(`/api/outputs/${second.jobId}`)).json();
+			expect(next.output.title).toBe('Sample exam (3)');
 		}));
 });
 

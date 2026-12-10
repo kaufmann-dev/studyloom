@@ -1,20 +1,23 @@
 import { error } from '@sveltejs/kit';
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, like, min } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, like, min, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db, type Transaction } from '../db';
 import * as t from '../db/schema';
 import {
+	asksSourceExercises,
 	chatInput,
 	generationInput,
 	materialUploadInput,
 	pastedTextInput,
 	processInput,
 	projectInput,
+	quizSchema,
 	recordingInput,
 	UPLOAD_CHUNK_SIZE,
 	webSourceInput,
 	type AudioVoice,
-	type ExerciseSetCount
+	type ExerciseSetCount,
+	type Snapshot
 } from '../../domain';
 import { ClientError, maxUploadBytes, safeError } from '../config';
 import { removeAudioFiles } from '../audio';
@@ -22,6 +25,7 @@ import { speechCatalog } from '../elevenlabs';
 import { requireIllustrations } from '../gemini';
 import { sourceSnapshot } from '../jobs';
 import { removeOutputFiles, sourceExercises, studyMaterial } from '../outline';
+import { quizBase } from '../quiz-model';
 import { validateModel } from '../claude';
 import { addPastedText, addWebSource } from '../sources';
 import { removeMaterialFiles } from '../storage';
@@ -217,6 +221,28 @@ async function audioChoice(input: z.infer<typeof generationInput>) {
 	};
 }
 
+/**
+ * The quiz a new quiz is modeled on, frozen for its job together with what the quizzes already
+ * modeled on it asked.
+ */
+async function baseOf(projectId: string, quizId: string, snapshot: Snapshot) {
+	const quizzes = and(eq(t.outputs.projectId, projectId), eq(t.outputs.kind, 'quiz'));
+	const [row] = await db()
+		.select({ id: t.outputs.id, title: t.outputs.title, quiz: t.outputs.quiz })
+		.from(t.outputs)
+		.where(and(quizzes, eq(t.outputs.id, quizId)));
+	if (!row?.quiz) error(404, 'The base quiz was not found.');
+	const earlier = await db()
+		.select({ quiz: t.outputs.quiz })
+		.from(t.outputs)
+		.where(and(quizzes, sql`${t.outputs.options}->>'baseQuizId' = ${quizId}`))
+		.orderBy(asc(t.outputs.createdAt));
+	return quizBase(
+		{ id: row.id, title: row.title, quiz: quizSchema.parse(row.quiz) },
+		earlier.map((item) => quizSchema.parse(item.quiz)),
+		snapshot
+	);
+}
 export const projects: Handler = async ({ event, method, id: rawId, action }) => {
 	if (!rawId && method === 'GET') return Response.json({ projects: await listProjects() });
 	if (!rawId && method === 'POST')
@@ -321,9 +347,14 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 		if (input.kind === 'lesson' && input.illustrations) requireIllustrations();
 		if (input.questionSource === 'sources' && input.kind !== 'quiz')
 			throw new ClientError(400, "Only a quiz can ask nothing but your sources' exercises.");
+		const modeled = input.questionSource === 'modeled';
+		if (modeled && input.kind !== 'quiz')
+			throw new ClientError(400, 'Only a quiz can be modeled on another quiz.');
+		if (modeled && !input.baseQuizId) throw new ClientError(400, 'Choose a base quiz.');
 		const sources = await sourceSnapshot(id, input.materialIds);
 		const asksExercises =
-			(input.kind === 'quiz' || input.kind === 'lesson') && input.questionSource !== 'new';
+			(input.kind === 'quiz' || input.kind === 'lesson') &&
+			asksSourceExercises(input.questionSource);
 		const sets = new Set(sources.flatMap((source) => source.exercises.map((e) => e.set)));
 		if (asksExercises && sets.size) {
 			const unknown = input.exerciseSets.find((name) => !sets.has(name));
@@ -342,10 +373,13 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 		if (snapshot.every((source) => !source.chunks.length))
 			throw new ClientError(
 				400,
-				'The selected sources hold only exercises. Choose questions that include them.'
+				modeled
+					? 'The selected sources hold only exercises. Select the sources that teach their content.'
+					: 'The selected sources hold only exercises. Choose questions that include them.'
 			);
 		if (input.questionSource === 'sources' && !sourceExercises(snapshot).length)
 			throw new ClientError(400, 'The selected sources contain no exercises.');
+		const base = modeled ? await baseOf(id, input.baseQuizId, snapshot) : undefined;
 		const job = await db().transaction(async (tx) => {
 			if (!(await lockProject(tx, id))) error(404, 'Project not found.');
 			const [job] = await tx
@@ -358,7 +392,8 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 						...input,
 						...speech,
 						exerciseSets: asksExercises && sets.size ? input.exerciseSets : [],
-						snapshot
+						snapshot,
+						...(base && { base })
 					}
 				})
 				.returning();

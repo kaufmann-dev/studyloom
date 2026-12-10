@@ -334,7 +334,10 @@ export const COVERAGES = {
 } as const;
 export type Coverage = keyof typeof COVERAGES;
 export const COVERAGE_NAMES = Object.keys(COVERAGES) as [Coverage, ...Coverage[]];
-/** Where the questions of a quiz or lesson come from; only a quiz asks the sources' exercises alone. */
+/**
+ * Where the questions of a quiz or lesson come from. Only a quiz asks the sources' exercises alone
+ * or is modeled on another quiz.
+ */
 export const QUESTION_SOURCES = {
 	both: {
 		label: 'Exercises from your sources and new questions',
@@ -344,6 +347,10 @@ export const QUESTION_SOURCES = {
 	sources: {
 		label: 'Only exercises from your sources',
 		hint: 'Every exercise of your sources in its own format and nothing else, chapter by chapter.'
+	},
+	modeled: {
+		label: 'New questions modeled on a quiz',
+		hint: 'Every question of the quiz you choose gets a new counterpart of the same kind, topic and difficulty, written from your sources: another mock exam in the same structure.'
 	}
 } as const;
 export type QuestionSource = keyof typeof QUESTION_SOURCES;
@@ -351,6 +358,9 @@ export const QUESTION_SOURCE_NAMES = Object.keys(QUESTION_SOURCES) as [
 	QuestionSource,
 	...QuestionSource[]
 ];
+/** Whether questions from this source ask the sources' own exercises. */
+export const asksSourceExercises = (source: QuestionSource) =>
+	source === 'both' || source === 'sources';
 /** What coverage means to the model that writes the study tool. */
 export const COVERAGE_BRIEFS: Record<Coverage, string> = {
 	light: 'Light coverage: only the core ideas a learner must not miss; leave details out.',
@@ -770,8 +780,10 @@ export const generationInput = z.object({
 		.min(1, 'Choose at least one kind of question.')
 		.max(QUESTION_STYLE_NAMES.length)
 		.default(QUESTION_STYLE_NAMES),
-	/** Quizzes and lessons; `sources` is for quizzes only. */
+	/** Quizzes and lessons; `sources` and `modeled` are for quizzes only. */
 	questionSource: z.enum(QUESTION_SOURCE_NAMES).default('both'),
+	/** Quizzes modeled on another quiz: that quiz. */
+	baseQuizId: idSchema.or(z.literal('')).default(''),
 	/** Quizzes and lessons: show the sources' figures. */
 	sourceFigures: z.boolean().default(true),
 	/** Quizzes and lessons that ask the sources' exercises: the sets they are taken from. */
@@ -1267,6 +1279,8 @@ export interface OutputOptions {
 	sourceFigures?: boolean;
 	/** Quizzes and lessons that ask the sources' exercises: the sets chosen. */
 	exerciseSets?: string[];
+	/** Quizzes modeled on another quiz: its id (it may have been deleted since). */
+	baseQuizId?: string;
 }
 export interface StudyOutput {
 	id: string;

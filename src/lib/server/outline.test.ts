@@ -1,4 +1,8 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import type { Question, QuestionStyle, Snapshot } from '../domain';
 import { ClaudeRunFailed } from './claude';
 import { ProviderLimit } from './config';
@@ -16,6 +20,7 @@ import {
 	unasked,
 	repairOutline,
 	useOutputImages,
+	writeOutlined,
 	type Ask,
 	type Outline,
 	type SectionOutline
@@ -211,6 +216,46 @@ describe('part.json', () => {
 				context: ['page:2']
 			}
 		]);
+	});
+});
+
+describe('staged writing', () => {
+	it('writes along a given outline and adds part data to part.json', async () => {
+		const data = await mkdtemp(join(tmpdir(), 'studyloom-outline-'));
+		vi.stubEnv('DATA_DIR', data);
+		try {
+			const parts: Record<string, unknown>[] = [];
+			const ask = vi.fn(async () => ({ written: true })) as unknown as Ask;
+			const given = exerciseOutline(snapshot);
+			const result = await writeOutlined(
+				{
+					jobId: '33333333-3333-4333-8333-333333333333',
+					signal: AbortSignal.timeout(10_000),
+					progress: () => {},
+					ask,
+					writeData: async (name, value) => {
+						if (name === 'part.json') parts.push(value as Record<string, unknown>);
+					}
+				},
+				snapshot,
+				{
+					purpose: 'a quiz',
+					coverage: 'standard',
+					outline: () => given,
+					partData: (batch, outline) => ({ part: outline.chapters[batch.chapter].title }),
+					schema: z.object({ written: z.boolean() }),
+					task: () => 'Write.',
+					check: () => {}
+				}
+			);
+			expect(result.outline).toEqual(given);
+			expect(ask).toHaveBeenCalledTimes(result.batches.length);
+			expect(parts.map((part) => part.part)).toEqual(['Markets', 'Partners']);
+			expect(parts[0]).toHaveProperty('sections');
+		} finally {
+			vi.unstubAllEnvs();
+			await rm(data, { recursive: true, force: true });
+		}
 	});
 });
 

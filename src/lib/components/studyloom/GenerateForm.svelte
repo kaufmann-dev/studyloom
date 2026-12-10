@@ -11,6 +11,7 @@
 		QUESTION_STYLES,
 		QUESTION_STYLE_NAMES,
 		VOICE_MODES,
+		asksSourceExercises,
 		generationInput,
 		DEFAULT_MODEL,
 		type QuestionSource,
@@ -18,6 +19,7 @@
 		type StudyOutput,
 		type ClaudeModel,
 		type ExerciseSetCount,
+		type OutputSummary,
 		type SpeechModel,
 		type Voice
 	} from '#lib/domain.js';
@@ -27,7 +29,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import { STUDY_TOOLS } from '#lib/study-tools.js';
-	import { api, errorText, plural } from '#lib/ui.js';
+	import { api, dateLabel, errorText, plural } from '#lib/ui.js';
 	import ErrorAlert from './ErrorAlert.svelte';
 	import ModelSelect, { availableModel } from './ModelSelect.svelte';
 
@@ -38,6 +40,10 @@
 		materialIds,
 		exerciseSets,
 		models,
+		quizzes,
+		available,
+		baseQuizId,
+		onSelectSources,
 		onCreated
 	}: {
 		projectId: string;
@@ -46,6 +52,14 @@
 		/** The sets of exercises the selected sources contain. */
 		exerciseSets: ExerciseSetCount[];
 		models: ClaudeModel[];
+		/** The project's quizzes, newest first: what a new quiz can be modeled on. */
+		quizzes: OutputSummary[];
+		/** The ids of the sources that can be selected. */
+		available: string[];
+		/** A quiz to model the new one on from the start. */
+		baseQuizId?: string;
+		/** Replaces the selected sources. */
+		onSelectSources: (materialIds: string[]) => void;
 		/** Called once the job is queued. */
 		onCreated: () => void | Promise<void>;
 	} = $props();
@@ -54,6 +68,7 @@
 		coverage: true,
 		questionStyles: true,
 		questionSource: true,
+		baseQuizId: true,
 		sourceFigures: true,
 		exerciseSets: true,
 		voiceId: true,
@@ -69,7 +84,8 @@
 				modelId: DEFAULT_MODEL,
 				coverage: 'standard',
 				questionStyles: [...QUESTION_STYLE_NAMES],
-				questionSource: 'both',
+				questionSource: untrack(() => (baseQuizId ? 'modeled' : 'both')),
+				baseQuizId: untrack(() => baseQuizId ?? ''),
 				sourceFigures: true,
 				exerciseSets: [],
 				voiceId: '',
@@ -92,16 +108,31 @@
 	let error = $state('');
 	let copy = $derived(STUDY_TOOLS[kind]);
 	let exercises = $derived(exerciseSets.reduce((sum, set) => sum + set.exercises, 0));
-	/** Only a quiz asks nothing but the sources' exercises, and only when the sources have some. */
+	/**
+	 * Only a quiz asks nothing but the sources' exercises, and only when the sources have some; only
+	 * a quiz is modeled on another, and only when the project has one.
+	 */
 	let questionSource = $derived<QuestionSource>(
-		$form.questionSource === 'sources' && !(kind === 'quiz' && exercises > 0)
+		($form.questionSource === 'sources' && !(kind === 'quiz' && exercises > 0)) ||
+			($form.questionSource === 'modeled' && !(kind === 'quiz' && quizzes.length > 0))
 			? 'both'
 			: $form.questionSource
 	);
-	let exercisesOnly = $derived(questionSource === 'sources');
+	let modeled = $derived(questionSource === 'modeled');
+	/** Coverage and question types decide nothing when the questions follow exercises or a quiz. */
+	let fixedQuestions = $derived(questionSource === 'sources' || modeled);
 	/** Whether questions come from the sources' exercises, so their sets can be chosen. */
 	let asksExercises = $derived(
-		(kind === 'quiz' || kind === 'lesson') && questionSource !== 'new' && exercises > 0
+		(kind === 'quiz' || kind === 'lesson') && asksSourceExercises(questionSource) && exercises > 0
+	);
+	/** The quiz chosen as base while it exists, otherwise the newest. */
+	let baseQuiz = $derived(quizzes.find((quiz) => quiz.id === $form.baseQuizId) ?? quizzes[0]);
+	/** The base quiz's sources that can still be selected. */
+	let baseSources = $derived(baseQuiz?.materialIds.filter((id) => available.includes(id)) ?? []);
+	let otherSources = $derived(
+		baseSources.length > 0 &&
+			(baseSources.length !== materialIds.length ||
+				baseSources.some((id) => !materialIds.includes(id)))
 	);
 	/** The sets left out; a set added by selecting more sources starts chosen. */
 	let leftOut = $state<string[]>([]);
@@ -170,6 +201,7 @@
 				body: {
 					...$form,
 					questionSource,
+					baseQuizId: modeled && baseQuiz ? baseQuiz.id : '',
 					exerciseSets: asksExercises ? chosenSets : [],
 					modelId: availableModel(models, $form.modelId),
 					voiceId,
@@ -179,7 +211,9 @@
 					materialIds
 				}
 			});
-			toast.success(`Creating your ${copy.one}. It appears here when it is ready.`);
+			toast.success(
+				`Creating your ${copy.one}. It appears among your study tools when it is ready.`
+			);
 			await onCreated();
 		} catch (cause) {
 			error = errorText(cause);
@@ -216,20 +250,64 @@
 						disabled={busy}
 					>
 						{#each Object.entries(QUESTION_SOURCES) as [value, source] (value)}
-							{#if value !== 'sources'}
+							{#if value === 'sources'}
+								{#if kind === 'quiz'}
+									<NativeSelect.Option {value} disabled={!exercises}>
+										{source.label} · {exercises
+											? plural(exercises, 'exercise')
+											: 'none in the selected sources'}
+									</NativeSelect.Option>
+								{/if}
+							{:else if value === 'modeled'}
+								{#if kind === 'quiz'}
+									<NativeSelect.Option {value} disabled={!quizzes.length}>
+										{quizzes.length ? source.label : `${source.label} · no quiz yet`}
+									</NativeSelect.Option>
+								{/if}
+							{:else}
 								<NativeSelect.Option {value}>{source.label}</NativeSelect.Option>
-							{:else if kind === 'quiz'}
-								<NativeSelect.Option {value} disabled={!exercises}>
-									{source.label} · {exercises
-										? plural(exercises, 'exercise')
-										: 'none in the selected sources'}
-								</NativeSelect.Option>
 							{/if}
 						{/each}
 					</NativeSelect.Root>
 				{/snippet}
 			</Form.Control>
 			<Form.Description>{QUESTION_SOURCES[questionSource].hint}</Form.Description>
+			<Form.FieldErrors />
+		</Form.Field>
+	{/if}
+	{#if modeled}
+		<Form.Field form={editor} name="baseQuizId">
+			<Form.Control>
+				{#snippet children({ props })}
+					<Form.Label>Base quiz</Form.Label>
+					<NativeSelect.Root
+						{...props}
+						class="w-full"
+						bind:value={() => baseQuiz?.id ?? '', (next) => ($form.baseQuizId = next)}
+						disabled={busy}
+					>
+						{#each quizzes as quiz (quiz.id)}
+							<NativeSelect.Option value={quiz.id}>
+								{quiz.title} · {dateLabel(quiz.createdAt)}
+							</NativeSelect.Option>
+						{/each}
+					</NativeSelect.Root>
+				{/snippet}
+			</Form.Control>
+			{#if otherSources}
+				<Form.Description>
+					It was made from other sources than the ones selected.
+					<Button
+						variant="link"
+						size="sm"
+						class="h-auto p-0"
+						disabled={busy}
+						onclick={() => onSelectSources(baseSources)}
+					>
+						Select its sources
+					</Button>
+				</Form.Description>
+			{/if}
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
@@ -264,7 +342,7 @@
 			</Form.Description>
 		</Form.Fieldset>
 	{/if}
-	{#if kind !== 'summary' && !exercisesOnly}
+	{#if kind !== 'summary' && !fixedQuestions}
 		<Form.Field form={editor} name="coverage">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -280,7 +358,7 @@
 			<Form.FieldErrors />
 		</Form.Field>
 	{/if}
-	{#if (kind === 'quiz' || kind === 'lesson') && !exercisesOnly}
+	{#if (kind === 'quiz' || kind === 'lesson') && !fixedQuestions}
 		<Form.Fieldset form={editor} name="questionStyles" class="space-y-2">
 			<Form.Legend>Question types</Form.Legend>
 			{#each Object.entries(QUESTION_STYLES) as [value, label] (value)}

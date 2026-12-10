@@ -7,6 +7,7 @@ import {
 	SPEAKER_LABELS,
 	VOICE_MODES,
 	type ClaudeModel,
+	type OutputSummary,
 	type StudyOutput
 } from './domain';
 
@@ -59,25 +60,34 @@ export const STUDY_TOOLS: Record<
 /**
  * The options a study tool was created with, in the order and words of the form. This is the one
  * place that says which options a kind shows; what an older study tool never stored is left out.
+ * An option naming another study tool of the project links to it while it exists (`outputId`).
  */
 export function optionList(
 	output: Pick<StudyOutput, 'kind' | 'modelId' | 'audio' | 'study' | 'lesson' | 'options'>,
-	models: ClaudeModel[]
-): { label: string; value: string }[] {
+	models: ClaudeModel[],
+	outputs: Pick<OutputSummary, 'id' | 'title'>[]
+): { label: string; value: string; outputId?: string }[] {
 	const { kind, audio, study, lesson } = output;
-	const { coverage, questionStyles, questionSource, sourceFigures, exerciseSets } = output.options;
+	const { coverage, questionStyles, questionSource, sourceFigures, exerciseSets, baseQuizId } =
+		output.options;
+	const baseQuiz = outputs.find((item) => item.id === baseQuizId);
 	const figures = {
 		label: 'Figures from your sources',
 		value: sourceFigures === undefined ? undefined : sourceFigures ? 'Used' : 'Left out'
 	};
 	const voice = lesson?.voice;
-	const list: { label: string; value: string | undefined }[] = [
+	const list: { label: string; value: string | undefined; outputId?: string }[] = [
 		{
 			label: kind === 'audio' ? 'Script model' : 'Model',
 			value:
 				models.find((model) => model.modelId === output.modelId)?.displayLabel ?? output.modelId
 		},
 		{ label: 'Questions', value: questionSource && QUESTION_SOURCES[questionSource].label },
+		{
+			label: 'Base quiz',
+			value: baseQuizId && (baseQuiz?.title ?? 'Deleted'),
+			outputId: baseQuiz?.id
+		},
 		{ label: 'Exercise sets', value: exerciseSets?.join(', ') },
 		{ label: 'Coverage', value: coverage && COVERAGES[coverage].label },
 		{
@@ -117,5 +127,5 @@ export function optionList(
 			figures,
 			{ label: 'Generated illustrations', value: lesson.illustrations ? 'On' : 'Off' }
 		);
-	return list.flatMap(({ label, value }) => (value ? [{ label, value }] : []));
+	return list.flatMap(({ value, ...option }) => (value ? [{ ...option, value }] : []));
 }

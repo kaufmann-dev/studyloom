@@ -34,14 +34,16 @@ export const removeOutputFiles = (id: string) =>
 	rm(outputDir(id), { recursive: true, force: true });
 
 /** One chunk of one source. */
-const sourceRef = z.object({ materialId: idSchema, locator: z.string().min(1).max(300) });
+export const sourceRef = z.object({ materialId: idSchema, locator: z.string().min(1).max(300) });
 export type SourceRef = z.infer<typeof sourceRef>;
 export const sectionOutlineSchema = z.object({
 	title: z.string().min(1).max(200),
 	/** The chunks this section teaches from. */
 	locators: z.array(sourceRef).min(1).max(600),
 	/** The source exercises asked in this section. */
-	exercises: z.array(sourceRef).max(600).default([])
+	exercises: z.array(sourceRef).max(600).default([]),
+	/** In a quiz modeled on another: the question of the base quiz this section mirrors. */
+	baseQuestion: z.string().max(80).optional()
 });
 export type SectionOutline = z.infer<typeof sectionOutlineSchema>;
 /**
@@ -370,8 +372,9 @@ export interface StagedRun {
  * Outlines the sources unless the plan already holds an outline, then has Claude write every
  * batch that is still missing. The plan is saved after each stage, so a retry pays for nothing
  * twice. Each call reads part.json: its sections, where they stand in their chapter and the text
- * of every chunk they name. A batch is saved only once `complete` has added what it left out.
- * A study tool of the sources' exercises alone takes its outline from how they were sorted.
+ * of every chunk they name, plus what `partData` adds. A batch is saved only once `complete` has
+ * added what it left out. A study tool that brings its own `outline`, such as one of the sources'
+ * exercises alone, skips Claude's outline.
  */
 export async function writeOutlined<S extends z.ZodType>(
 	run: StagedRun,
@@ -379,8 +382,10 @@ export async function writeOutlined<S extends z.ZodType>(
 	options: {
 		purpose: string;
 		coverage: Coverage;
-		/** Ask only the sources' exercises. */
-		exercisesOnly?: boolean;
+		/** Builds the outline in place of Claude's outline call. */
+		outline?: () => Outline | Promise<Outline>;
+		/** Further data a batch's part.json holds. */
+		partData?: (batch: SectionBatch, outline: Outline) => Record<string, unknown>;
 		schema: S;
 		task: (batch: SectionBatch, position: { first: boolean; last: boolean }) => string;
 		check: (value: z.infer<S>, batch: SectionBatch) => void;
@@ -390,7 +395,7 @@ export async function writeOutlined<S extends z.ZodType>(
 ): Promise<{ outline: Outline; batches: SectionBatch[]; written: z.infer<S>[] }> {
 	const plan = await readPlan(run.jobId, options.schema);
 	if (!plan.outline) {
-		if (options.exercisesOnly) plan.outline = exerciseOutline(snapshot);
+		if (options.outline) plan.outline = await options.outline();
 		else {
 			run.progress('Outlining');
 			plan.outline = await planOutline(run.ask, snapshot, options);
@@ -405,7 +410,10 @@ export async function writeOutlined<S extends z.ZodType>(
 		run.signal.throwIfAborted();
 		const first = batch.sections[0].number;
 		run.progress(`Writing sections ${first} to ${first + batch.sections.length - 1} of ${total}`);
-		await run.writeData('part.json', batchData(outline, batch, snapshot));
+		await run.writeData('part.json', {
+			...batchData(outline, batch, snapshot),
+			...options.partData?.(batch, outline)
+		});
 		const value = await checked(
 			(feedback) =>
 				run.ask(

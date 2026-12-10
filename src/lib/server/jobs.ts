@@ -30,6 +30,7 @@ import {
 	quizSchema,
 	QUESTION_SOURCE_NAMES,
 	QUESTION_STYLE_NAMES,
+	asksSourceExercises,
 	lessonQuestions,
 	lessonSchema,
 	quizQuestions,
@@ -54,6 +55,7 @@ import {
 	askLeftOut,
 	checkQuestions,
 	checked,
+	exerciseOutline,
 	figureFile,
 	figuresIn,
 	partBatches,
@@ -68,6 +70,7 @@ import {
 	type StagedRun
 } from './outline';
 import { sortExercises } from './exercises';
+import { baseTask, basePartData, matchBase, quizBaseSchema } from './quiz-model';
 import {
 	pageReviewSchema,
 	type ReviewedPage,
@@ -599,7 +602,7 @@ function sourceUseOf(job: Job) {
 	return {
 		questionSource,
 		sourceFigures: z.boolean().parse(job.payload.sourceFigures),
-		...(questionSource !== 'new' && exerciseSets.length > 0 && { exerciseSets })
+		...(asksSourceExercises(questionSource) && exerciseSets.length > 0 && { exerciseSets })
 	};
 }
 export function coverageOf(job: Job): Coverage {
@@ -832,29 +835,40 @@ const twoDigits = (value: number) => String(value + 1).padStart(2, '0');
 /**
  * A quiz is written a few sections at a time along an outline of the sources, and handed in part
  * by part. The outline and every finished batch are kept in the output's plan, so a retry never
- * writes a batch twice.
+ * writes a batch twice. A quiz modeled on another takes its outline from the base quiz and asks a
+ * new counterpart of each base question.
  */
 async function createQuiz(run: GenerationRun) {
 	const { job, snapshot } = run;
 	const coverage = coverageOf(job);
-	const styles = questionStylesOf(job);
 	const sourceUse = sourceUseOf(job);
 	const { questionSource } = sourceUse;
 	// Exam practice: every exercise of the sources and nothing else, whatever the coverage.
 	const exercisesOnly = questionSource === 'sources';
+	const base = questionSource === 'modeled' ? quizBaseSchema.parse(job.payload.base) : null;
+	// A modeled quiz asks each base question in its own format, whatever kind that is.
+	const styles = base ? [...QUESTION_STYLE_NAMES] : questionStylesOf(job);
 	const hasFigures = snapshot.some((source) => source.figures.length > 0);
 	const asked = exercisesOnly
 		? 'For each section write the questions for every exercise assigned to it and nothing else, in the order of the sections.'
 		: `${COVERAGE_BRIEFS[coverage]} For each section write about ${QUESTIONS_PER_SECTION[coverage]} questions that check it, plus every exercise assigned to it, in the order of the sections.`;
-	const task = `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${PART_TEXT} ${asked}
+	const task = base
+		? baseTask(hasFigures, base.earlier.length > 0)
+		: `Write quiz questions on the sections of part.json, in the language of the sources. part.json holds these sections, each with the chunks it draws on (locators) and the exercises assigned to it, along with the chapter and part they belong to. ${PART_TEXT} ${asked}
 ${questionRules(styles, hasFigures, 'whole')}`;
 	const staged = stagedRun(run);
+	if (base) await staged.writeData('base.json', base.chapters);
 	const assigned = (batch: SectionBatch) =>
 		batch.sections.flatMap(({ section }) => section.exercises);
 	const { outline, batches, written } = await writeOutlined(staged, snapshot, {
 		purpose: 'a quiz',
 		coverage,
-		exercisesOnly,
+		outline: base
+			? () => matchBase(staged.ask, base, snapshot)
+			: exercisesOnly
+				? () => exerciseOutline(snapshot)
+				: undefined,
+		partData: base ? (batch, outline) => basePartData(base, outline, batch) : undefined,
 		schema: questionBatchSchema,
 		task: () => task,
 		check: (result, batch) => {
@@ -864,8 +878,9 @@ ${questionRules(styles, hasFigures, 'whole')}`;
 				styles,
 				exercises,
 				exercisesOnly,
-				// An exercise with several tasks may become several questions.
-				max: batch.sections.length * 12 + exercises.length * 2
+				// An exercise with several tasks may become several questions; a modeled section
+				// asks one counterpart.
+				max: base ? batch.sections.length * 3 : batch.sections.length * 12 + exercises.length * 2
 			});
 		},
 		// Every exercise is asked at comprehensive coverage and in exam practice; those left out
@@ -913,8 +928,13 @@ ${questionRules(styles, hasFigures, 'whole')}`;
 		title: quiz.title,
 		content: '',
 		quiz,
-		// Coverage and question types decide nothing when only the sources' exercises are asked.
-		options: exercisesOnly ? sourceUse : { coverage, questionStyles: styles, ...sourceUse },
+		// Coverage and question types decide nothing when only the sources' exercises are asked or
+		// the quiz follows a base quiz.
+		options: base
+			? { ...sourceUse, baseQuizId: base.quizId }
+			: exercisesOnly
+				? sourceUse
+				: { coverage, questionStyles: styles, ...sourceUse },
 		citations: quizQuestions(quiz).flatMap((question) => question.citations)
 	});
 	await removePlan(job.id);
