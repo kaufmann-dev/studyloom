@@ -202,7 +202,7 @@
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-40">
 						{#each CREATABLE as kind (kind)}
-							{@const Icon = KIND_ICONS[kind]}
+							{const Icon = $derived(KIND_ICONS[kind])}
 							<DropdownMenu.Item onSelect={() => (editor = { kind })}>
 								<Icon />{LIBRARY_KIND_LABELS[kind]}
 							</DropdownMenu.Item>
@@ -236,8 +236,8 @@
 	{:else}
 		<ul class="divide-y border">
 			{#each children as child (child.id)}
-				{@const Icon = KIND_ICONS[child.kind]}
-				{@const detail = entryDetail(child)}
+				{const Icon = $derived(KIND_ICONS[child.kind])}
+				{const detail = $derived(entryDetail(child))}
 				<li
 					draggable="true"
 					ondragstart={(event) => {

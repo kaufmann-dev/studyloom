@@ -44,7 +44,7 @@
 {#snippet results(items: { question: Question; index: number; mark: Mark }[])}
 	<ol class="divide-y border">
 		{#each items as { question, index, mark } (question.id)}
-			{@const answer = session.answerIn(session.round, question.id)}
+			{const answer = $derived(session.answerIn(session.round, question.id))}
 			<li>
 				<button
 					type="button"
@@ -79,12 +79,14 @@
 		{/if}
 	</div>
 {:else}
-	{@const round = session.round}
-	{@const sitting = session.sitting}
-	{@const questions = sitting.questions}
-	{@const marks = questions.map((question) => session.markOf(session.answerIn(round, question.id)))}
-	{@const step = session.stepOf(sitting)}
-	{@const number = session.rounds.length}
+	{const round = $derived(session.round)}
+	{const sitting = $derived(session.sitting)}
+	{const questions = $derived(sitting.questions)}
+	{const marks = $derived(
+		questions.map((question) => session.markOf(session.answerIn(round, question.id)))
+	)}
+	{const step = $derived(session.stepOf(sitting))}
+	{const number = $derived(session.rounds.length)}
 	<div class="mb-6 space-y-3">
 		<div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
 			<p class="text-sm">
@@ -115,7 +117,7 @@
 			aria-hidden="true"
 		>
 			{#each questions as question, index (question.id)}
-				{@const mark = marks[index]}
+				{const mark = $derived(marks[index])}
 				<li
 					class={[
 						'min-w-0 flex-1 transition-all',
@@ -134,16 +136,18 @@
 
 	<div bind:this={stage} tabindex="-1" class="scroll-mt-6 outline-none">
 		{#if step === 'results'}
-			{@const items = questions.map((question, index) => ({
-				question,
-				index,
-				mark: marks[index]
-			}))}
-			{@const missed = items.filter((item) => item.mark !== 'correct')}
-			{@const right = items.filter((item) => item.mark === 'correct')}
-			{@const grading = marks.filter((mark) => mark === 'grading').length}
-			{@const finished = session.finished(questions, round)}
-			{@const done = session.rightCount === total}
+			{const items = $derived(
+				questions.map((question, index) => ({
+					question,
+					index,
+					mark: marks[index]
+				}))
+			)}
+			{const missed = $derived(items.filter((item) => item.mark !== 'correct'))}
+			{const right = $derived(items.filter((item) => item.mark === 'correct'))}
+			{const grading = $derived(marks.filter((mark) => mark === 'grading').length)}
+			{const finished = $derived(session.finished(questions, round))}
+			{const done = $derived(session.rightCount === total)}
 			<section class="space-y-5" aria-label="Results of this round">
 				<div
 					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted p-4"
@@ -213,7 +217,7 @@
 				{/if}
 			</section>
 		{:else}
-			{@const question = questions.find((item) => item.id === step) ?? questions[0]}
+			{const question = $derived(questions.find((item) => item.id === step) ?? questions[0])}
 			<QuizQuestion
 				{session}
 				{sitting}

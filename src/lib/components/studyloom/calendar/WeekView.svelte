@@ -143,7 +143,7 @@
 						></button>
 					{/each}
 					{#each day.blocks as block (block.key)}
-						{@const moodle = block.occurrence.source === 'moodle'}
+						{const moodle = $derived(block.occurrence.source === 'moodle')}
 						<button
 							type="button"
 							class={[
@@ -171,7 +171,7 @@
 						</button>
 					{/each}
 					{#each day.timed as task (task.id)}
-						{@const tone = TONES[urgency(task, now)]}
+						{const tone = $derived(TONES[urgency(task, now)])}
 						<button
 							type="button"
 							class={[

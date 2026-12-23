@@ -149,7 +149,7 @@
 {/snippet}
 
 {#snippet scoreOf(sections: LessonSection[])}
-	{@const score = session.score(sections)}
+	{const score = $derived(session.score(sections))}
 	<span class="shrink-0 text-muted-foreground tabular-nums">
 		{score.questions ? percent(score.score) : 'No questions'}
 	</span>
@@ -168,7 +168,7 @@
 		</div>
 		<nav aria-label="Lesson contents" class="space-y-1">
 			{#each outline as { chapter, sections, parts }, c (chapter.id)}
-				{@const current = !session.finished && step.chapter === c}
+				{const current = $derived(!session.finished && step.chapter === c)}
 				<details open={current}>
 					<summary class="cursor-pointer py-1.5 text-sm font-medium">
 						{c + 1}. {chapter.title}
@@ -179,7 +179,7 @@
 					<ul class="mb-2 ml-1 border-l">
 						{#if parts.length > 1}
 							{#each parts as { part, sections: items }, p (part.id)}
-								{@const partSections = items.map(({ item }) => item)}
+								{const partSections = $derived(items.map(({ item }) => item))}
 								<li>
 									<p
 										class="flex items-baseline justify-between gap-2 px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground"
@@ -363,7 +363,7 @@
 				<h3 class="text-lg leading-snug font-semibold">{section.title}</h3>
 				<div class="flex flex-wrap gap-1" role="group" aria-label="Steps of this section">
 					{#each session.sectionSteps as item (item.position)}
-						{@const active = item.position === session.position}
+						{const active = $derived(item.position === session.position)}
 						<button
 							type="button"
 							class={[
@@ -386,7 +386,7 @@
 				</div>
 			</header>
 			{#if step.kind === 'beat'}
-				{@const beat = section.beats[step.index]}
+				{const beat = $derived(section.beats[step.index])}
 				{#key beat.id}
 					<div class="space-y-5">
 						{#if beat.slide.kind === 'image'}

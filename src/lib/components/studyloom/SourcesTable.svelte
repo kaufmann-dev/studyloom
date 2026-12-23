@@ -203,14 +203,15 @@
 				</Table.Header>
 				<Table.Body>
 					{#each rows as material (material.id)}
-						{@const job = project.ingestJobs.get(material.id)}
-						{@const processing =
+						{const job = $derived(project.ingestJobs.get(material.id))}
+						{const processing = $derived(
 							material.kind === 'recording'
 								? project.data?.jobs.find(
 										(item) => item.kind === 'recover' && item.materialId === material.id
 									)
-								: job}
-						{@const action = processAction(material, project.ingestJobs.get(material.id))}
+								: job
+						)}
+						{const action = $derived(processAction(material, project.ingestJobs.get(material.id)))}
 						<Table.Row>
 							<Table.Cell>
 								<Checkbox
@@ -263,9 +264,8 @@
 							</Table.Cell>
 							<Table.Cell class="whitespace-nowrap text-muted-foreground">
 								{#if material.counts.chunks}
-									{@const exercises = material.counts.exerciseSets.reduce(
-										(sum, set) => sum + set.exercises,
-										0
+									{const exercises = $derived(
+										material.counts.exerciseSets.reduce((sum, set) => sum + set.exercises, 0)
 									)}
 									{[
 										plural(material.counts.chunks, 'section'),

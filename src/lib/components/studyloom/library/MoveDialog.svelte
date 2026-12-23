@@ -156,7 +156,7 @@
 					<p role="status" class="p-3 text-sm text-muted-foreground">Loading folders…</p>
 				{:else}
 					{#each rows as row (row.id)}
-						{@const selected = target === row.id}
+						{const selected = $derived(target === row.id)}
 						<div
 							class={['flex items-center', selected ? 'bg-accent' : 'hover:bg-muted/60']}
 							style:padding-left="{row.depth * 1.25}rem"

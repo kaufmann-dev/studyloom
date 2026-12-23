@@ -68,8 +68,8 @@
 						</h4>
 					{/if}
 					{#each part.turns as turn (turn.id)}
-						{@const speaker = tone(turn.speaker)}
-						{@const current = turn.id === readAlong.turn}
+						{const speaker = $derived(tone(turn.speaker))}
+						{const current = $derived(turn.id === readAlong.turn)}
 						<div
 							class={[
 								'border-l-2 pl-4 text-base leading-8 transition-opacity duration-300 sm:text-lg',

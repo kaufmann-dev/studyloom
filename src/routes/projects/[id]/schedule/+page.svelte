@@ -67,7 +67,7 @@
 	<TaskDialog initial={{ dueDate: today, projectId }} onClose={() => (addingTask = false)} />
 {/if}
 {#if eventOpen}
-	{@const occurrence = eventOpen === true ? undefined : eventOpen}
+	{const occurrence = $derived(eventOpen === true ? undefined : eventOpen)}
 	<EventDialog
 		{events}
 		event={occurrence && events.find(occurrence.eventId)}

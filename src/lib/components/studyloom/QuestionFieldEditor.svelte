@@ -44,7 +44,7 @@
 </script>
 
 {#snippet option(choice: Choice, item: Choice['options'][number], at: number)}
-	{@const noted = !(choice.type === 'select' && choice.display === 'dropdown')}
+	{const noted = $derived(!(choice.type === 'select' && choice.display === 'dropdown'))}
 	<li class="flex items-start gap-3">
 		<div class="flex h-9 items-center">
 			{#if choice.type === 'select'}
@@ -109,7 +109,7 @@
 
 {#snippet note(placeholder: string)}
 	{#if field.type !== 'multiselect' && field.type !== 'essay'}
-		{@const noted = field}
+		{const noted = $derived(field)}
 		<Form.Field form={editor} name={path('why')}>
 			<Form.Control>
 				{#snippet children({ props })}
@@ -146,7 +146,7 @@
 	</div>
 
 	{#if field.type === 'select'}
-		{@const choice = field}
+		{const choice = $derived(field)}
 		<Form.Field form={editor} name={path('display')} class="max-w-56">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -188,7 +188,7 @@
 			{@render note('Why the right option is right')}
 		{/if}
 	{:else if field.type === 'multiselect'}
-		{@const choice = field}
+		{const choice = $derived(field)}
 		<Form.Fieldset form={editor} name={path('options')} class="space-y-2">
 			<Form.Legend class="text-sm">Options · tick every right one</Form.Legend>
 			<ol class="space-y-2">
@@ -202,7 +202,7 @@
 			</Button>
 		</Form.Fieldset>
 	{:else if field.type === 'toggle'}
-		{@const mark = field}
+		{const mark = $derived(field)}
 		<Form.Field form={editor} name={path('correct')}>
 			<Form.Control>
 				{#snippet children({ props })}
@@ -219,7 +219,7 @@
 		</Form.Field>
 		{@render note('Why it is marked or not')}
 	{:else if field.type === 'text'}
-		{@const text = field}
+		{const text = $derived(field)}
 		<Form.Field form={editor} name={path('accepted')}>
 			<Form.Control>
 				{#snippet children({ props })}
@@ -239,7 +239,7 @@
 		</Form.Field>
 		{@render note('Why this is the answer')}
 	{:else if field.type === 'number'}
-		{@const number = field}
+		{const number = $derived(field)}
 		<div class="grid gap-3 sm:grid-cols-3">
 			<Form.Field form={editor} name={path('correct')}>
 				<Form.Control>
@@ -290,7 +290,7 @@
 		</div>
 		{@render note('How the number is worked out')}
 	{:else if field.type === 'essay'}
-		{@const essay = field}
+		{const essay = $derived(field)}
 		<Form.Field form={editor} name={path('modelAnswer')}>
 			<Form.Control>
 				{#snippet children({ props })}

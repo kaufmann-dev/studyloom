@@ -388,7 +388,7 @@
 		<Form.Fieldset form={editor} name="questionStyles" class="space-y-2">
 			<Form.Legend>Question types</Form.Legend>
 			{#each Object.entries(QUESTION_STYLES) as [value, label] (value)}
-				{@const style = value as QuestionStyle}
+				{const style = $derived(value as QuestionStyle)}
 				<Form.Control>
 					{#snippet children({ props })}
 						<div class="flex items-center gap-2">

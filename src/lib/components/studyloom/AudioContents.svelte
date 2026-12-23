@@ -20,7 +20,7 @@
 <nav aria-label="Chapters">
 	<ol class="space-y-0.5 text-sm">
 		{#each readAlong.chapters as chapter, c (chapter.startMs)}
-			{@const here = c === readAlong.chapter}
+			{const here = $derived(c === readAlong.chapter)}
 			<li>
 				<button
 					type="button"
@@ -39,7 +39,7 @@
 				{#if chapter.parts.length > 1}
 					<ol class="pl-4">
 						{#each chapter.parts as part, p (part.startMs)}
-							{@const playing = here && p === readAlong.part}
+							{const playing = $derived(here && p === readAlong.part)}
 							<li>
 								<button
 									type="button"

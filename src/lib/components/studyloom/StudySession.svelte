@@ -85,7 +85,7 @@
 {/snippet}
 
 {#snippet sittingRow(entry: Entry, label: string)}
-	{@const action = entry.newest?.status === 'active' ? 'Resume' : 'Start'}
+	{const action = $derived(entry.newest?.status === 'active' ? 'Resume' : 'Start')}
 	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
 		<div class="min-w-0">
 			<p class="text-sm break-words">{label}</p>

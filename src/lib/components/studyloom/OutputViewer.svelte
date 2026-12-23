@@ -95,9 +95,9 @@
 {#if !data}
 	{#if !error}<p role="status" class="text-sm text-muted-foreground">Loading study tool…</p>{/if}
 {:else}
-	{@const { output } = data}
-	{@const quiz = output.kind === 'quiz'}
-	{@const audioUrl = `/api/outputs/${output.id}/audio`}
+	{const { output } = $derived(data)}
+	{const quiz = $derived(output.kind === 'quiz')}
+	{const audioUrl = $derived(`/api/outputs/${output.id}/audio`)}
 	<article
 		class={['space-y-6', output.kind !== 'lesson' && output.kind !== 'audio' && 'max-w-5xl']}
 	>

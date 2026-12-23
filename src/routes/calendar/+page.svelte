@@ -268,7 +268,7 @@
 {/if}
 
 {#if open?.kind === 'day'}
-	{@const date = open.date}
+	{const date = $derived(open.date)}
 	<DayDialog
 		{date}
 		occurrences={shown.filter((occurrence) => onDay(occurrence, date))}
@@ -280,8 +280,8 @@
 		onClose={() => (open = null)}
 	/>
 {:else if open?.kind === 'event'}
-	{@const start = open.time ?? '09:00'}
-	{@const end = addMinutes(open.date ?? anchor, start, 60)}
+	{const start = $derived(open.time ?? '09:00')}
+	{const end = $derived(addMinutes(open.date ?? anchor, start, 60))}
 	<EventDialog
 		{events}
 		event={editing}

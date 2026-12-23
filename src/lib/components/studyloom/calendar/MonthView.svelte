@@ -53,8 +53,8 @@
 	{#each weeks as week (week[0])}
 		<div class="grid grid-cols-7">
 			{#each week as date (date)}
-				{@const day = days.get(date)!}
-				{@const count = day.tasks.length + day.events.length}
+				{const day = $derived(days.get(date)!)}
+				{const count = $derived(day.tasks.length + day.events.length)}
 				<div
 					class={[
 						'relative min-h-16 min-w-0 border-r border-b p-1 hover:bg-muted/40 md:min-h-28',

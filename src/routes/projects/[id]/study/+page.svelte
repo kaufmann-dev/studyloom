@@ -29,7 +29,7 @@
 
 <div class="grid items-start gap-6 xl:grid-cols-2">
 	{#each TOOLS as tool (tool.kind)}
-		{@const copy = STUDY_TOOLS[tool.kind]}
+		{const copy = $derived(STUDY_TOOLS[tool.kind])}
 		<section class="min-w-0 space-y-4 border p-5" aria-labelledby="study-{tool.kind}">
 			<div class="flex items-start justify-between gap-4">
 				<div class="min-w-0">

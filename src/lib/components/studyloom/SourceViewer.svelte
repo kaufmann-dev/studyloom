@@ -255,7 +255,7 @@
 		{/if}
 		<div class="scroll-mt-5 space-y-6" {@attach trackListTop}>
 			{#each visible as chunk (chunk.id)}
-				{@const page = preview === 'pdf' ? pageOf(chunk.locator) : 0}
+				{const page = $derived(preview === 'pdf' ? pageOf(chunk.locator) : 0)}
 				<section
 					data-locator={chunk.locator}
 					{@attach focusLocator}
@@ -415,7 +415,7 @@
 			{/if}
 		</div>
 		{#if material.notes}
-			{@const long = material.notes.length > 300}
+			{const long = $derived(material.notes.length > 300)}
 			<div class="border-l-2 border-primary pl-3">
 				<p
 					id="source-notes"

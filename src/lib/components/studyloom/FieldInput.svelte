@@ -75,14 +75,16 @@
 
 {#snippet options(multiple: boolean)}
 	{#if field.type === 'select' || field.type === 'multiselect'}
-		{@const right = field.type === 'select' ? [field.correct] : field.correct}
+		{const right = $derived(field.type === 'select' ? [field.correct] : field.correct)}
 		<span role="group" aria-label={label} class="my-2 block space-y-2">
 			{#each field.options as option (option.id)}
-				{@const picked = solved
-					? right.includes(option.id)
-					: multiple
-						? chosen.includes(option.id)
-						: text === option.id}
+				{const picked = $derived(
+					solved
+						? right.includes(option.id)
+						: multiple
+							? chosen.includes(option.id)
+							: text === option.id
+				)}
 				<label
 					class={[
 						'flex cursor-pointer items-start gap-3 border p-3 text-sm',

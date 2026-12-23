@@ -72,9 +72,9 @@
 </script>
 
 {#snippet entry(item: Sheet, index: number)}
-	{@const selected = index === session!.partIndex}
-	{@const finished = session!.newestFinished(item)}
-	{@const newest = session!.attemptsOf(item)[0]}
+	{const selected = $derived(index === session!.partIndex)}
+	{const finished = $derived(session!.newestFinished(item))}
+	{const newest = $derived(session!.attemptsOf(item)[0])}
 	<button
 		type="button"
 		class={[
@@ -98,12 +98,12 @@
 {/snippet}
 
 {#snippet byPart(session: QuizSession, sheet: Sheet)}
-	{@const sitting = session.partSitting(sheet)}
-	{@const { attempt, current } = sitting}
-	{@const questions = sheet.part.questions}
-	{@const step = session.stepOf(sitting)}
-	{@const allChecked = session.checkedCount(questions, attempt) === questions.length}
-	{@const older = session.attemptsOf(sheet).filter((item) => item.id !== attempt?.id)}
+	{const sitting = $derived(session.partSitting(sheet))}
+	{const { attempt, current } = $derived(sitting)}
+	{const questions = $derived(sheet.part.questions)}
+	{const step = $derived(session.stepOf(sitting))}
+	{const allChecked = $derived(session.checkedCount(questions, attempt) === questions.length)}
+	{const older = $derived(session.attemptsOf(sheet).filter((item) => item.id !== attempt?.id))}
 	{#if session.sheets.length > 1}
 		<div class="mb-6 space-y-4">
 			<p class="text-sm">
@@ -120,9 +120,11 @@
 			<nav aria-label="Quiz parts">
 				<ol class="max-h-96 divide-y overflow-y-auto border">
 					{#each session.quiz.chapters as chapter, c (chapter.id)}
-						{@const entries = session.sheets
-							.map((item, index) => ({ item, index }))
-							.filter(({ item }) => item.chapter === c)}
+						{const entries = $derived(
+							session.sheets
+								.map((item, index) => ({ item, index }))
+								.filter(({ item }) => item.chapter === c)
+						)}
 						<li>
 							{#if entries.length > 1}
 								<p class="px-3 pt-2 pb-1 text-sm font-medium">{c + 1}. {chapter.title}</p>
@@ -177,8 +179,8 @@
 	<div class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
 		<ol class="flex flex-wrap gap-1.5" aria-label="Questions of this part">
 			{#each questions as question, index (question.id)}
-				{@const mark = session.markOf(session.answerIn(attempt, question.id))}
-				{@const label = `Question ${index + 1}, ${markLabel[mark]}`}
+				{const mark = $derived(session.markOf(session.answerIn(attempt, question.id)))}
+				{const label = $derived(`Question ${index + 1}, ${markLabel[mark]}`)}
 				<li>
 					<button
 						type="button"
@@ -225,17 +227,19 @@
 
 	<div bind:this={stage} tabindex="-1" class="scroll-mt-6 outline-none">
 		{#if step === 'results'}
-			{@const marks = questions.map((question) =>
-				session.markOf(session.answerIn(attempt, question.id))
+			{const marks = $derived(
+				questions.map((question) => session.markOf(session.answerIn(attempt, question.id)))
 			)}
-			{@const count = (wanted: Mark[]) => marks.filter((mark) => wanted.includes(mark)).length}
-			{@const tally = [
+			{const count = $derived(
+				(wanted: Mark[]) => marks.filter((mark) => wanted.includes(mark)).length
+			)}
+			{const tally = $derived([
 				[count(['correct']), 'right'],
 				[count(['partial']), 'partly right'],
 				[count(['incorrect']), 'not quite'],
 				[count(['grading']), 'being graded'],
 				[count(['open', 'failed']), 'not checked']
-			] as const}
+			] as const)}
 			<section class="space-y-5" aria-label="Results of this part">
 				<div
 					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted p-4"
@@ -277,7 +281,7 @@
 				{/if}
 				<ol class="divide-y border">
 					{#each questions as question, index (question.id)}
-						{@const answer = session.answerIn(attempt, question.id)}
+						{const answer = $derived(session.answerIn(attempt, question.id))}
 						<li>
 							<button
 								type="button"

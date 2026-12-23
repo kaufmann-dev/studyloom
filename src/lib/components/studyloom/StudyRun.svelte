@@ -56,7 +56,7 @@
 			</div>
 		{/if}
 		{#each parts as part (part.index)}
-			{@const last = part.answers[part.answers.length - 1]}
+			{const last = $derived(part.answers[part.answers.length - 1])}
 			<div class="space-y-2 border-t pt-4">
 				<p class="text-sm font-medium">{part.index - range.first + 1}. {part.segment.question}</p>
 				{#each part.answers as answer (answer.id)}
