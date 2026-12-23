@@ -149,8 +149,8 @@
 							class={[
 								'absolute flex flex-col items-stretch justify-start overflow-hidden border px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
 								moodle
-									? 'border-primary/50 bg-background text-foreground hover:bg-muted'
-									: 'border-background bg-primary text-primary-foreground hover:bg-primary/85'
+									? 'border-primary-ink/50 bg-background text-foreground hover:bg-muted'
+									: 'border-background bg-primary text-primary-foreground hover:bg-primary-strong'
 							]}
 							style:top={offset(block.start)}
 							style:height={offset(block.end - block.start)}

@@ -145,7 +145,7 @@
 		{#if question.sourceExercise}
 			<Badge
 				variant="outline"
-				class="border-primary/40 bg-primary/10 font-normal text-primary dark:bg-primary/30 dark:text-primary-foreground"
+				class="border-primary-ink/40 bg-primary/10 font-normal text-primary-ink dark:bg-primary/30"
 			>
 				<BookOpen aria-hidden="true" />From your sources
 			</Badge>
@@ -172,8 +172,8 @@
 						Being graded…
 					{:else}
 						{#if grade.state === 'correct'}
-							<Check class="size-4 text-primary" aria-hidden="true" />
-							<span class="text-primary">Correct</span>
+							<Check class="size-4 text-primary-ink" aria-hidden="true" />
+							<span class="text-primary-ink">Correct</span>
 						{:else}
 							<X class="size-4 text-warning" aria-hidden="true" />
 							<span class="text-warning">

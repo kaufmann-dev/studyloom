@@ -32,7 +32,7 @@
 				type="button"
 				class={[
 					'flex w-full items-start gap-3 border-l-4 p-3 text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-					occurrence.source === 'moodle' ? 'border-l-primary/40' : 'border-l-primary'
+					occurrence.source === 'moodle' ? 'border-l-primary-ink/40' : 'border-l-primary-ink'
 				]}
 				onclick={() => onSelect(occurrence)}
 			>

@@ -133,7 +133,7 @@
 				disabled={busy}
 				class={[
 					'flex w-full flex-col items-center gap-2 border border-dashed px-6 py-10 text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-					dragging ? 'border-primary bg-accent' : 'hover:bg-muted/60'
+					dragging ? 'border-primary-ink bg-accent' : 'hover:bg-muted/60'
 				]}
 				onclick={() => input?.click()}
 				ondragover={(event) => {

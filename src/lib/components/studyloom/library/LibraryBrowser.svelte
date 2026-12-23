@@ -143,7 +143,7 @@
 	<Breadcrumb.List>
 		<Breadcrumb.Item
 			{...dropZone(null, 'Library')}
-			class={[dropTarget === null && 'bg-accent outline-2 outline-primary']}
+			class={[dropTarget === null && 'bg-accent outline-2 outline-primary-ink']}
 		>
 			{#if entryId}
 				<Breadcrumb.Link href={resolve('library')}>Library</Breadcrumb.Link>
@@ -155,7 +155,7 @@
 			<Breadcrumb.Separator />
 			<Breadcrumb.Item
 				{...dropZone(ancestor.id, ancestor.name)}
-				class={['min-w-0', dropTarget === ancestor.id && 'bg-accent outline-2 outline-primary']}
+				class={['min-w-0', dropTarget === ancestor.id && 'bg-accent outline-2 outline-primary-ink']}
 			>
 				<Breadcrumb.Link href={resolve('/library/[id]', { id: ancestor.id })} class="truncate">
 					{ancestor.name}
@@ -249,7 +249,7 @@
 					class={[
 						'relative flex min-w-0 items-center gap-3 p-3 hover:bg-muted/40 sm:px-4',
 						dragging?.id === child.id && 'opacity-50',
-						dropTarget === child.id && 'bg-accent outline-2 -outline-offset-2 outline-primary'
+						dropTarget === child.id && 'bg-accent outline-2 -outline-offset-2 outline-primary-ink'
 					]}
 				>
 					<Icon class="size-5 shrink-0 text-muted-foreground" />

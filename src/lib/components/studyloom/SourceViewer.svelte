@@ -259,7 +259,7 @@
 				<section
 					data-locator={chunk.locator}
 					{@attach focusLocator}
-					class={['scroll-mt-5', locator === chunk.locator && 'border-l-2 border-primary pl-4']}
+					class={['scroll-mt-5', locator === chunk.locator && 'border-l-2 border-primary-ink pl-4']}
 				>
 					<div class="mb-2 flex items-center gap-2">
 						<h3 class="text-xs font-semibold text-muted-foreground">
@@ -350,7 +350,7 @@
 				{#each details.turns as turn (turn.id)}
 					<div class="grid grid-cols-[auto_1fr] gap-3">
 						<button
-							class="h-fit min-h-6 font-mono text-xs text-primary underline"
+							class="h-fit min-h-6 font-mono text-xs text-primary-ink underline"
 							onclick={() => {
 								if (media) media.currentTime = turn.startMs / 1000;
 							}}
@@ -416,7 +416,7 @@
 		</div>
 		{#if material.notes}
 			{const long = $derived(material.notes.length > 300)}
-			<div class="border-l-2 border-primary pl-3">
+			<div class="border-l-2 border-primary-ink pl-3">
 				<p
 					id="source-notes"
 					class={['text-sm text-muted-foreground', long && !notesOpen && 'line-clamp-3']}

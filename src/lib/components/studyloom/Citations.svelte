@@ -17,7 +17,7 @@
 
 {#if citations.length}<div class="mt-4 flex flex-wrap gap-2" aria-label="Sources">
 		{#each unique as citation (`${citation.materialId}:${citation.locator}`)}<a
-				class="inline-flex max-w-full items-center gap-1.5 border bg-background px-2 py-1 text-xs text-primary hover:underline"
+				class="inline-flex max-w-full items-center gap-1.5 border bg-background px-2 py-1 text-xs text-primary-ink hover:underline"
 				href={resolve(
 					`/projects/${projectId}/sources/${citation.materialId}?locator=${encodeURIComponent(citation.locator)}` as Path
 				)}

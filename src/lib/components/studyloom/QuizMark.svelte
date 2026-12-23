@@ -7,7 +7,7 @@
 </script>
 
 {#if mark === 'correct'}
-	<Check class="size-4 shrink-0 text-primary" aria-hidden="true" />
+	<Check class="size-4 shrink-0 text-primary-ink" aria-hidden="true" />
 {:else if mark === 'partial' || mark === 'incorrect'}
 	<X class="size-4 shrink-0 text-warning" aria-hidden="true" />
 {:else if mark === 'grading'}

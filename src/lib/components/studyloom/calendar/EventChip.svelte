@@ -23,8 +23,8 @@
 	class={[
 		'relative flex w-full min-w-0 items-center gap-1 px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
 		occurrence.source === 'moodle'
-			? 'border border-primary/50 bg-background text-foreground hover:bg-muted'
-			: 'bg-primary text-primary-foreground hover:bg-primary/85'
+			? 'border border-primary-ink/50 bg-background text-foreground hover:bg-muted'
+			: 'bg-primary text-primary-foreground hover:bg-primary-strong'
 	]}
 	aria-label={`${occurrence.source === 'moodle' ? 'Moodle event' : 'Event'}: ${occurrence.title}, ${timeRange(occurrence, date)}`}
 	onclick={() => onSelect(occurrence)}

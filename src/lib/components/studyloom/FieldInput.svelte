@@ -63,7 +63,7 @@
 {#snippet mark()}
 	{#if result && result.state !== 'pending'}
 		{#if result.state === 'correct'}
-			<Check class="inline size-4 shrink-0 text-primary" aria-label="Correct" />
+			<Check class="inline size-4 shrink-0 text-primary-ink" aria-label="Correct" />
 		{:else}
 			<X
 				class="inline size-4 shrink-0 text-warning"
@@ -88,7 +88,7 @@
 				<label
 					class={[
 						'flex cursor-pointer items-start gap-3 border p-3 text-sm',
-						marked && right.includes(option.id) && 'border-primary',
+						marked && right.includes(option.id) && 'border-primary-ink',
 						marked && picked && !right.includes(option.id) && 'border-warning'
 					]}
 				>
@@ -118,7 +118,7 @@
 						{/if}
 					</span>
 					{#if marked && right.includes(option.id)}
-						<Check class="size-4 shrink-0 text-primary" aria-label="Right answer" />
+						<Check class="size-4 shrink-0 text-primary-ink" aria-label="Right answer" />
 					{:else if result && picked}
 						<X class="size-4 shrink-0 text-warning" aria-label="Not correct" />
 					{/if}
@@ -130,9 +130,9 @@
 
 {#snippet key(answer: string)}
 	<span
-		class="inline-flex max-w-full items-center gap-1 border border-primary/40 bg-primary/10 px-1.5 py-0.5 align-middle text-sm whitespace-normal dark:bg-primary/30 dark:text-primary-foreground"
+		class="inline-flex max-w-full items-center gap-1 border border-primary-ink/40 bg-primary/10 px-1.5 py-0.5 align-middle text-sm whitespace-normal dark:bg-primary/30"
 	>
-		<Check class="size-3.5 shrink-0 text-primary dark:text-primary-foreground" aria-hidden="true" />
+		<Check class="size-3.5 shrink-0 text-primary-ink" aria-hidden="true" />
 		<span class="sr-only">Right answer:</span>
 		{answer}
 	</span>
@@ -155,7 +155,7 @@
 	{@render key(field.options.find((option) => option.id === field.correct)?.text ?? '')}
 {:else if solved && field.type === 'toggle'}
 	{#if field.correct}
-		<Check class="inline size-4 align-middle text-primary" aria-label="Marked" />
+		<Check class="inline size-4 align-middle text-primary-ink" aria-label="Marked" />
 	{:else}
 		<Minus class="inline size-4 align-middle text-muted-foreground" aria-label="Not marked" />
 	{/if}

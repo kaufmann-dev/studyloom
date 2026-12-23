@@ -150,12 +150,12 @@
 			{const done = $derived(session.rightCount === total)}
 			<section class="space-y-5" aria-label="Results of this round">
 				<div
-					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted p-4"
+					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted p-4"
 				>
 					<div>
 						{#if done}
 							<p class="flex items-center gap-2 text-lg font-semibold">
-								<Check class="size-5 text-primary" aria-hidden="true" />All {total} questions right
+								<Check class="size-5 text-primary-ink" aria-hidden="true" />All {total} questions right
 							</p>
 							<p class="mt-1 text-sm text-muted-foreground tabular-nums">
 								{session.rounds

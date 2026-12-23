@@ -126,7 +126,7 @@
 	</div>
 	{#if project.claudeNotice}
 		<div
-			class="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted px-4 py-3 text-sm"
+			class="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted px-4 py-3 text-sm"
 		>
 			<p>{project.claudeNotice}</p>
 			<Button href={resolve('settings')} variant="outline" size="sm">Claude settings</Button>
@@ -149,7 +149,7 @@
 	</nav>
 	{#if recording && path !== base}
 		<div
-			class="mb-7 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted px-4 py-3 text-sm"
+			class="mb-7 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted px-4 py-3 text-sm"
 		>
 			<p role={project.leaveWarning ? 'alert' : undefined}>
 				{project.leaveWarning

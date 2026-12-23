@@ -140,7 +140,7 @@
 		>
 			<span class="mt-0.5 size-4 shrink-0">
 				{#if session.isDone(item)}
-					<Check class="size-4 text-primary" aria-label="Done" />
+					<Check class="size-4 text-primary-ink" aria-label="Done" />
 				{/if}
 			</span>
 			<span class="min-w-0 break-words">{item.title}</span>

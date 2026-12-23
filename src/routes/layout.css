@@ -14,8 +14,12 @@
 	--card-foreground: oklch(0.145 0 0);
 	--popover: oklch(1 0 0);
 	--popover-foreground: oklch(0.145 0 0);
-	--primary: oklch(0.5 0.134 242.749);
-	--primary-foreground: oklch(0.977 0.013 236.62);
+	/* The blue accent of the design-system skill. --primary is a fill, --primary-strong the fill when hovered,
+	   and --primary-ink the accent as text, icon, or line on the page. */
+	--primary: #0376d9;
+	--primary-foreground: #ffffff;
+	--primary-strong: #004eb6;
+	--primary-ink: #0263b7;
 	--secondary: oklch(0.967 0.001 286.375);
 	--secondary-foreground: oklch(0.21 0.006 285.885);
 	--muted: oklch(0.97 0 0);
@@ -25,11 +29,11 @@
 	--destructive: oklch(0.577 0.245 27.325);
 	--warning: oklch(0.555 0.163 48.998);
 	/* Speakers of an audio summary: the narrator or tutor, and the learner. */
-	--tutor: oklch(0.5 0.134 242.749);
+	--tutor: var(--primary-ink);
 	--learner: oklch(0.5 0.16 300);
 	--border: oklch(0.922 0 0);
 	--input: oklch(0.922 0 0);
-	--ring: oklch(0.708 0 0);
+	--ring: var(--primary-ink);
 	--chart-1: oklch(0.87 0 0);
 	--chart-2: oklch(0.556 0 0);
 	--chart-3: oklch(0.439 0 0);
@@ -38,12 +42,12 @@
 	--radius: 0rem;
 	--sidebar: oklch(0.985 0 0);
 	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: oklch(0.588 0.158 241.966);
-	--sidebar-primary-foreground: oklch(0.977 0.013 236.62);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
 	--sidebar-accent: oklch(0.97 0 0);
 	--sidebar-accent-foreground: oklch(0.205 0 0);
 	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: oklch(0.708 0 0);
+	--sidebar-ring: var(--primary-ink);
 }
 
 .dark {
@@ -53,8 +57,10 @@
 	--card-foreground: oklch(0.985 0 0);
 	--popover: oklch(0.205 0 0);
 	--popover-foreground: oklch(0.985 0 0);
-	--primary: oklch(0.443 0.11 240.79);
-	--primary-foreground: oklch(0.977 0.013 236.62);
+	--primary: #2191ff;
+	--primary-foreground: #0c0e11;
+	--primary-strong: #5cb8ff;
+	--primary-ink: #4da1fe;
 	--secondary: oklch(0.274 0.006 286.033);
 	--secondary-foreground: oklch(0.985 0 0);
 	--muted: oklch(0.269 0 0);
@@ -63,11 +69,11 @@
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
 	--warning: oklch(0.828 0.189 84.429);
-	--tutor: oklch(0.75 0.11 240);
+	--tutor: var(--primary-ink);
 	--learner: oklch(0.75 0.13 300);
 	--border: oklch(1 0 0 / 10%);
 	--input: oklch(1 0 0 / 15%);
-	--ring: oklch(0.556 0 0);
+	--ring: var(--primary-ink);
 	--chart-1: oklch(0.87 0 0);
 	--chart-2: oklch(0.556 0 0);
 	--chart-3: oklch(0.439 0 0);
@@ -75,12 +81,12 @@
 	--chart-5: oklch(0.269 0 0);
 	--sidebar: oklch(0.205 0 0);
 	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: oklch(0.685 0.169 237.323);
-	--sidebar-primary-foreground: oklch(0.293 0.066 243.157);
+	--sidebar-primary: var(--primary);
+	--sidebar-primary-foreground: var(--primary-foreground);
 	--sidebar-accent: oklch(0.269 0 0);
 	--sidebar-accent-foreground: oklch(0.985 0 0);
 	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: oklch(0.556 0 0);
+	--sidebar-ring: var(--primary-ink);
 }
 
 @theme inline {
@@ -114,6 +120,8 @@
 	--color-secondary: var(--secondary);
 	--color-primary-foreground: var(--primary-foreground);
 	--color-primary: var(--primary);
+	--color-primary-strong: var(--primary-strong);
+	--color-primary-ink: var(--primary-ink);
 	--color-popover-foreground: var(--popover-foreground);
 	--color-popover: var(--popover);
 	--color-card-foreground: var(--card-foreground);
@@ -174,7 +182,7 @@
 		@apply my-1;
 	}
 	.markdown a {
-		@apply text-primary underline underline-offset-4;
+		@apply text-primary-ink underline underline-offset-4;
 	}
 	.markdown blockquote {
 		@apply border-l-2 pl-4 text-muted-foreground;

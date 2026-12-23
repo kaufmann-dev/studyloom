@@ -242,7 +242,7 @@
 			] as const)}
 			<section class="space-y-5" aria-label="Results of this part">
 				<div
-					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary bg-muted p-4"
+					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted p-4"
 				>
 					<div>
 						<p class="text-lg font-semibold">
