@@ -202,9 +202,18 @@ export const cancelledOccurrence = (occurrenceDate: string): EventException => (
 	endDate: null,
 	endTime: null
 });
+/** The last day an occurrence covers; one that ends at midnight does not reach into the next. */
+const lastDay = ({
+	startDate,
+	endDate,
+	endTime
+}: Pick<Occurrence, 'startDate' | 'endDate' | 'endTime'>) =>
+	endTime === '00:00' && endDate > startDate ? addDays(endDate, -1) : endDate;
 /** Whether an occurrence covers the given day. */
-export const onDay = (occurrence: Pick<Occurrence, 'startDate' | 'endDate'>, date: string) =>
-	occurrence.startDate <= date && occurrence.endDate >= date;
+export const onDay = (
+	occurrence: Pick<Occurrence, 'startDate' | 'endDate' | 'endTime'>,
+	date: string
+) => occurrence.startDate <= date && lastDay(occurrence) >= date;
 
 /** The seven days of the week containing `anchor`, starting on the locale's first weekday. */
 export function weekDays(anchor: string, locale: string): string[] {
@@ -276,9 +285,10 @@ export function timeRange(
 ): string {
 	if (!occurrence.startTime || !occurrence.endTime) return 'All day';
 	const starts = date === occurrence.startDate;
-	const ends = date === occurrence.endDate;
+	const ends = date === lastDay(occurrence);
 	if (starts && ends)
-		return occurrence.startTime === occurrence.endTime
+		return occurrence.startTime === occurrence.endTime &&
+			occurrence.startDate === occurrence.endDate
 			? occurrence.startTime
 			: `${occurrence.startTime} – ${occurrence.endTime}`;
 	if (starts) return `From ${occurrence.startTime}`;

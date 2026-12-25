@@ -7,7 +7,9 @@ import {
 	toUtc,
 	toWallClock,
 	weekDays,
-	type Series
+	type Series,
+	onDay,
+	timeRange
 } from './calendar';
 import type { EventException, Repeat } from './domain';
 
@@ -138,6 +140,20 @@ describe('calendar layout', () => {
 		expect(grid).toHaveLength(5);
 		expect(grid[0][0]).toBe('2026-09-28');
 		expect(grid.at(-1)?.at(-1)).toBe('2026-11-01');
+	});
+	it('keeps an event that ends at midnight off the next day', () => {
+		const night = {
+			startDate: '2026-10-02',
+			startTime: '22:00',
+			endDate: '2026-10-03',
+			endTime: '00:00'
+		};
+		expect(onDay(night, '2026-10-02')).toBe(true);
+		expect(onDay(night, '2026-10-03')).toBe(false);
+		expect(timeRange(night, '2026-10-02')).toBe('22:00 – 00:00');
+		const later = { ...night, endTime: '01:00' };
+		expect(onDay(later, '2026-10-03')).toBe(true);
+		expect(timeRange(later, '2026-10-03')).toBe('Until 01:00');
 	});
 	it('places overlapping events side by side', () => {
 		const layout = layoutDay([
