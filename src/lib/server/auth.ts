@@ -1,6 +1,6 @@
 import * as oidc from 'openid-client';
 import { randomBytes, createHash } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, lt } from 'drizzle-orm';
 import type { Cookies } from '@sveltejs/kit';
 import { db } from './db';
 import { sessions, authFlows } from './db/schema';
@@ -78,6 +78,9 @@ export async function startLogin(cookies: Cookies, returnTo: string | null) {
 	const state = oidc.randomState();
 	const verifier = oidc.randomPKCECodeVerifier();
 	const nonce = oidc.randomNonce();
+	// Logins that were never finished and sessions nobody returned to.
+	await db().delete(authFlows).where(lt(authFlows.expiresAt, new Date()));
+	await db().delete(sessions).where(lt(sessions.expiresAt, new Date()));
 	await db()
 		.insert(authFlows)
 		.values({
