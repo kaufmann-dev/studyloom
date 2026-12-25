@@ -1,8 +1,8 @@
 import { rm } from 'node:fs/promises';
 import { reviewDirectory } from '../review-checkpoints';
 import { error } from '@sveltejs/kit';
-import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
-import { db } from '../db';
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm';
+import { db, type Transaction } from '../db';
 import * as t from '../db/schema';
 import {
 	answerInput,
@@ -272,6 +272,13 @@ const gradeJob = (output: typeof t.outputs.$inferSelect, answerId: string, model
 	payload: { snapshot: output.sourceSnapshot, modelId }
 });
 
+/** Deletes answers with their grading jobs, which would have nothing left to save to. */
+async function deleteAnswers(tx: Transaction, scope: SQL) {
+	const removed = await tx.delete(t.answers).where(scope).returning({ id: t.answers.id });
+	const ids = removed.map((answer) => answer.id);
+	if (ids.length) await tx.delete(t.jobs).where(inArray(t.jobs.answerId, ids));
+}
+
 /**
  * Adds a question written by hand to a part of a quiz, rewrites one or removes one. Answers to a
  * removed question, or to one that no longer asks what it asked, are deleted; the others are graded
@@ -306,11 +313,11 @@ async function editQuestions(
 			)!;
 			if (change.kind === 'delete') {
 				quiz = removeQuestion(current, change.questionId);
-				await tx.delete(t.answers).where(asked);
+				await deleteAnswers(tx, asked);
 			} else {
 				const replaced = replaceQuestion(current, change.questionId, change.question);
 				quiz = replaced.quiz;
-				if (!askedTheSame(replaced.before, replaced.after)) await tx.delete(t.answers).where(asked);
+				if (!askedTheSame(replaced.before, replaced.after)) await deleteAnswers(tx, asked);
 				else
 					for (const answer of await tx.select().from(t.answers).where(asked)) {
 						// Failed grading is checked again by the learner, against the new solution.
@@ -458,10 +465,17 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 			...voice,
 			mode: (same && info.voice?.mode) || 'onDemand'
 		};
-		await db()
-			.update(t.outputs)
-			.set({ lesson: { ...info, voice: saved } })
-			.where(eq(t.outputs.id, output.id));
+		await db().transaction(async (tx) => {
+			await tx
+				.update(t.outputs)
+				.set({ lesson: { ...info, voice: saved } })
+				.where(eq(t.outputs.id, output.id));
+			// A job voicing everything belongs to the voice it was asked for.
+			if (!same)
+				await tx
+					.delete(t.jobs)
+					.where(and(eq(t.jobs.outputId, output.id), eq(t.jobs.kind, 'voice')));
+		});
 		// Clips in another voice are of no use any more.
 		if (!same) await removeClips(output.id);
 		return Response.json({ voice: saved });
@@ -501,8 +515,7 @@ export const outputs: Handler = async ({ event, method, id, action, seq }) => {
 	}
 	if (action === 'answers' && method === 'DELETE') {
 		if (output.kind !== 'lesson') error(404, 'This output is not a lesson.');
-		// Starting over forgets every answer; grading that is still running has nothing to save to.
-		await db().delete(t.answers).where(eq(t.answers.outputId, output.id));
+		await db().transaction((tx) => deleteAnswers(tx, eq(t.answers.outputId, output.id)));
 		return ok();
 	}
 	if (action === 'answers' && method === 'POST') {

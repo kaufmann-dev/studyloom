@@ -119,7 +119,7 @@ export async function ensureClip(
 	const text = content && 'text' in content ? content.text.trim() : '';
 	if (!content || ('text' in content && !text))
 		throw new ClientError(404, 'There is nothing to say for this clip.');
-	const id = `${output.id}:${key}`;
+	const id = [output.id, voice.voiceId, voice.speechModelId, key].join(':');
 	let pending = voicing.get(id);
 	if (!pending) {
 		pending = (async () => {
@@ -140,6 +140,14 @@ export async function ensureClip(
 				previousRequestIds: [],
 				signal
 			});
+			// The voice may have been changed meanwhile, and its clips removed with it.
+			const [saved] = await db()
+				.select({ lesson: t.outputs.lesson })
+				.from(t.outputs)
+				.where(eq(t.outputs.id, output.id));
+			const now = saved?.lesson?.voice;
+			if (now?.voiceId !== voice.voiceId || now.speechModelId !== voice.speechModelId)
+				throw new ClientError(409, 'The voice of this lesson was changed. Play it again.');
 			await mkdir(clipsDir(output.id), { recursive: true, mode: 0o700 });
 			// The timings come first, so every saved clip has them.
 			await writeTiming(timingFile(output.id, key), alignment);

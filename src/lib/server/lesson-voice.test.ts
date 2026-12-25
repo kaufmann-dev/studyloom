@@ -46,6 +46,10 @@ const info: LessonInfo = {
 	},
 	illustrations: false
 };
+// The stored lesson still has the voice it was asked in.
+vi.mock('./db', () => ({
+	db: () => ({ select: () => ({ from: () => ({ where: async () => [{ lesson: info }] }) }) })
+}));
 const output = { id: '00000000-0000-4000-8000-000000000042', lesson: info };
 /** One second of 128 kbps MP3, as far as its size goes. */
 const SECOND = Buffer.alloc(16_000);
