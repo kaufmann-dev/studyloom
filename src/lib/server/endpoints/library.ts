@@ -10,7 +10,7 @@ import {
 	UPLOAD_CHUNK_SIZE,
 	type LibraryKind
 } from '../../domain';
-import { maxUploadBytes, safeError } from '../config';
+import { safeError, uploadLimit } from '../config';
 import {
 	completeLibraryUpload,
 	libraryFilePath,
@@ -147,7 +147,7 @@ export const library: Handler = async ({ event, method, id, action, seq }) => {
 		});
 	if (id === 'uploads' && method === 'POST') {
 		const input = libraryUploadInput
-			.extend({ size: libraryUploadInput.shape.size.max(maxUploadBytes()) })
+			.extend({ size: libraryUploadInput.shape.size.max(...uploadLimit()) })
 			.parse(await readJson(event));
 		await checkParent(input.parentId);
 		const [entry] = await db()

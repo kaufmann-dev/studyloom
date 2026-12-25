@@ -27,7 +27,7 @@ export const projectInput = z.object({
 export const materialUploadInput = z.object({
 	filename: z.string().min(1).max(255),
 	mimeType: z.string().max(120).regex(MIME_TYPE).default('application/octet-stream'),
-	size: z.number().int().positive()
+	size: z.number().int().positive('This file is empty.')
 });
 export const recordingInput = z.object({
 	name: z.string().trim().min(1).max(160),
@@ -88,7 +88,7 @@ export const libraryUploadInput = z.object({
 	parentId: idSchema.nullable().default(null),
 	filename: z.string().trim().min(1).max(255),
 	mimeType: z.string().max(120).default('application/octet-stream'),
-	size: z.number().int().positive()
+	size: z.number().int().positive('This file is empty.')
 });
 /** A web page to download and read as a project source. */
 export const webSourceInput = z.object({

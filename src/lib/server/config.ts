@@ -53,6 +53,14 @@ export function maxUploadBytes(): number {
 		throw new Error('MAX_UPLOAD_BYTES must be a positive integer.');
 	return value;
 }
+/** The upload limit as arguments for a schema's `max`. */
+export function uploadLimit(): [number, string] {
+	const limit = maxUploadBytes();
+	return [
+		limit,
+		`This file is larger than the upload limit of ${Math.floor(limit / 1024 / 1024)} MB.`
+	];
+}
 export function safeError(error: unknown): string {
 	if (error && typeof error === 'object' && 'path' in error) {
 		const code = 'code' in error && typeof error.code === 'string' ? error.code : undefined;

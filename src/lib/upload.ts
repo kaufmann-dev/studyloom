@@ -1,4 +1,4 @@
-import { api } from './ui';
+import { api, ApiError } from './ui';
 
 export interface PendingUpload {
 	/** The server-side record that receives the chunks. */
@@ -12,6 +12,13 @@ export function uploadPercent(upload: PendingUpload): number {
 	const sent = upload.nextSequence * upload.chunkSize;
 	return Math.min(100, Math.round((sent / upload.file.size) * 100));
 }
+
+/**
+ * Names a file the server refuses as it is, such as an empty one, with the reason; the rest of a
+ * selection goes on without it. Returns nothing for failures that trying again can solve.
+ */
+export const refusedFile = (file: File, cause: unknown) =>
+	cause instanceof ApiError && cause.status === 400 ? `${file.name}: ${cause.message}` : undefined;
 
 /**
  * Sends the remaining chunks in order. `onChunk` receives the upload after every stored

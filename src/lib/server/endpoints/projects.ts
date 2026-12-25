@@ -19,7 +19,7 @@ import {
 	type ExerciseSetCount,
 	type Snapshot
 } from '../../domain';
-import { ClientError, maxUploadBytes, safeError } from '../config';
+import { ClientError, safeError, uploadLimit } from '../config';
 import { removeAudioFiles } from '../audio';
 import { speechCatalog } from '../elevenlabs';
 import { requireIllustrations } from '../gemini';
@@ -300,7 +300,7 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 	}
 	if (action === 'uploads' && method === 'POST') {
 		const input = materialUploadInput
-			.extend({ size: materialUploadInput.shape.size.max(maxUploadBytes()) })
+			.extend({ size: materialUploadInput.shape.size.max(...uploadLimit()) })
 			.parse(await readJson(event));
 		const [source] = await db()
 			.insert(t.materials)

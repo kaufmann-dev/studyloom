@@ -5,7 +5,7 @@
 	import { Progress } from '#lib/components/ui/progress/index.js';
 	import type { LibraryEntry } from '#lib/domain.js';
 	import { api, errorText, plural } from '#lib/ui.js';
-	import { sendChunks, uploadPercent, type PendingUpload } from '#lib/upload.js';
+	import { refusedFile, sendChunks, uploadPercent, type PendingUpload } from '#lib/upload.js';
 
 	let {
 		parentId,
@@ -22,11 +22,15 @@
 	let queue = $state.raw<File[]>([]);
 	// The file in flight; it survives a failure so the upload can resume or be discarded.
 	let pending = $state.raw<PendingUpload | null>(null);
+	/** Files of the selection the server refused, with the reasons. */
+	let refused: string[] = [];
 	let uploaded = $state(0);
 	let busy = $state(false);
 	let dragging = $state(false);
 	let error = $state('');
 	let total = $derived(uploaded + queue.length + (pending ? 1 : 0));
+	let current = $derived(pending?.file ?? queue[0]);
+	let percent = $derived(pending ? uploadPercent(pending) : 0);
 
 	async function run() {
 		busy = true;
@@ -35,19 +39,31 @@
 			while (pending || queue.length) {
 				if (!pending) {
 					const [file, ...rest] = queue;
-					const started = await api<{ entry: LibraryEntry; chunkSize: number }>(
-						'/api/library/uploads',
-						{
-							body: {
-								parentId,
-								filename: file.name,
-								mimeType: file.type || 'application/octet-stream',
-								size: file.size
+					try {
+						const started = await api<{ entry: LibraryEntry; chunkSize: number }>(
+							'/api/library/uploads',
+							{
+								body: {
+									parentId,
+									filename: file.name,
+									mimeType: file.type || 'application/octet-stream',
+									size: file.size
+								}
 							}
-						}
-					);
+						);
+						pending = {
+							id: started.entry.id,
+							file,
+							chunkSize: started.chunkSize,
+							nextSequence: 0
+						};
+					} catch (cause) {
+						const reason = refusedFile(file, cause);
+						if (!reason) throw cause;
+						refused.push(reason);
+					}
 					queue = rest;
-					pending = { id: started.entry.id, file, chunkSize: started.chunkSize, nextSequence: 0 };
+					continue;
 				}
 				const sent = await sendChunks(
 					pending,
@@ -58,24 +74,27 @@
 				pending = null;
 				uploaded += 1;
 			}
-			await onUploaded(uploaded);
+			if (refused.length) error = refused.join('\n');
+			else await onUploaded(uploaded);
 		} catch (cause) {
 			error = errorText(cause);
 		} finally {
 			busy = false;
 		}
 	}
+	/** Files stored before others were refused still have to show up in the list. */
+	const close = () => (uploaded ? onUploaded(uploaded) : onClose());
 	function choose(files: FileList | null | undefined) {
-		if (busy || pending || !files?.length) return;
+		if (busy || current || !files?.length) return;
 		queue = [...files];
+		refused = [];
 		void run();
 	}
 	async function discard() {
-		if (!pending) return;
 		busy = true;
 		error = '';
 		try {
-			await api(`/api/library/${pending.id}`, { method: 'DELETE' });
+			if (pending) await api(`/api/library/${pending.id}`, { method: 'DELETE' });
 			pending = null;
 			queue = [];
 			await onUploaded(uploaded);
@@ -92,28 +111,28 @@
 		() => true,
 		(open) => {
 			// An unfinished upload must be resumed or discarded, never silently abandoned.
-			if (!open && !busy && !pending) onClose();
+			if (!open && !busy && !current) void close();
 		}
 	}
 >
-	<Dialog.Content class="sm:max-w-lg" showCloseButton={!busy && !pending}>
+	<Dialog.Content class="sm:max-w-lg" showCloseButton={!busy && !current}>
 		<Dialog.Header>
 			<Dialog.Title>Upload files</Dialog.Title>
 			<Dialog.Description>
 				Files are stored as they are and stay private to this workspace.
 			</Dialog.Description>
 		</Dialog.Header>
-		{#if pending}
+		{#if current}
 			<div class="space-y-2">
 				<p class="text-sm break-words">
-					{pending.file.name}
+					{current.name}
 					{#if total > 1}
 						<span class="text-muted-foreground">· file {uploaded + 1} of {total}</span>
 					{/if}
 				</p>
-				<Progress value={uploadPercent(pending)} aria-label="Upload progress" />
+				<Progress value={percent} aria-label="Upload progress" />
 				<p role="status" class="text-xs text-muted-foreground">
-					{busy ? `Uploading… ${uploadPercent(pending)}%` : `Stopped at ${uploadPercent(pending)}%`}
+					{busy ? `Uploading… ${percent}%` : `Stopped at ${percent}%`}
 				</p>
 			</div>
 		{:else}
@@ -154,16 +173,20 @@
 				<span class="text-xs text-muted-foreground">You can select several files at once.</span>
 			</button>
 		{/if}
-		{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-		{#if uploaded && (pending || error)}
+		{#if error}
+			<p role="alert" class="text-sm break-words whitespace-pre-line text-destructive">{error}</p>
+		{/if}
+		{#if uploaded && (current || error)}
 			<p class="text-xs text-muted-foreground">{plural(uploaded, 'file')} already uploaded.</p>
 		{/if}
 		<Dialog.Footer>
-			{#if pending && !busy}
+			{#if current && !busy}
 				<Button variant="destructive" onclick={discard}>Discard upload</Button>
 				<Button onclick={run}>Resume upload</Button>
-			{:else if !pending}
-				<Button variant="ghost" disabled={busy} onclick={onClose}>Cancel</Button>
+			{:else if !current}
+				<Button variant="ghost" disabled={busy} onclick={close}>
+					{uploaded ? 'Close' : 'Cancel'}
+				</Button>
 			{/if}
 		</Dialog.Footer>
 	</Dialog.Content>
