@@ -7,7 +7,9 @@ import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
 
 const sdk = vi.hoisted(() => ({
 	calls: [] as { prompt: unknown; options: Options }[],
-	messages: [] as SDKMessage[]
+	messages: [] as SDKMessage[],
+	/** What the stream ends with instead of closing normally. */
+	failure: undefined as Error | undefined
 }));
 vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => ({
 	...(await importOriginal<typeof import('@anthropic-ai/claude-agent-sdk')>()),
@@ -17,6 +19,7 @@ vi.mock('@anthropic-ai/claude-agent-sdk', async (importOriginal) => ({
 		return {
 			async *[Symbol.asyncIterator]() {
 				yield* messages;
+				if (sdk.failure) throw sdk.failure;
 			},
 			supportedModels: async () => [
 				{
@@ -51,6 +54,7 @@ afterAll(async () => {
 beforeEach(() => {
 	sdk.calls.length = 0;
 	sdk.messages.length = 0;
+	sdk.failure = undefined;
 	vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'sk-ant-oat01-test');
 });
 
@@ -151,6 +155,10 @@ describe('Claude runs', () => {
 				client_composed: true
 			}
 		]);
+	});
+	it('passes on why Claude Code itself failed', async () => {
+		sdk.failure = new Error('Claude Code process exited with code 137');
+		await expect(run()).rejects.toThrow('exited with code 137');
 	});
 	it('explains usage limits and other failures', async () => {
 		sdk.messages.push(

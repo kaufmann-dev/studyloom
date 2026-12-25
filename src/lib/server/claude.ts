@@ -377,6 +377,7 @@ export async function claudeRun(input: {
 	if (input.signal.aborted) cancel();
 	const stderr = { text: '' };
 	const state: RunState = { stderr: '' };
+	let failure = '';
 	const prompt = new InputQueue();
 	prompt.push(input.prompt);
 	prompt.end();
@@ -408,11 +409,12 @@ export async function claudeRun(input: {
 		if (input.signal.aborted) throw new Error('The job was cancelled.', { cause });
 		if (controller.signal.aborted)
 			throw new ClaudeRunFailed('Claude took longer than 30 minutes. Retry this job.', { cause });
+		failure = safeError(cause);
 	} finally {
 		clearTimeout(timer);
 		input.signal.removeEventListener('abort', cancel);
 	}
-	state.stderr = stderr.text;
+	state.stderr = stderr.text.trim() || failure;
 	const result = state.result;
 	if (result?.subtype !== 'success' || result.is_error) throw runError(state);
 	for (const image of input.requiredImages ?? []) {
