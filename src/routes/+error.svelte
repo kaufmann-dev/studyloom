@@ -41,7 +41,12 @@
 </svelte:head>
 
 <div class="mx-auto flex min-h-[70svh] w-full max-w-80 flex-col justify-center">
-	<img src={logo} alt="" class="mb-6 size-10" />
+	<!-- A mask, so that the logo follows the theme chosen in the app and not only the system's. -->
+	<span
+		aria-hidden="true"
+		class="mb-6 size-10 bg-primary"
+		style:mask={`url("${logo}") center / contain no-repeat`}
+	></span>
 	<h1 class="text-2xl font-semibold">{content.title}</h1>
 	<p class="mt-2 text-sm text-muted-foreground">{content.description}</p>
 	<div class="mt-6 space-y-2">

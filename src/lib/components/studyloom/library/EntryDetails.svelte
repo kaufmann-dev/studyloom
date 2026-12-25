@@ -43,7 +43,7 @@
 			href={entry.url}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="inline-flex max-w-full items-center gap-2 text-sm text-primary-ink hover:underline"
+			class="inline-flex max-w-full items-center gap-2 text-sm text-primary-ink underline underline-offset-4"
 		>
 			<span class="truncate">{entry.url}</span><ArrowUpRight class="size-4 shrink-0" />
 		</a>
@@ -56,7 +56,7 @@
 				<div class="flex items-center gap-2">
 					<dt><Phone class="size-4 text-muted-foreground" /><span class="sr-only">Phone</span></dt>
 					<dd>
-						<a href={`tel:${entry.phone}`} class="text-primary-ink hover:underline">
+						<a href={`tel:${entry.phone}`} class="text-primary-ink underline underline-offset-4">
 							{entry.phone}
 						</a>
 					</dd>
@@ -66,7 +66,7 @@
 				<div class="flex items-center gap-2">
 					<dt><Mail class="size-4 text-muted-foreground" /><span class="sr-only">Email</span></dt>
 					<dd>
-						<a href={`mailto:${entry.email}`} class="text-primary-ink hover:underline">
+						<a href={`mailto:${entry.email}`} class="text-primary-ink underline underline-offset-4">
 							{entry.email}
 						</a>
 					</dd>
@@ -84,7 +84,7 @@
 							href={entry.website}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="block truncate text-primary-ink hover:underline"
+							class="block truncate text-primary-ink underline underline-offset-4"
 						>
 							{entry.website}
 						</a>

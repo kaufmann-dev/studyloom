@@ -13,7 +13,12 @@
 <div
 	class="mx-auto flex min-h-svh w-full max-w-[calc(20rem+2rem)] flex-col justify-center px-4 py-12"
 >
-	<img src={logo} alt="" class="mb-6 size-10" />
+	<!-- A mask, so that the logo follows the theme chosen in the app and not only the system's. -->
+	<span
+		aria-hidden="true"
+		class="mb-6 size-10 bg-primary"
+		style:mask={`url("${logo}") center / contain no-repeat`}
+	></span>
 	<h1 class="text-2xl font-semibold">Studyloom</h1>
 	<p class="mt-2 text-sm text-muted-foreground">
 		Bring your recordings and course materials together. Build understanding with source-backed

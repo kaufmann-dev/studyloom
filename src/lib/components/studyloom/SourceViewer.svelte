@@ -350,7 +350,7 @@
 				{#each details.turns as turn (turn.id)}
 					<div class="grid grid-cols-[auto_1fr] gap-3">
 						<button
-							class="h-fit min-h-6 text-xs text-primary-ink tabular-nums hover:underline"
+							class="h-fit min-h-6 text-xs text-primary-ink tabular-nums underline underline-offset-4"
 							onclick={() => {
 								if (media) media.currentTime = turn.startMs / 1000;
 							}}
@@ -381,7 +381,7 @@
 							{figure.label || 'Figure'} ·
 							<button
 								type="button"
-								class="text-primary-ink hover:underline"
+								class="text-primary-ink underline underline-offset-4"
 								onclick={() => showFigure(figure.locator)}
 							>
 								{figure.locator}

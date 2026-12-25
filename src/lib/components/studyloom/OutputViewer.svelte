@@ -120,7 +120,7 @@
 						<dd class="min-w-0 break-words">
 							{#if option.outputId}
 								<a
-									class="text-primary-ink hover:underline"
+									class="text-primary-ink underline underline-offset-4"
 									href={resolve('/projects/[id]/outputs/[outputId]', {
 										id: output.projectId,
 										outputId: option.outputId

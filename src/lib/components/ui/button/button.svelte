@@ -21,7 +21,7 @@
 				/** Only the final confirmation of something that cannot be undone. */
 				'destructive-final':
 					'bg-destructive font-semibold text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_15%,var(--destructive))]',
-				link: 'rounded-sm text-primary-ink underline-offset-4 hover:underline'
+				link: 'rounded-sm text-primary-ink underline underline-offset-4'
 			},
 			size: {
 				default: 'h-10 px-4 pointer-coarse:h-11',

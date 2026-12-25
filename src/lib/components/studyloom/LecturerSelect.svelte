@@ -67,7 +67,7 @@
 					{:else if lecturers.length === 0}
 						<div class="px-3 py-6 text-center text-sm text-muted-foreground">
 							No lecturers yet.
-							<a href={resolve('/library')} class="text-primary-ink hover:underline">
+							<a href={resolve('/library')} class="text-primary-ink underline underline-offset-4">
 								Mark a contact as lecturer in the Library
 							</a>.
 						</div>
