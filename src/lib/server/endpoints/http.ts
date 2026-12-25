@@ -46,11 +46,11 @@ export async function boundedBody(request: Request, limit: number) {
 	return Buffer.concat(parts);
 }
 
-export async function readJson(event: RequestEvent): Promise<unknown> {
+export async function readJson(event: RequestEvent, limit = JSON_BODY_LIMIT): Promise<unknown> {
 	const length = Number(event.request.headers.get('content-length') || 0);
-	if (length > JSON_BODY_LIMIT) error(413, 'Request too large.');
+	if (length > limit) error(413, 'Request too large.');
 	try {
-		return JSON.parse((await boundedBody(event.request, JSON_BODY_LIMIT)).toString());
+		return JSON.parse((await boundedBody(event.request, limit)).toString());
 	} catch (cause) {
 		if (cause instanceof SyntaxError) throw new ClientError(400, 'Invalid JSON request.');
 		throw cause;

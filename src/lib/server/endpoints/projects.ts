@@ -8,6 +8,7 @@ import {
 	chatInput,
 	generationInput,
 	materialUploadInput,
+	MAX_TEXT_SOURCE_CHARS,
 	pastedTextInput,
 	processInput,
 	projectInput,
@@ -309,7 +310,9 @@ export const projects: Handler = async ({ event, method, id: rawId, action }) =>
 		return created({ materialId: source.id, chunkSize: UPLOAD_CHUNK_SIZE });
 	}
 	if (action === 'text-sources' && method === 'POST') {
-		const { material } = await addPastedText(id, pastedTextInput.parse(await readJson(event)));
+		// Up to four bytes a character, so the longest text the form accepts fits in any script.
+		const input = pastedTextInput.parse(await readJson(event, 4 * MAX_TEXT_SOURCE_CHARS));
+		const { material } = await addPastedText(id, input);
 		return created({ materialId: material.id });
 	}
 	if (action === 'web-sources' && method === 'POST') {

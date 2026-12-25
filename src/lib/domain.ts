@@ -1018,7 +1018,7 @@ export const feedbackHeaderSchema = z.object({
 	gap: z.string().max(160).default('')
 });
 export type FeedbackHeader = z.infer<typeof feedbackHeaderSchema>;
-const MAX_TEXT_SOURCE_CHARS = 2_000_000;
+export const MAX_TEXT_SOURCE_CHARS = 2_000_000;
 /** Text pasted into a project as a source; without a name, its first line names it. */
 export const pastedTextInput = z.object({
 	name: z.string().max(160).default(''),

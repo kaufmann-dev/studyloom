@@ -38,6 +38,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Pasted text sources', () => {
 				.from(materials)
 				.where(eq(materials.id, named.materialId));
 			expect(second.name).toBe('My notes');
+			// Umlauts take two bytes each, so this is well over the usual limit of a JSON request.
+			expect((await call({ name: 'Long', text: 'ö'.repeat(1_500_000) })).status).toBe(201);
 			await expect(call({ name: 'Blank', text: '   ' })).rejects.toMatchObject({ status: 400 });
 		} finally {
 			await db().delete(projects).where(eq(projects.id, project.id));
