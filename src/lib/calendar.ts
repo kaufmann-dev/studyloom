@@ -278,6 +278,9 @@ export function isTimeZone(value: string): boolean {
 	}
 }
 export const browserTimeZone = () => getLocalTimeZone();
+/** The time zones to choose from; browsers leave out some, such as UTC, that can still be in use. */
+export const timeZones = (used = browserTimeZone()) =>
+	[...new Set([...Intl.supportedValuesOf('timeZone'), 'UTC', used])].sort();
 /** "09:00 – 10:30", or "All day"; on other days of a longer event only the part that applies. */
 export function timeRange(
 	occurrence: Pick<Occurrence, 'startDate' | 'startTime' | 'endDate' | 'endTime'>,

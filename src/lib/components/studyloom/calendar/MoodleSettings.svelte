@@ -10,7 +10,7 @@
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import ConfirmDialog from '#lib/components/studyloom/ConfirmDialog.svelte';
 	import ErrorAlert from '#lib/components/studyloom/ErrorAlert.svelte';
-	import { browserTimeZone } from '#lib/calendar.js';
+	import { browserTimeZone, timeZones } from '#lib/calendar.js';
 	import { getTasks } from '#lib/tasks.svelte.js';
 	import { api, errorText, plural, timeAgo } from '#lib/ui.js';
 
@@ -70,7 +70,7 @@
 	}
 
 	onMount(() => {
-		zones = Intl.supportedValuesOf('timeZone');
+		zones = timeZones();
 		$form.timeZone = browserTimeZone();
 		void attempt(async () => {
 			status = await api<MoodleCalendar>('/api/calendar/moodle');
