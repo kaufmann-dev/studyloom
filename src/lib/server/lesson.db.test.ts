@@ -6,6 +6,7 @@ import { lessonSchema, type LessonInfo } from '../domain';
 import { db, closeDatabase } from './db';
 import { answers, jobs, outputs, projects } from './db/schema';
 import { speakAligned } from './elevenlabs';
+import { runJob } from './jobs';
 import { ensureClip } from './lesson-voice';
 import { outputDir } from './outline';
 import { callApi, useTestDatabase } from './testing';
@@ -39,7 +40,7 @@ const info: LessonInfo = {
 };
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
-	it('leaves no jobs or clips behind for a changed voice or deleted answers', async () => {
+	it('survives restarts and leaves nothing behind for a changed voice or deleted answers', async () => {
 		const environment = await useTestDatabase('lesson');
 		vi.stubEnv('ORIGIN', 'https://studyloom.test');
 		const [project] = await db().insert(projects).values({ name: 'Lesson' }).returning();
@@ -68,16 +69,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)('Lessons', () => {
 				})
 				.returning();
 			const own = { projectId: project.id, outputId: output.id };
-			await db()
+			const [voicing] = await db()
 				.insert(jobs)
 				.values([
-					{ ...own, kind: 'voice', queue: 'speech', status: 'running' },
+					{ ...own, kind: 'voice', queue: 'speech', status: 'running', leaseOwner: 'w', tries: 1 },
 					{ ...own, kind: 'grade', queue: 'interactive', status: 'failed', answerId: answer.id }
-				]);
+				])
+				.returning();
 			const left = async () =>
 				(await db().select({ kind: jobs.kind }).from(jobs).where(eq(jobs.outputId, output.id))).map(
 					(job) => job.kind
 				);
+
+			// A planned restart puts the job back without counting it as a failed try.
+			await runJob(voicing, AbortSignal.abort());
+			const [waiting] = await db().select().from(jobs).where(eq(jobs.id, voicing.id));
+			expect(waiting).toMatchObject({ status: 'queued', tries: 0 });
 
 			// The voice is turned off while a clip is being voiced.
 			vi.mocked(speakAligned).mockImplementation(async ({ text }) => {

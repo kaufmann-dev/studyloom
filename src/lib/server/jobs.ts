@@ -1645,7 +1645,13 @@ export async function runJob(job: Job, stop: AbortSignal) {
 		if (stop.aborted)
 			await db()
 				.update(t.jobs)
-				.set({ status: 'queued', progress: 'Waiting to retry after restart', ...released() })
+				.set({
+					status: 'queued',
+					progress: 'Waiting to retry after restart',
+					// Only crashes count as tries; a planned restart says nothing about the job.
+					tries: job.tries - 1,
+					...released()
+				})
 				.where(heldBy(job.id, job.leaseOwner));
 		else await failJob(job, cause);
 	} finally {
