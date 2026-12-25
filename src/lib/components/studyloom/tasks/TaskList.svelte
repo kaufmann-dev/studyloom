@@ -1,8 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { toast } from 'svelte-sonner';
-	import { GraduationCap, Pencil } from '@lucide/svelte';
-	import { Badge } from '#lib/components/ui/badge/index.js';
+	import { Pencil } from '@lucide/svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import type { Task } from '#lib/domain.js';
@@ -42,18 +41,13 @@
 				aria-label={task.completedAt ? `Reopen ${task.title}` : `Mark ${task.title} as done`}
 			/>
 			<div class="min-w-0 flex-1">
-				<p class="flex flex-wrap items-center gap-1.5">
-					<span
-						class={[
-							'text-sm font-medium break-words',
-							task.completedAt && 'text-muted-foreground line-through'
-						]}
-					>
-						{task.title}
-					</span>
-					{#if task.source === 'moodle'}
-						<Badge variant="secondary"><GraduationCap />Moodle</Badge>
-					{/if}
+				<p
+					class={[
+						'text-sm font-medium break-words',
+						task.completedAt && 'text-muted-foreground line-through'
+					]}
+				>
+					{task.title}
 				</p>
 				{#if task.notes}
 					<p class="line-clamp-1 text-xs text-muted-foreground max-sm:hidden">{task.notes}</p>

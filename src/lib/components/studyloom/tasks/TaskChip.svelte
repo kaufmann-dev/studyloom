@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { GraduationCap, Square } from '@lucide/svelte';
+	import { Square } from '@lucide/svelte';
 	import type { Task } from '#lib/domain.js';
 	import { dueLabel, taskSchedule, urgency } from '#lib/tasks.js';
 	import { TONES } from './urgency.js';
@@ -15,11 +15,10 @@
 		tone.chip
 	]}
 	title={taskSchedule(task, now)}
-	aria-label={`${task.source === 'moodle' ? 'Moodle task' : 'Task'}: ${task.title}, ${task.opensDate || task.moodleFeedbackOpening ? taskSchedule(task, now) : dueLabel(task, now)}`}
+	aria-label={`Task: ${task.title}, ${task.opensDate || task.moodleFeedbackOpening ? taskSchedule(task, now) : dueLabel(task, now)}`}
 	onclick={() => onSelect(task)}
 >
 	<Square class="size-3 shrink-0" />
-	{#if task.source === 'moodle'}<GraduationCap class="size-3 shrink-0" />{/if}
 	<span class="truncate">
 		{task.moodleFeedbackOpening ? 'Opens ' : ''}{task.dueTime ? `${task.dueTime} ` : ''}{task.title}
 	</span>

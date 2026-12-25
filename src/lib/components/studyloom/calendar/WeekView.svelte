@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { GraduationCap } from '@lucide/svelte';
 	import type { Occurrence, Task } from '#lib/domain.js';
 	import TaskChip from '#lib/components/studyloom/tasks/TaskChip.svelte';
 	import { TONES } from '#lib/components/studyloom/tasks/urgency.js';
@@ -143,7 +142,6 @@
 						></button>
 					{/each}
 					{#each day.blocks as block (block.key)}
-						{const moodle = $derived(block.occurrence.source === 'moodle')}
 						<button
 							type="button"
 							class="absolute flex flex-col items-stretch justify-start overflow-hidden rounded-sm border border-background bg-background tint-primary-soft bg-clip-padding px-1.5 py-0.5 text-left text-xs text-primary-soft-foreground hover:tint-primary-soft-strong"
@@ -151,13 +149,10 @@
 							style:height={offset(block.end - block.start)}
 							style:left={`${(block.column / block.columns) * 100}%`}
 							style:width={`${100 / block.columns}%`}
-							aria-label={`${moodle ? 'Moodle event' : 'Event'}: ${block.occurrence.title}, ${timeRange(block.occurrence, day.date)}`}
+							aria-label={`Event: ${block.occurrence.title}, ${timeRange(block.occurrence, day.date)}`}
 							onclick={() => onEvent(block.occurrence)}
 						>
-							<span class="flex min-w-0 items-center gap-1 font-medium">
-								{#if moodle}<GraduationCap class="size-3 shrink-0" />{/if}
-								<span class="truncate">{block.occurrence.title}</span>
-							</span>
+							<span class="block truncate font-medium">{block.occurrence.title}</span>
 							<span class="block truncate">
 								{timeRange(block.occurrence, day.date)}{block.occurrence.location
 									? ` · ${block.occurrence.location}`
