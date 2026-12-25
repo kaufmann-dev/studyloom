@@ -46,7 +46,7 @@
 		}
 	}
 >
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
+	<Dialog.Content class="sm:max-w-xl">
 		{#if kind}
 			<Dialog.Header>
 				<Dialog.Title>{STUDY_TOOLS[kind].title}</Dialog.Title>

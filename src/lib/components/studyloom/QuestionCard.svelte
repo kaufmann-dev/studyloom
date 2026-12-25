@@ -143,14 +143,11 @@
 	<div class="flex flex-wrap items-center gap-2">
 		<h3 class="text-xs font-semibold text-muted-foreground">{heading}</h3>
 		{#if question.sourceExercise}
-			<Badge
-				variant="outline"
-				class="border-primary-ink/40 bg-primary/10 font-normal text-primary-ink dark:bg-primary/30"
-			>
+			<Badge>
 				<BookOpen aria-hidden="true" />From your sources
 			</Badge>
 		{:else}
-			<Badge variant="outline" class="font-normal text-muted-foreground">
+			<Badge variant="secondary">
 				<Sparkles aria-hidden="true" />New question
 			</Badge>
 		{/if}
@@ -164,7 +161,7 @@
 		</div>
 	{/key}
 	{#if grade || explained || (solved && question.citations.length)}
-		<div class="space-y-2 bg-muted p-4 text-sm">
+		<div class={['space-y-2 text-sm', (grade || explained) && 'rounded-lg bg-muted p-4']}>
 			{#if grade}
 				<p class="flex items-center gap-1.5 font-semibold">
 					{#if grade.state === 'pending'}
@@ -172,8 +169,8 @@
 						Being graded…
 					{:else}
 						{#if grade.state === 'correct'}
-							<Check class="size-4 text-primary-ink" aria-hidden="true" />
-							<span class="text-primary-ink">Correct</span>
+							<Check class="size-4 text-success" aria-hidden="true" />
+							<span class="text-success">Correct</span>
 						{:else}
 							<X class="size-4 text-warning" aria-hidden="true" />
 							<span class="text-warning">
@@ -197,7 +194,7 @@
 				{/if}
 			{/if}
 			{#if explained && question.explanation}
-				<div class={['space-y-1.5', grade && 'border-t border-border pt-3']}>
+				<div class={['space-y-1.5', grade && 'pt-2']}>
 					<p class="font-semibold">Explanation</p>
 					<Markdown text={question.explanation} {outputId} />
 				</div>

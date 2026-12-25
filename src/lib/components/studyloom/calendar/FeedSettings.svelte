@@ -56,23 +56,23 @@
 	});
 </script>
 
-<section class="mt-8 border p-6" aria-labelledby="{uid}-heading">
-	<h2 id="{uid}-heading" class="text-lg font-semibold">Calendar feed</h2>
+<section class="mt-3 rounded-xl bg-card p-6" aria-labelledby="{uid}-heading">
+	<h2 id="{uid}-heading" class="text-base font-semibold">Calendar feed</h2>
 	<p class="mt-1 text-sm text-muted-foreground">
 		Subscribe to your events and open tasks, including those synced from Moodle, from a phone or
 		another calendar app.
 	</p>
 	<ErrorAlert message={error} class="mt-4" />
 	{#if !feed}
-		{#if !error}<p role="status" class="mt-6 text-muted-foreground">Loading feed…</p>{/if}
+		{#if !error}<p role="status" class="mt-4 text-sm text-muted-foreground">Loading feed…</p>{/if}
 	{:else if feed.url}
-		<div class="mt-6 space-y-5">
+		<div class="mt-4 space-y-4">
 			<div class="space-y-2">
 				<Label for="{uid}-url">Feed address</Label>
 				<div class="flex gap-2">
 					<Input id="{uid}-url" readonly value={feed.url} class="font-mono text-xs" />
 					<Button
-						variant="outline"
+						variant="ghost"
 						size="icon"
 						aria-label="Copy feed address"
 						onclick={() => copyText(feed?.url ?? '', 'Feed address copied.')}
@@ -98,20 +98,20 @@
 					{/each}
 				</NativeSelect.Root>
 			</div>
-			<div class="flex flex-wrap gap-2">
-				<Button href={feed.url.replace(/^https?:/, 'webcal:')}>
-					<CalendarSync />Subscribe on this device
+			<div class="flex flex-wrap justify-end gap-2">
+				<Button variant="secondary" disabled={busy} onclick={() => (confirmDisable = true)}>
+					Turn off
 				</Button>
-				<Button variant="outline" disabled={busy} onclick={() => (confirmRegenerate = true)}>
+				<Button variant="soft" disabled={busy} onclick={() => (confirmRegenerate = true)}>
 					<RefreshCw />New address
 				</Button>
-				<Button variant="ghost" disabled={busy} onclick={() => (confirmDisable = true)}>
-					Turn off
+				<Button variant="soft" href={feed.url.replace(/^https?:/, 'webcal:')}>
+					<CalendarSync />Subscribe on this device
 				</Button>
 			</div>
 		</div>
 	{:else}
-		<Button class="mt-5" disabled={busy} onclick={() => attempt(create)}>
+		<Button variant="soft" class="mt-4" disabled={busy} onclick={() => attempt(create)}>
 			<CalendarSync />{busy ? 'Turning on…' : 'Turn on feed'}
 		</Button>
 	{/if}

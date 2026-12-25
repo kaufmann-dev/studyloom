@@ -3,7 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { ChevronDown, FolderOpen, Plus, Upload } from '@lucide/svelte';
+	import { ChevronDown, Plus, Upload } from '@lucide/svelte';
 	import {
 		LIBRARY_KIND_LABELS,
 		type EditableLibraryKind,
@@ -14,7 +14,6 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import * as Empty from '#lib/components/ui/empty/index.js';
 	import { Pins } from '#lib/pins.svelte.js';
 	import { api, errorText, plural } from '#lib/ui.js';
 	import ConfirmDialog from '../ConfirmDialog.svelte';
@@ -139,49 +138,50 @@
 
 <svelte:head><title>{entry?.name ?? 'Library'} · Studyloom</title></svelte:head>
 
-<Breadcrumb.Root class="mb-6">
-	<Breadcrumb.List>
-		<Breadcrumb.Item
-			{...dropZone(null, 'Library')}
-			class={[dropTarget === null && 'bg-accent outline-2 outline-primary-ink']}
-		>
-			{#if entryId}
-				<Breadcrumb.Link href={resolve('library')}>Library</Breadcrumb.Link>
-			{:else}
-				<Breadcrumb.Page>Library</Breadcrumb.Page>
-			{/if}
-		</Breadcrumb.Item>
-		{#each listing?.ancestors ?? [] as ancestor (ancestor.id)}
-			<Breadcrumb.Separator />
+{#if entryId}
+	<Breadcrumb.Root class="mb-3">
+		<Breadcrumb.List>
 			<Breadcrumb.Item
-				{...dropZone(ancestor.id, ancestor.name)}
-				class={['min-w-0', dropTarget === ancestor.id && 'bg-accent outline-2 outline-primary-ink']}
+				{...dropZone(null, 'Library')}
+				class={[dropTarget === null && 'rounded-md bg-selected outline-2 outline-ring']}
 			>
-				<Breadcrumb.Link href={resolve('/library/[id]', { id: ancestor.id })} class="truncate">
-					{ancestor.name}
-				</Breadcrumb.Link>
+				<Breadcrumb.Link href={resolve('library')}>Library</Breadcrumb.Link>
 			</Breadcrumb.Item>
-		{/each}
-		{#if entry}
-			<Breadcrumb.Separator />
-			<Breadcrumb.Item class="min-w-0">
-				<Breadcrumb.Page class="truncate">{entry.name}</Breadcrumb.Page>
-			</Breadcrumb.Item>
-		{/if}
-	</Breadcrumb.List>
-</Breadcrumb.Root>
+			{#each listing?.ancestors ?? [] as ancestor (ancestor.id)}
+				<Breadcrumb.Separator />
+				<Breadcrumb.Item
+					{...dropZone(ancestor.id, ancestor.name)}
+					class={[
+						'min-w-0',
+						dropTarget === ancestor.id && 'rounded-md bg-selected outline-2 outline-ring'
+					]}
+				>
+					<Breadcrumb.Link href={resolve('/library/[id]', { id: ancestor.id })} class="truncate">
+						{ancestor.name}
+					</Breadcrumb.Link>
+				</Breadcrumb.Item>
+			{/each}
+			{#if entry}
+				<Breadcrumb.Separator />
+				<Breadcrumb.Item class="min-w-0">
+					<Breadcrumb.Page class="truncate">{entry.name}</Breadcrumb.Page>
+				</Breadcrumb.Item>
+			{/if}
+		</Breadcrumb.List>
+	</Breadcrumb.Root>
+{/if}
 
-<ErrorAlert message={error} onRetry={load} class="mb-5" />
+<ErrorAlert message={error} onRetry={load} class="mb-4" />
 
 {#if !listing}
-	{#if !error}<p role="status" class="py-12 text-muted-foreground">Loading Library…</p>{/if}
+	{#if !error}<p role="status" class="text-sm text-muted-foreground">Loading Library…</p>{/if}
 {:else}
-	<div class="mb-8 flex flex-wrap items-start justify-between gap-4">
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 		<div class="min-w-0">
-			<h1 class="text-3xl font-semibold tracking-tight break-words">{entry?.name ?? 'Library'}</h1>
-			<p class="mt-2 text-muted-foreground">{subtitle}</p>
+			<h1 class="text-xl font-semibold break-words">{entry?.name ?? 'Library'}</h1>
+			<p class="mt-1 text-sm text-muted-foreground">{subtitle}</p>
 		</div>
-		<div class="flex flex-wrap items-center gap-2">
+		<div class={['flex items-center gap-2', isFolder && 'max-sm:w-full']}>
 			{#if entry}
 				<PinButton {pins} targetType="library" targetId={entry.id} name={entry.name} />
 
@@ -193,11 +193,13 @@
 				/>
 			{/if}
 			{#if isFolder}
-				<Button variant="outline" onclick={() => (uploading = true)}><Upload />Upload</Button>
+				<Button variant="soft" class="max-sm:flex-1" onclick={() => (uploading = true)}>
+					<Upload />Upload
+				</Button>
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
-							<Button {...props}><Plus />New<ChevronDown /></Button>
+							<Button {...props} class="max-sm:flex-1"><Plus />New<ChevronDown /></Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-40">
@@ -216,25 +218,22 @@
 	{#if entry && !isFolder}
 		<EntryDetails {entry} />
 	{:else if children.length === 0}
-		<Empty.Root class="border border-dashed">
-			<Empty.Header>
-				<Empty.Media variant="icon"><FolderOpen /></Empty.Media>
-				<Empty.Title>{entry ? 'This folder is empty' : 'Your Library is empty'}</Empty.Title>
-				<Empty.Description>
-					Upload a file, or add a folder, link, contact or note to get started.
-				</Empty.Description>
-			</Empty.Header>
-			<Empty.Content>
-				<div class="flex flex-wrap justify-center gap-2">
-					<Button variant="outline" onclick={() => (uploading = true)}>
-						<Upload />Upload files
-					</Button>
-					<Button onclick={() => (editor = { kind: 'folder' })}><Plus />New folder</Button>
-				</div>
-			</Empty.Content>
-		</Empty.Root>
+		<div class="rounded-lg border border-dashed p-4">
+			<h2 class="text-sm font-medium">
+				{entry ? 'This folder is empty' : 'Your Library is empty'}
+			</h2>
+			<p class="mt-1 text-sm text-muted-foreground">
+				Upload a file, or add a folder, link, contact or note to get started.
+			</p>
+			<div class="mt-4 flex flex-wrap gap-2">
+				<Button variant="soft" onclick={() => (uploading = true)}><Upload />Upload files</Button>
+				<Button variant="soft" onclick={() => (editor = { kind: 'folder' })}>
+					<Plus />New folder
+				</Button>
+			</div>
+		</div>
 	{:else}
-		<ul class="divide-y border">
+		<ul class="space-y-2">
 			{#each children as child (child.id)}
 				{const Icon = $derived(KIND_ICONS[child.kind])}
 				{const detail = $derived(entryDetail(child))}
@@ -247,18 +246,20 @@
 					ondragend={endDrag}
 					{...child.kind === 'folder' ? dropZone(child.id, child.name) : {}}
 					class={[
-						'relative flex min-w-0 items-center gap-3 p-3 hover:bg-muted/40 sm:px-4',
+						'relative flex min-w-0 items-center gap-3 rounded-lg bg-card py-2 pr-2 pl-4 hover:tint-muted',
 						dragging?.id === child.id && 'opacity-50',
-						dropTarget === child.id && 'bg-accent outline-2 -outline-offset-2 outline-primary-ink'
+						dropTarget === child.id && 'tint-selected outline-2 -outline-offset-2 outline-ring'
 					]}
 				>
-					<Icon class="size-5 shrink-0 text-muted-foreground" />
+					<Icon
+						class={['size-4 shrink-0 text-primary', child.kind === 'folder' && 'fill-primary']}
+					/>
 					<!-- The stretched link makes the whole row a target; the buttons sit above it. -->
 					<a
 						href={resolve('/library/[id]', { id: child.id })}
-						class="min-w-0 flex-1 outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+						class="stretched-link min-w-0 flex-1"
 					>
-						<span class="block truncate font-medium">{child.name}</span>
+						<span class="block truncate text-sm font-medium">{child.name}</span>
 						<span class="block truncate text-xs text-muted-foreground">
 							{LIBRARY_KIND_LABELS[child.kind]}{detail ? ` · ${detail}` : ''}
 						</span>
@@ -287,7 +288,7 @@
 		}
 	}
 >
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		<Dialog.Header><Dialog.Title class="break-words">{editorTitle}</Dialog.Title></Dialog.Header>
 		{#if editor?.entry?.kind === 'file'}
 			<LibraryRenameForm entry={editor.entry} onSaved={saved} onCancel={() => (editor = null)} />

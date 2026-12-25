@@ -95,12 +95,12 @@
 		});
 </script>
 
-<Button variant="ghost" size="sm" class="max-w-full" onclick={show}>
+<Button variant="secondary" size="sm" class="max-w-full" onclick={show}>
 	<AudioLines />
 	<span class="truncate">{voice ? `Voice: ${voice.voiceName}` : 'Add a voice'}</span>
 </Button>
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>Lesson voice</Dialog.Title>
 			<Dialog.Description>
@@ -159,15 +159,15 @@
 				<Form.FieldErrors />
 			</Form.Field>
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-			<div class="flex flex-wrap gap-2">
+			<Dialog.Footer>
+				{#if voice}
+					<Button variant="secondary" disabled={busy} onclick={turnOff}>Turn voice off</Button>
+					<Button variant="soft" disabled={busy} onclick={voiceAll}>Voice everything now</Button>
+				{/if}
 				<Button type="submit" disabled={busy || !voiceId || !speechModelId}>
 					{voice ? 'Change voice' : 'Use this voice'}
 				</Button>
-				{#if voice}
-					<Button variant="outline" disabled={busy} onclick={voiceAll}>Voice everything now</Button>
-					<Button variant="ghost" disabled={busy} onclick={turnOff}>Turn voice off</Button>
-				{/if}
-			</div>
+			</Dialog.Footer>
 		</form>
 	</Dialog.Content>
 </Dialog.Root>

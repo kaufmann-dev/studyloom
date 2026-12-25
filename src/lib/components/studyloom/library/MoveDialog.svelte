@@ -125,7 +125,7 @@
 		}
 	}
 >
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title class="break-words">Move “{entry.name}”</Dialog.Title>
 			<Dialog.Description>
@@ -136,21 +136,21 @@
 			{#if folders.length >= FILTER_THRESHOLD}
 				<div class="relative">
 					<Search
-						class="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+						class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
 					/>
 					<Input
 						type="search"
 						bind:value={query}
 						placeholder="Find a folder"
 						aria-label="Find a folder"
-						class="pl-8"
+						class="rounded-full pl-9"
 					/>
 				</div>
 			{/if}
 			<div
 				role="radiogroup"
 				aria-label="Destination folder"
-				class="max-h-72 min-h-32 overflow-y-auto border p-1"
+				class="max-h-72 min-h-32 overflow-y-auto rounded-lg bg-muted p-1"
 			>
 				{#if loading}
 					<p role="status" class="p-3 text-sm text-muted-foreground">Loading folders…</p>
@@ -158,39 +158,37 @@
 					{#each rows as row (row.id)}
 						{const selected = $derived(target === row.id)}
 						<div
-							class={['flex items-center', selected ? 'bg-accent' : 'hover:bg-muted/60']}
+							class={['flex items-center rounded-md', selected ? 'bg-selected' : 'hover:bg-muted']}
 							style:padding-left="{row.depth * 1.25}rem"
 						>
 							{#if row.expandable}
 								<button
 									type="button"
-									class="flex size-7 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground"
+									class="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
 									aria-label={`${expanded.has(row.id!) ? 'Collapse' : 'Expand'} ${row.name}`}
 									aria-expanded={expanded.has(row.id!)}
 									onclick={() => toggle(row.id!)}
 								>
-									<ChevronRight
-										class={['size-4 transition-transform', expanded.has(row.id!) && 'rotate-90']}
-									/>
+									<ChevronRight class={['size-4', expanded.has(row.id!) && 'rotate-90']} />
 								</button>
 							{:else}
-								<span class="size-7 shrink-0"></span>
+								<span class="size-8 shrink-0"></span>
 							{/if}
 							<button
 								type="button"
 								role="radio"
 								aria-checked={selected}
-								class="flex min-h-9 min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm focus-visible:-outline-offset-2 pointer-coarse:min-h-11"
 								onclick={() => (target = row.id)}
 								ondblclick={() => move(row.id)}
 							>
 								{#if row.id}
-									<Folder class="size-4 shrink-0 text-muted-foreground" />
+									<Folder class="size-4 shrink-0 fill-primary text-primary" />
 								{:else}
-									<Library class="size-4 shrink-0 text-muted-foreground" />
+									<Library class="size-4 shrink-0 text-primary" />
 								{/if}
 								<span class="min-w-0 flex-1">
-									<span class="block truncate">{row.name}</span>
+									<span class={['block truncate', selected && 'font-semibold']}>{row.name}</span>
 									{#if row.location}
 										<span class="block truncate text-xs text-muted-foreground">{row.location}</span>
 									{/if}
@@ -210,7 +208,7 @@
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 		</div>
 		<Dialog.Footer>
-			<Button variant="ghost" disabled={busy} onclick={onClose}>Cancel</Button>
+			<Button variant="secondary" disabled={busy} onclick={onClose}>Cancel</Button>
 			<Button disabled={loading || busy || unchanged} onclick={() => move()}>
 				{busy ? 'Moving…' : unchanged ? 'Move here' : `Move to ${nameOf(target)}`}
 			</Button>

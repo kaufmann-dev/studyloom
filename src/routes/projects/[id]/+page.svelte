@@ -3,7 +3,7 @@
 	import SourcesTable from '#lib/components/studyloom/SourcesTable.svelte';
 </script>
 
-<div class="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_300px]">
+<div class="grid items-start gap-x-3 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
 	<SourcesTable />
 	<aside class="min-w-0" aria-label="Add sources"><AddSources /></aside>
 </div>

@@ -80,7 +80,7 @@
 		This answer could not be graded. Check it again.
 	</p>
 {/if}
-<div class="mt-5 flex flex-wrap items-center gap-2 border-t pt-4">
+<div class="mt-6 flex flex-wrap items-center gap-2">
 	{#if checked || !sitting.current}
 		<Button bind:ref={nextButton} onclick={() => onGo(after)}>
 			{#if after === 'results'}
@@ -90,7 +90,7 @@
 			{/if}
 		</Button>
 		{#if checked && !session.explained.has(card)}
-			<Button variant="outline" onclick={() => session.explained.add(card)}>
+			<Button variant="soft" onclick={() => session.explained.add(card)}>
 				<Lightbulb />Explain answer
 			</Button>
 		{/if}
@@ -106,12 +106,12 @@
 					: 'Check answer'}
 		</Button>
 		{#if !session.explained.has(card)}
-			<Button variant="outline" onclick={() => session.explained.add(card)}>
+			<Button variant="soft" onclick={() => session.explained.add(card)}>
 				<Lightbulb />Explain answer
 			</Button>
 		{/if}
 		{#if following !== 'results'}
-			<Button variant="ghost" class="ml-auto" onclick={() => onGo(following)}>
+			<Button variant="secondary" class="ml-auto" onclick={() => onGo(following)}>
 				Skip<ArrowRight />
 			</Button>
 		{/if}

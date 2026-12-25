@@ -226,7 +226,7 @@
 	{:else if preview === 'pdf'}
 		{#key pdfPage}
 			<iframe
-				class="h-full min-h-[70vh] w-full border"
+				class="h-full min-h-[70dvh] w-full rounded-lg"
 				src={pdfPage ? `${fileHref}#page=${pdfPage}` : fileHref}
 				title={`PDF: ${material?.name}`}
 			></iframe>
@@ -237,10 +237,10 @@
 {#snippet extracted(details: MaterialDetails)}
 	{#if details.chunks.length}
 		{#if hasKinds}
-			<div class="mb-5 flex flex-wrap gap-1" role="group" aria-label="Show">
+			<div class="mb-4 flex flex-wrap gap-1" role="group" aria-label="Show">
 				{#each KIND_FILTERS as filter (filter.value)}
 					<Button
-						variant={kind === filter.value ? 'secondary' : 'ghost'}
+						variant={kind === filter.value ? 'soft' : 'ghost'}
 						size="sm"
 						aria-pressed={kind === filter.value}
 						onclick={() => {
@@ -259,7 +259,7 @@
 				<section
 					data-locator={chunk.locator}
 					{@attach focusLocator}
-					class={['scroll-mt-5', locator === chunk.locator && 'border-l-2 border-primary-ink pl-4']}
+					class={['scroll-mt-5', locator === chunk.locator && '-mx-3 rounded-lg bg-selected p-3']}
 				>
 					<div class="mb-2 flex items-center gap-2">
 						<h3 class="text-xs font-semibold text-muted-foreground">
@@ -273,7 +273,7 @@
 						</h3>
 						{#if page}
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="xs"
 								onclick={() => {
 									pdfPage = page;
@@ -336,7 +336,7 @@
 {#snippet content(details: MaterialDetails)}
 	<Tabs.Root bind:value={() => openTab, (next) => (tab = next)} class="min-w-0">
 		{#if tabs.length > 1}
-			<Tabs.List class="mb-5">
+			<Tabs.List class="mb-4">
 				{#each tabs as item (item.value)}
 					<Tabs.Trigger value={item.value}>{item.label}</Tabs.Trigger>
 				{/each}
@@ -350,7 +350,7 @@
 				{#each details.turns as turn (turn.id)}
 					<div class="grid grid-cols-[auto_1fr] gap-3">
 						<button
-							class="h-fit min-h-6 font-mono text-xs text-primary-ink underline"
+							class="h-fit min-h-6 text-xs text-primary-ink tabular-nums hover:underline"
 							onclick={() => {
 								if (media) media.currentTime = turn.startMs / 1000;
 							}}
@@ -368,20 +368,20 @@
 		</Tabs.Content>
 		<Tabs.Content value="extracted">{@render extracted(details)}</Tabs.Content>
 		<Tabs.Content value="figures">
-			<div class="grid gap-5 sm:grid-cols-2">
+			<div class="grid gap-3 sm:grid-cols-2">
 				{#each figures as figure (figure.id)}
 					<figure class="space-y-2">
 						<img
 							src={`/api/assets/${figure.id}/file`}
 							alt={figure.label || figure.locator}
 							loading="lazy"
-							class="max-h-80 w-full border bg-white object-contain"
+							class="max-h-80 w-full rounded-lg bg-white object-contain"
 						/>
 						<figcaption class="text-xs text-muted-foreground">
 							{figure.label || 'Figure'} ·
 							<button
 								type="button"
-								class="underline underline-offset-4"
+								class="text-primary-ink hover:underline"
 								onclick={() => showFigure(figure.locator)}
 							>
 								{figure.locator}
@@ -400,7 +400,7 @@
 {:else}
 	<article class="min-w-0 space-y-5" aria-label="Source">
 		<div>
-			<h2 class="text-xl font-semibold break-words">{material.name}</h2>
+			<h2 class="text-lg font-semibold break-words">{material.name}</h2>
 			<p class="mt-1 text-xs text-muted-foreground">
 				{[
 					sourceType(material),
@@ -416,7 +416,7 @@
 		</div>
 		{#if material.notes}
 			{const long = $derived(material.notes.length > 300)}
-			<div class="border-l-2 border-primary-ink pl-3">
+			<div class="rounded-lg bg-card px-4 py-3">
 				<p
 					id="source-notes"
 					class={['text-sm text-muted-foreground', long && !notesOpen && 'line-clamp-3']}
@@ -440,7 +440,7 @@
 		<div class="flex flex-wrap gap-2">
 			{#if material.sourceUrl}
 				<Button
-					variant="outline"
+					variant="secondary"
 					size="sm"
 					href={material.sourceUrl}
 					target="_blank"
@@ -450,16 +450,16 @@
 				</Button>
 			{/if}
 			{#if originalReady}
-				<Button variant="outline" size="sm" href={`${fileHref}?download=1`}>
+				<Button variant="soft" size="sm" href={`${fileHref}?download=1`}>
 					<Download />Original
 				</Button>
 			{/if}
 			{#if transcript}
-				<Button variant="ghost" size="sm" onclick={() => copyText(transcript)}>
+				<Button variant="soft" size="sm" onclick={() => copyText(transcript)}>
 					<Copy />Copy text
 				</Button>
 				<Button
-					variant="ghost"
+					variant="soft"
 					size="sm"
 					onclick={() => downloadText(`${material.name}.md`, transcript)}
 				>
@@ -467,11 +467,11 @@
 				</Button>
 			{/if}
 			{#if action}
-				<Button variant="ghost" size="sm" disabled={busy} onclick={process}>
+				<Button variant="soft" size="sm" disabled={busy} onclick={process}>
 					<RefreshCw />{action}
 				</Button>
 			{/if}
-			<Button variant="ghost" size="sm" onclick={() => (confirmingDelete = true)}>
+			<Button variant="destructive" size="sm" onclick={() => (confirmingDelete = true)}>
 				<Trash2 />Delete
 			</Button>
 		</div>
@@ -479,14 +479,18 @@
 			<!-- The pane group sets an inline height of 100%, so the height belongs to its parent.
 			     The scrolling panes are `relative` so absolutely positioned descendants (such as
 			     screen-reader-only labels) stay inside them instead of lengthening the page. -->
-			<div class="h-[78vh] border">
+			<div class="h-[78dvh]">
 				<Resizable.PaneGroup direction="horizontal">
-					<Resizable.Pane defaultSize={50} minSize={25} class="p-4">
-						<div class="relative h-full overflow-y-auto">{@render original()}</div>
+					<Resizable.Pane defaultSize={50} minSize={25}>
+						<div class="relative h-full overflow-y-auto rounded-lg bg-card p-2">
+							{@render original()}
+						</div>
 					</Resizable.Pane>
 					<Resizable.Handle withHandle />
 					<Resizable.Pane defaultSize={50} minSize={25}>
-						<div class="relative h-full overflow-y-auto p-5">{@render content(data)}</div>
+						<div class="relative h-full overflow-y-auto rounded-lg bg-card p-4">
+							{@render content(data)}
+						</div>
 					</Resizable.Pane>
 				</Resizable.PaneGroup>
 			</div>

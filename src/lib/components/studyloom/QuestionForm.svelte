@@ -126,7 +126,7 @@
 					{#each Object.entries(FIELD_KINDS) as [kind, label] (kind)}
 						<Button
 							type="button"
-							variant="outline"
+							variant="soft"
 							size="sm"
 							onclick={() => ($form = withField($form, kind as FieldKind))}
 						>
@@ -179,7 +179,7 @@
 	</Tabs.Root>
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 	<Dialog.Footer>
-		<Button type="button" variant="ghost" onclick={onCancel}>Cancel</Button>
+		<Button type="button" variant="secondary" onclick={onCancel}>Cancel</Button>
 		<Button type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
 	</Dialog.Footer>
 </form>

@@ -77,7 +77,7 @@
 
 {#snippet doneButton(current: Task)}
 	<Button
-		variant="outline"
+		variant="soft"
 		disabled={busy}
 		onclick={() => attempt(() => tasks.setDone(current, !current.completedAt))}
 	>
@@ -102,14 +102,14 @@
 		<p class="text-sm whitespace-pre-wrap text-muted-foreground">{synced.notes}</p>
 	{/if}
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-	<Dialog.Footer class="sm:justify-between">
+	<Dialog.Footer class="justify-between">
 		{@render doneButton(synced)}
-		<Button variant="ghost" onclick={onClose}>Close</Button>
+		<Button variant="secondary" onclick={onClose}>Close</Button>
 	</Dialog.Footer>
 {/snippet}
 
 <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		{#if task?.source === 'moodle'}
 			{@render moodleTask(task)}
 		{:else}
@@ -181,7 +181,7 @@
 					<Form.FieldErrors />
 				</Form.Field>
 				{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-				<Dialog.Footer class="sm:justify-between">
+				<Dialog.Footer class="justify-between">
 					<div class="flex flex-wrap gap-2">
 						{#if task}
 							{@render doneButton(task)}
@@ -196,8 +196,8 @@
 							</Button>
 						{/if}
 					</div>
-					<div class="flex gap-2">
-						<Button variant="ghost" onclick={onClose}>Cancel</Button>
+					<div class="ml-auto flex gap-2">
+						<Button variant="secondary" onclick={onClose}>Cancel</Button>
 						<Button type="submit" disabled={busy}>
 							{busy ? 'Saving…' : task ? 'Save' : 'Add task'}
 						</Button>

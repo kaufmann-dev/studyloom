@@ -72,10 +72,10 @@
 	}
 </script>
 
-<Button variant="outline" onclick={show}><Settings2 />Project settings</Button>
+<Button variant="secondary" onclick={show}><Settings2 />Project settings</Button>
 
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>Project settings</Dialog.Title>
 		</Dialog.Header>
@@ -112,8 +112,8 @@
 				<Form.FieldErrors />
 			</Form.Field>
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-			<Dialog.Footer class="sm:justify-between">
-				<Button variant="ghost" class="text-destructive" onclick={() => (confirmDelete = true)}>
+			<Dialog.Footer class="justify-between">
+				<Button variant="destructive" onclick={() => (confirmDelete = true)}>
 					Delete project…
 				</Button>
 				<Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save changes'}</Button>

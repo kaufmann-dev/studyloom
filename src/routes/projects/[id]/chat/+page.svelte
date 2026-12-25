@@ -7,7 +7,7 @@
 </script>
 
 {#if project.data}
-	<div class="max-w-5xl space-y-5">
+	<div class="max-w-5xl space-y-4">
 		<SourcePicker />
 		<Chat
 			projectId={project.projectId}

@@ -136,12 +136,12 @@
 
 <svelte:head><title>Calendar · Studyloom</title></svelte:head>
 <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
-	<h1 class="text-3xl font-semibold tracking-tight">Calendar</h1>
-	<div class="flex items-center gap-2">
+	<h1 class="text-xl font-semibold">Calendar</h1>
+	<div class="flex items-center gap-2 max-sm:w-full">
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props}><Plus />New</Button>
+					<Button {...props} class="max-sm:flex-1"><Plus />New</Button>
 				{/snippet}
 			</DropdownMenu.Trigger>
 			<DropdownMenu.Content align="end" class="w-44">
@@ -156,7 +156,7 @@
 		<DropdownMenu.Root>
 			<DropdownMenu.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="icon" aria-label="More calendar actions">
+					<Button {...props} variant="ghost" size="icon" aria-label="More calendar actions">
 						<Ellipsis />
 					</Button>
 				{/snippet}
@@ -180,22 +180,21 @@
 		</DropdownMenu.Root>
 	</div>
 </div>
-<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 	<div class="flex items-center gap-1">
-		<Button variant="outline" onclick={() => show(view, today)}>Today</Button>
+		<Button variant="secondary" onclick={() => show(view, today)}>Today</Button>
 		<Button variant="ghost" size="icon" aria-label="Earlier" onclick={() => step(-1)}>
 			<ChevronLeft />
 		</Button>
 		<Button variant="ghost" size="icon" aria-label="Later" onclick={() => step(1)}>
 			<ChevronRight />
 		</Button>
-		<h2 class="ml-2 text-lg font-semibold" aria-live="polite">{heading}</h2>
+		<h2 class="ml-2 text-base font-semibold" aria-live="polite">{heading}</h2>
 	</div>
 	<div class="flex items-center gap-2">
-		<Toggle variant="outline" bind:pressed={showTasks} aria-label="Show tasks">Tasks</Toggle>
+		<Toggle bind:pressed={showTasks} aria-label="Show tasks">Tasks</Toggle>
 		<ToggleGroup.Root
 			type="single"
-			variant="outline"
 			aria-label="Calendar view"
 			bind:value={() => view, (next) => next && next in VIEWS && void show(next as View, anchor)}
 		>
@@ -210,13 +209,13 @@
 	{#if moodle.lastError}
 		<ErrorAlert message={`Moodle sync failed: ${moodle.lastError}`} class="mb-5" />
 	{:else if moodle.lastSyncedAt}
-		<p class="mb-5 flex items-center gap-1.5 text-sm text-muted-foreground">
+		<p class="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground">
 			<GraduationCap class="size-4" />Moodle synced {timeAgo(moodle.lastSyncedAt, now)}
 		</p>
 	{/if}
 {/if}
 {#if !ready}
-	<p role="status" class="py-12 text-muted-foreground">Loading calendar…</p>
+	<p role="status" class="text-sm text-muted-foreground">Loading calendar…</p>
 {:else if view === 'month'}
 	<MonthView
 		{weeks}
@@ -233,8 +232,8 @@
 		<div class="mb-3 grid grid-cols-7 gap-1" role="group" aria-label="Day of the week">
 			{#each week as date (date)}
 				<Button
-					variant={date === anchor ? 'default' : 'outline'}
-					class="h-auto flex-col gap-0 px-0 py-1.5 text-xs"
+					variant={date === anchor ? 'soft' : 'ghost'}
+					class="h-12 flex-col gap-0 px-0 text-xs pointer-coarse:h-12"
 					aria-pressed={date === anchor}
 					aria-label={dayLabel(date, now)}
 					onclick={() => show('week', date)}

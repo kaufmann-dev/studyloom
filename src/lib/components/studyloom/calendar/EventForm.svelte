@@ -215,10 +215,10 @@
 		<Form.FieldErrors />
 	</Form.Field>
 	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
-	<Dialog.Footer class="sm:justify-between">
+	<Dialog.Footer class="justify-between">
 		<div class="flex flex-wrap gap-2">{@render actions?.(busy)}</div>
-		<div class="flex gap-2">
-			<Button variant="ghost" onclick={onCancel}>Cancel</Button>
+		<div class="ml-auto flex gap-2">
+			<Button variant="secondary" onclick={onCancel}>Cancel</Button>
 			<Button type="submit" disabled={busy}>{busy ? 'Saving…' : submitLabel}</Button>
 		</div>
 	</Dialog.Footer>

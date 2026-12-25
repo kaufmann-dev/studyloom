@@ -132,15 +132,15 @@
 		<button
 			type="button"
 			class={[
-				'flex w-full items-start gap-2 px-3 py-1.5 text-left text-sm hover:bg-muted/50',
-				here && 'bg-muted font-medium'
+				'flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:min-h-11 pointer-coarse:items-center',
+				here && 'bg-muted font-semibold'
 			]}
 			aria-current={here ? 'step' : undefined}
 			onclick={() => open(c, s)}
 		>
 			<span class="mt-0.5 size-4 shrink-0">
 				{#if session.isDone(item)}
-					<Check class="size-4 text-primary-ink" aria-label="Done" />
+					<Check class="size-4 text-success" aria-label="Done" />
 				{/if}
 			</span>
 			<span class="min-w-0 break-words">{item.title}</span>
@@ -176,7 +176,7 @@
 							{doneOf(sections)}/{sections.length}
 						</span>
 					</summary>
-					<ul class="mb-2 ml-1 border-l">
+					<ul class="mb-2">
 						{#if parts.length > 1}
 							{#each parts as { part, sections: items }, p (part.id)}
 								{const partSections = $derived(items.map(({ item }) => item))}
@@ -217,7 +217,7 @@
 					await Promise.all([project.refresh(), onRefresh()]);
 				}}
 			/>
-			<Button variant="ghost" size="sm" onclick={() => (confirmingReset = true)}>
+			<Button variant="secondary" size="sm" onclick={() => (confirmingReset = true)}>
 				<RotateCcw />Start over
 			</Button>
 		</div>
@@ -228,7 +228,7 @@
 	{#if session.voice}
 		<div class="flex flex-wrap items-center gap-2">
 			<Button
-				variant="outline"
+				variant="soft"
 				size="sm"
 				disabled={session.preparing || !session.clipKey}
 				onclick={() => session.toggle()}
@@ -242,7 +242,7 @@
 				{/if}
 			</Button>
 			<Button
-				variant="ghost"
+				variant="secondary"
 				size="sm"
 				disabled={session.preparing || !session.clipKey}
 				onclick={() => session.play()}
@@ -264,7 +264,7 @@
 					Autoplay
 				</label>
 				<Button
-					variant="ghost"
+					variant="secondary"
 					size="sm"
 					aria-pressed={session.showText}
 					onclick={() => session.setShowText(!session.showText)}
@@ -286,13 +286,13 @@
 	{/if}
 {/snippet}
 
-<div class="grid items-start gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
+<div class="grid items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
 	<aside class="hidden lg:block" aria-label="Lesson contents">{@render contents()}</aside>
 	<div class="min-w-0 space-y-6">
 		<Sheet.Root bind:open={contentsOpen}>
 			<Sheet.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" size="sm" class="lg:hidden">
+					<Button {...props} variant="secondary" size="sm" class="lg:hidden">
 						<List />Contents
 					</Button>
 				{/snippet}
@@ -313,9 +313,9 @@
 					{/if}
 				</div>
 				{#if total.questions}
-					<ul class="divide-y border">
+					<ul class="space-y-2">
 						{#each outline as { chapter, sections, parts }, c (chapter.id)}
-							<li class="px-4 py-2.5 text-sm">
+							<li class="rounded-lg bg-card px-4 py-2.5 text-sm">
 								<div class="flex items-center justify-between gap-3">
 									<span class="min-w-0 truncate">{c + 1}. {chapter.title}</span>
 									{@render scoreOf(sections)}
@@ -338,14 +338,14 @@
 				{/if}
 				{#if toRevisit.length}
 					<div class="space-y-2">
-						<h4 class="text-sm font-semibold">Worth another look</h4>
+						<h4 class="text-base font-semibold">Worth another look</h4>
 						<ul class="flex flex-wrap gap-2">
 							{#each toRevisit as entry (entry.item.id)}
 								<li>
 									<Button
-										variant="outline"
+										variant="secondary"
 										size="sm"
-										class="h-auto max-w-full py-1.5 whitespace-normal"
+										class="h-auto min-h-8 max-w-full py-1.5 whitespace-normal"
 										onclick={() => open(entry.chapter, entry.section)}
 									>
 										{entry.item.title}
@@ -355,7 +355,7 @@
 						</ul>
 					</div>
 				{/if}
-				<Button variant="outline" onclick={session.previous}><ArrowLeft />Back</Button>
+				<Button variant="secondary" onclick={session.previous}><ArrowLeft />Back</Button>
 			</section>
 		{:else}
 			<header class="space-y-2">
@@ -367,8 +367,10 @@
 						<button
 							type="button"
 							class={[
-								'flex h-6 min-w-6 items-center justify-center border px-1 text-xs',
-								active ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted'
+								'flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-xs font-medium tabular-nums pointer-coarse:h-11 pointer-coarse:min-w-11',
+								active
+									? 'bg-primary-soft text-primary-soft-foreground'
+									: 'text-muted-foreground hover:bg-muted hover:text-foreground'
 							]}
 							aria-current={active ? 'step' : undefined}
 							aria-label={item.step.kind === 'beat'
@@ -394,7 +396,7 @@
 								<img
 									src={imageUrl(beat.slide.image)}
 									alt={beat.slide.caption}
-									class="max-h-[60vh] w-full border bg-white object-contain"
+									class="max-h-[60dvh] w-full rounded-lg bg-white object-contain"
 								/>
 								{#if beat.slide.caption}
 									<figcaption class="text-xs text-muted-foreground">
@@ -403,7 +405,7 @@
 								{/if}
 							</figure>
 						{:else}
-							<div class="border p-5">
+							<div class="rounded-lg bg-card p-6">
 								<Markdown text={beat.slide.markdown} outputId={output.id} class="text-base" />
 							</div>
 						{/if}
@@ -419,8 +421,8 @@
 											data-unit={s}
 											aria-current={session.spoken === s ? 'true' : undefined}
 											class={[
-												'cursor-pointer box-decoration-clone transition-colors',
-												session.spoken === s ? 'bg-tutor/15 dark:bg-tutor/25' : 'hover:bg-muted'
+												'cursor-pointer rounded-xs box-decoration-clone',
+												session.spoken === s ? 'bg-primary-soft' : 'hover:bg-muted'
 											]}
 										>
 											{sentence.text}
@@ -457,8 +459,8 @@
 					<p role="alert" class="text-sm text-destructive">{session.error}</p>
 				{/if}
 			{/if}
-			<div class="flex flex-wrap items-center gap-2 border-t pt-4">
-				<Button variant="outline" disabled={session.position === 0} onclick={session.previous}>
+			<div class="flex flex-wrap items-center gap-2 pt-2">
+				<Button variant="secondary" disabled={session.position === 0} onclick={session.previous}>
 					<ArrowLeft />Back
 				</Button>
 				{#if question && !answer}
@@ -466,19 +468,19 @@
 						{session.busy === question.id ? 'Checking…' : 'Check'}
 					</Button>
 					{#if !explained.has(card)}
-						<Button variant="outline" onclick={() => explained.add(card)}>
+						<Button variant="soft" onclick={() => explained.add(card)}>
 							<Lightbulb />Explain answer
 						</Button>
 					{/if}
-					<Button variant="ghost" onclick={session.next}>Skip<ArrowRight /></Button>
+					<Button variant="secondary" onclick={session.next}>Skip<ArrowRight /></Button>
 				{:else}
 					{#if question && answer?.status !== 'grading'}
-						<Button variant="ghost" onclick={() => session.retry(question)}>
+						<Button variant="soft" onclick={() => session.retry(question)}>
 							<RotateCcw />Try again
 						</Button>
 					{/if}
 					{#if question && !explained.has(card)}
-						<Button variant="outline" onclick={() => explained.add(card)}>
+						<Button variant="soft" onclick={() => explained.add(card)}>
 							<Lightbulb />Explain answer
 						</Button>
 					{/if}

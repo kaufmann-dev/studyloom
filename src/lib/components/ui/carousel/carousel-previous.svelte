@@ -8,7 +8,7 @@
 	let {
 		ref = $bindable(null),
 		class: className,
-		variant = 'outline',
+		variant = 'secondary',
 		size = 'icon-sm',
 		...restProps
 	}: WithoutChildren<Props> = $props();

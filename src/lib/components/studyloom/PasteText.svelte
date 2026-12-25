@@ -69,7 +69,7 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
-	<Button type="submit" variant="outline" class="w-full" disabled={busy}>
+	<Button type="submit" variant="soft" class="w-full" disabled={busy}>
 		<ClipboardPaste />{busy ? 'Adding text…' : 'Add text'}
 	</Button>
 	<p class="text-xs leading-relaxed text-muted-foreground">

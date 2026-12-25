@@ -37,16 +37,16 @@
 	);
 </script>
 
-<div class="space-y-7">
+<div class="space-y-10">
 	{#if overdue.length}
 		<section aria-labelledby="agenda-overdue">
-			<h2 id="agenda-overdue" class="mb-2 text-sm font-semibold text-destructive">Overdue</h2>
+			<h2 id="agenda-overdue" class="mb-3 text-base font-semibold text-destructive">Overdue</h2>
 			<TaskList tasks={overdue} />
 		</section>
 	{/if}
 	{#each agenda as day (day.date)}
 		<section aria-label={relativeDay(day.date, now)}>
-			<h2 class="mb-2 text-sm font-semibold">{relativeDay(day.date, now)}</h2>
+			<h2 class="mb-3 text-base font-semibold">{relativeDay(day.date, now)}</h2>
 			<div class="space-y-2">
 				{#if day.tasks.length}<TaskList tasks={day.tasks} />{/if}
 				{#if day.events.length}
@@ -56,10 +56,10 @@
 		</section>
 	{:else}
 		{#if !overdue.length}
-			<p class="border border-dashed px-6 py-12 text-muted-foreground">
+			<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
 				Nothing planned in these {days} days.
 			</p>
 		{/if}
 	{/each}
-	<Button variant="outline" onclick={onMore}>Show more days</Button>
+	<Button variant="secondary" onclick={onMore}>Show more days</Button>
 </div>

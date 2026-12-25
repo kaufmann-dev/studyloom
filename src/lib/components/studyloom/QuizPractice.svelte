@@ -42,13 +42,13 @@
 </script>
 
 {#snippet results(items: { question: Question; index: number; mark: Mark }[])}
-	<ol class="divide-y border">
+	<ol class="-mx-3">
 		{#each items as { question, index, mark } (question.id)}
 			{const answer = $derived(session.answerIn(session.round, question.id))}
 			<li>
 				<button
 					type="button"
-					class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
+					class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2"
 					onclick={() => go(question.id)}
 				>
 					<QuizMark {mark} />
@@ -105,7 +105,7 @@
 					class="w-28"
 					aria-label="Questions right"
 				/>
-				<Button variant="ghost" size="sm" onclick={() => (confirmingRestart = true)}>
+				<Button variant="secondary" size="sm" onclick={() => (confirmingRestart = true)}>
 					<RotateCcw />Start over
 				</Button>
 			</div>
@@ -120,21 +120,20 @@
 				{const mark = $derived(marks[index])}
 				<li
 					class={[
-						'min-w-0 flex-1 transition-all',
+						'min-w-0 flex-1 rounded-full',
 						step === question.id ? 'h-3' : 'h-1.5',
-						mark === 'correct' && 'bg-primary',
+						mark === 'correct' && 'bg-success',
 						(mark === 'partial' || mark === 'incorrect') && 'bg-warning',
-						mark === 'grading' && 'animate-pulse bg-muted-foreground/40',
-						mark === 'failed' && 'bg-warning/40',
-						mark === 'open' &&
-							(step === question.id ? 'bg-foreground/60' : 'bg-muted-foreground/20')
+						mark === 'grading' && 'bg-muted-foreground',
+						mark === 'failed' && 'bg-warning',
+						mark === 'open' && (step === question.id ? 'bg-foreground' : 'bg-accent')
 					]}
 				></li>
 			{/each}
 		</ol>
 	</div>
 
-	<div bind:this={stage} tabindex="-1" class="scroll-mt-6 outline-none">
+	<div bind:this={stage} tabindex="-1" class="scroll-mt-6">
 		{#if step === 'results'}
 			{const items = $derived(
 				questions.map((question, index) => ({
@@ -149,13 +148,11 @@
 			{const finished = $derived(session.finished(questions, round))}
 			{const done = $derived(session.rightCount === total)}
 			<section class="space-y-5" aria-label="Results of this round">
-				<div
-					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted p-4"
-				>
+				<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4">
 					<div>
 						{#if done}
 							<p class="flex items-center gap-2 text-lg font-semibold">
-								<Check class="size-5 text-primary-ink" aria-hidden="true" />All {total} questions right
+								<Check class="size-5 text-success" aria-hidden="true" />All {total} questions right
 							</p>
 							<p class="mt-1 text-sm text-muted-foreground tabular-nums">
 								{session.rounds
@@ -184,7 +181,7 @@
 					</div>
 					{#if done}
 						<Button
-							variant="outline"
+							variant="soft"
 							disabled={Boolean(session.busy)}
 							onclick={() => practise('start')}
 						>

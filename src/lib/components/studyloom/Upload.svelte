@@ -137,19 +137,20 @@
 		onchange={(event) => upload(event.currentTarget.files)}
 	/>
 	<div class="flex gap-2">
-		<Button
-			variant="outline"
-			class="min-w-0 flex-1"
-			disabled={busy || unfinished}
-			onclick={() => input?.click()}
-		>
+		<Button class="min-w-0 flex-1" disabled={busy || unfinished} onclick={() => input?.click()}>
 			<Upload />{busy ? 'Uploading…' : 'Upload materials'}
 		</Button>
 		{#if unfinished}
-			<Button variant="ghost" disabled={busy} onclick={resumeUpload}>
-				<RefreshCw /><span class="sr-only">Resume upload</span>
+			<Button
+				variant="ghost"
+				size="icon"
+				aria-label="Resume upload"
+				disabled={busy}
+				onclick={resumeUpload}
+			>
+				<RefreshCw />
 			</Button>
-			<Button variant="ghost" disabled={busy} onclick={discardUpload}>Discard</Button>
+			<Button variant="secondary" disabled={busy} onclick={discardUpload}>Discard</Button>
 		{/if}
 	</div>
 	<p class="text-xs leading-relaxed text-muted-foreground">

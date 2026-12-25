@@ -38,7 +38,7 @@
 	);
 </script>
 
-<details class="border p-4">
+<details class="rounded-lg bg-card p-4">
 	<summary class="cursor-pointer text-sm font-medium">
 		{dateLabel(run.createdAt)} · {run.status === 'complete' ? 'Finished' : 'In progress'} · {parts.length
 			? `${answers.filter((answer) => answer.verdict === 'correct').length} of ${parts.length} parts correct`
@@ -57,12 +57,12 @@
 		{/if}
 		{#each parts as part (part.index)}
 			{const last = $derived(part.answers[part.answers.length - 1])}
-			<div class="space-y-2 border-t pt-4">
+			<div class="space-y-2 pt-2">
 				<p class="text-sm font-medium">{part.index - range.first + 1}. {part.segment.question}</p>
 				{#each part.answers as answer (answer.id)}
 					<div class="space-y-1 text-sm">
 						<p>
-							<Badge variant={answer.verdict === 'correct' ? 'secondary' : 'outline'}>
+							<Badge variant={answer.verdict === 'correct' ? 'success' : 'warning'}>
 								{STUDY_VERDICT_LABELS[answer.verdict]}
 							</Badge>
 							<span class="ml-1 text-muted-foreground">
@@ -73,7 +73,7 @@
 					</div>
 				{/each}
 				{#if last.verdict !== 'correct'}
-					<div class="bg-muted/50 p-3 text-sm">
+					<div class="rounded-md bg-muted p-3 text-sm">
 						<p><span class="font-medium">Model answer:</span> {part.segment.modelAnswer}</p>
 						<ul class="mt-2 list-disc space-y-1 pl-5">
 							{#each [...new Set(part.segment.keyPoints)] as point (point)}<li>{point}</li>{/each}

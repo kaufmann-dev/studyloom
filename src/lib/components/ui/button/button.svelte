@@ -4,32 +4,34 @@
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
 	export const buttonVariants = tv({
-		base: "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-md border border-transparent bg-clip-padding text-sm font-medium focus-visible:ring-3 aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all outline-none select-none disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+		base: "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-full border border-transparent text-sm font-medium whitespace-nowrap select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 aria-invalid:border-destructive [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
 		variants: {
 			variant: {
-				default: 'bg-primary text-primary-foreground hover:bg-primary-strong',
-				outline:
-					'border-border bg-background hover:bg-muted hover:text-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50 aria-expanded:bg-muted aria-expanded:text-foreground shadow-xs',
-				secondary:
-					'bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground',
+				/** The one main action of a view. */
+				default: 'bg-primary font-semibold text-primary-foreground hover:bg-primary-strong',
+				/** Actions beside the main one. */
+				soft: 'bg-primary-soft text-primary-soft-foreground hover:bg-primary-soft-strong',
+				/** Buttons that only lead somewhere or back, such as Cancel. */
+				secondary: 'bg-secondary text-secondary-foreground hover:bg-accent aria-expanded:bg-accent',
+				/** Icon buttons. */
 				ghost:
-					'hover:bg-muted hover:text-foreground dark:hover:bg-muted/50 aria-expanded:bg-muted aria-expanded:text-foreground',
+					'text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground aria-pressed:text-foreground',
 				destructive:
-					'bg-destructive/10 hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/20 text-destructive focus-visible:border-destructive/40 dark:hover:bg-destructive/30',
-				link: 'text-primary-ink underline-offset-4 hover:underline'
+					'bg-destructive-tag text-destructive-tag-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_8%,var(--destructive-tag))]',
+				/** Only the final confirmation of something that cannot be undone. */
+				'destructive-final':
+					'bg-destructive font-semibold text-destructive-foreground hover:bg-[color-mix(in_oklab,var(--foreground)_15%,var(--destructive))]',
+				link: 'rounded-sm text-primary-ink underline-offset-4 hover:underline'
 			},
 			size: {
-				default:
-					'h-9 gap-1.5 px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-				xs: "h-6 gap-1 rounded-[min(var(--radius-md),8px)] px-2 text-xs in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-				sm: 'h-8 gap-1 rounded-[min(var(--radius-md),10px)] px-2.5 in-data-[slot=button-group]:rounded-md has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5',
-				lg: 'h-10 gap-1.5 px-2.5 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2',
-				icon: 'size-9',
-				'icon-xs':
-					"size-6 rounded-[min(var(--radius-md),8px)] in-data-[slot=button-group]:rounded-md [&_svg:not([class*='size-'])]:size-3",
-				'icon-sm':
-					'size-8 rounded-[min(var(--radius-md),10px)] in-data-[slot=button-group]:rounded-md',
-				'icon-lg': 'size-10'
+				default: 'h-10 px-4 pointer-coarse:h-11',
+				xs: 'h-7 gap-1 px-2.5 text-xs pointer-coarse:h-11',
+				sm: 'h-8 gap-1.5 px-3 pointer-coarse:h-11',
+				lg: 'h-11 px-5',
+				icon: "size-10 pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-4.5",
+				'icon-xs': 'size-7 pointer-coarse:size-11',
+				'icon-sm': "size-8 pointer-coarse:size-11 [&_svg:not([class*='size-'])]:size-4.5",
+				'icon-lg': "size-11 [&_svg:not([class*='size-'])]:size-5"
 			}
 		},
 		defaultVariants: {

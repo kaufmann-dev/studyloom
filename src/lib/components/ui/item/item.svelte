@@ -2,12 +2,12 @@
 	import { tv, type VariantProps } from 'tailwind-variants';
 
 	export const itemVariants = tv({
-		base: '[a]:hover:bg-muted rounded-md border text-sm group/item flex w-full flex-wrap items-center transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors',
+		base: '[a]:hover:bg-muted rounded-lg border text-sm group/item flex w-full flex-wrap items-center outline-none',
 		variants: {
 			variant: {
 				default: 'border-transparent',
-				outline: 'border-border',
-				muted: 'bg-muted/50 border-transparent'
+				outline: 'border-transparent bg-card',
+				muted: 'bg-muted border-transparent'
 			},
 			size: {
 				default: 'gap-3.5 px-4 py-3.5',

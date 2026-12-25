@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ListTodo, Plus } from '@lucide/svelte';
+	import { Plus } from '@lucide/svelte';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Tabs from '#lib/components/ui/tabs/index.js';
 	import ErrorAlert from '#lib/components/studyloom/ErrorAlert.svelte';
@@ -45,19 +45,19 @@
 </script>
 
 <svelte:head><title>Tasks · Studyloom</title></svelte:head>
-<div class="mb-9 flex flex-wrap items-start justify-between gap-4">
+<div class="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 	<div>
-		<h1 class="text-3xl font-semibold tracking-tight">Tasks</h1>
-		<p class="mt-2 text-muted-foreground">
+		<h1 class="text-xl font-semibold">Tasks</h1>
+		<p class="mt-1 text-sm text-muted-foreground">
 			Red marks deadlines due now, amber marks deadlines within three days.
 		</p>
 	</div>
-	<Button onclick={() => (creating = true)}><Plus />New task</Button>
+	<Button class="max-sm:w-full" onclick={() => (creating = true)}><Plus />New task</Button>
 </div>
 <ErrorAlert message={tasks.error} onRetry={() => tasks.load()} class="mb-5" />
 <ErrorAlert message={doneError} onRetry={loadDone} class="mb-5" />
 <Tabs.Root bind:value={() => tab, select}>
-	<div class="mb-7 flex flex-wrap items-center justify-between gap-3">
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
 		<Tabs.List>
 			<Tabs.Trigger value="open">Open ({tasks.open.length})</Tabs.Trigger>
 			<Tabs.Trigger value="done">Done</Tabs.Trigger>
@@ -66,27 +66,28 @@
 	</div>
 	<Tabs.Content value="open">
 		{#if !tasks.loaded}
-			<p role="status" class="py-12 text-muted-foreground">Loading tasks…</p>
+			<p role="status" class="text-sm text-muted-foreground">Loading tasks…</p>
 		{:else if tasks.open.length === 0}
 			{#if !tasks.error}
-				<div class="flex flex-col items-center border border-dashed px-6 py-16 text-center">
-					<ListTodo class="mb-4 size-8 text-muted-foreground" />
-					<h2 class="text-xl font-medium">Nothing due</h2>
-					<p class="mt-2 max-w-md text-sm text-muted-foreground">
+				<div class="rounded-lg border border-dashed p-4">
+					<h2 class="text-sm font-medium">Nothing due</h2>
+					<p class="mt-1 text-sm text-muted-foreground">
 						Add a task with a deadline and it shows up here, on the home page and in the calendar.
 					</p>
-					<Button class="mt-6" onclick={() => (creating = true)}><Plus />Add a task</Button>
+					<Button variant="soft" class="mt-4" onclick={() => (creating = true)}>
+						<Plus />Add a task
+					</Button>
 				</div>
 			{/if}
 		{:else if tasks.order === 'newest'}
 			<TaskList tasks={tasks.ordered} />
 		{:else}
-			<div class="space-y-8">
+			<div class="space-y-10">
 				{#each groups as group (group.title)}
 					<section aria-label={group.title}>
-						<h2 class="mb-3 text-sm font-semibold">
+						<h2 class="mb-3 text-base font-semibold">
 							{group.title}
-							<span class="font-normal text-muted-foreground">
+							<span class="text-xs font-normal text-muted-foreground">
 								· {plural(group.tasks.length, 'task')}
 							</span>
 						</h2>
@@ -98,10 +99,10 @@
 	</Tabs.Content>
 	<Tabs.Content value="done">
 		{#if loadingDone && tasks.done.length === 0}
-			<p role="status" class="py-12 text-muted-foreground">Loading tasks…</p>
+			<p role="status" class="text-sm text-muted-foreground">Loading tasks…</p>
 		{:else if tasks.done.length === 0}
 			{#if !doneError}
-				<p class="border border-dashed px-6 py-12 text-muted-foreground">
+				<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
 					Finished tasks are kept here.
 				</p>
 			{/if}

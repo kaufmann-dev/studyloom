@@ -131,11 +131,13 @@
 
 <section aria-labelledby="sources-heading" class="min-w-0">
 	<div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-		<h2 id="sources-heading" class="text-sm font-semibold">
-			Sources <span class="font-normal text-muted-foreground">({project.materials.length})</span>
+		<h2 id="sources-heading" class="text-base font-semibold">
+			Sources <span class="text-sm font-normal text-muted-foreground">
+				({project.materials.length})
+			</span>
 		</h2>
 		{#if chosen.length}
-			<Button size="sm" class="ml-auto" disabled={busy === 'all'} onclick={processChosen}>
+			<Button variant="soft" class="ml-auto" disabled={busy === 'all'} onclick={processChosen}>
 				<RefreshCw />Process {chosen.length} selected
 			</Button>
 		{/if}
@@ -152,19 +154,19 @@
 		{/if}
 	</div>
 	{#if !project.materials.length}
-		<p class="border border-dashed p-5 text-sm leading-relaxed text-muted-foreground">
+		<p class="rounded-lg border border-dashed p-4 text-sm leading-relaxed text-muted-foreground">
 			Add a file, a web page, pasted text or a recording to give this project its first source.
 		</p>
 	{:else if !rows.length}
-		<p class="border border-dashed p-5 text-sm text-muted-foreground">
+		<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
 			No source name contains “{filter.trim()}”.
 		</p>
 	{:else}
-		<div class="border">
+		<div class="overflow-hidden rounded-lg bg-card">
 			<Table.Root>
 				<Table.Header>
 					<Table.Row>
-						<Table.Head class="w-8">
+						<Table.Head class="w-8 pl-4">
 							<Checkbox
 								aria-label="Select all sources that can be processed"
 								disabled={!processable.length}
@@ -176,7 +178,10 @@
 						</Table.Head>
 						{#each COLUMNS as column (column.key)}
 							<Table.Head
-								class={[column.numeric && 'text-right']}
+								class={[
+									column.numeric && 'text-right',
+									!['name', 'status'].includes(column.key) && 'max-md:hidden'
+								]}
 								aria-sort={sort.key !== column.key
 									? 'none'
 									: sort.descending
@@ -185,19 +190,19 @@
 							>
 								<button
 									type="button"
-									class="inline-flex min-h-6 items-center gap-1 hover:underline"
+									class="inline-flex min-h-6 items-center gap-1 hover:text-foreground"
 									onclick={() => sortBy(column.key)}
 								>
 									{column.label}
 									{#if sort.key === column.key}
-										{#if sort.descending}<ArrowDown class="size-3" />{:else}<ArrowUp
-												class="size-3"
+										{#if sort.descending}<ArrowDown class="size-3 text-foreground" />{:else}<ArrowUp
+												class="size-3 text-foreground"
 											/>{/if}
 									{/if}
 								</button>
 							</Table.Head>
 						{/each}
-						<Table.Head>Extracted</Table.Head>
+						<Table.Head class="max-md:hidden">Extracted</Table.Head>
 						<Table.Head><span class="sr-only">Actions</span></Table.Head>
 					</Table.Row>
 				</Table.Header>
@@ -213,7 +218,7 @@
 						)}
 						{const action = $derived(processAction(material, project.ingestJobs.get(material.id)))}
 						<Table.Row>
-							<Table.Cell>
+							<Table.Cell class="pl-4">
 								<Checkbox
 									aria-label={`Select ${material.name} for processing`}
 									disabled={!action}
@@ -221,7 +226,7 @@
 									onCheckedChange={(checked) => tick(material.id, checked)}
 								/>
 							</Table.Cell>
-							<Table.Cell class="max-w-[28rem] min-w-56 whitespace-normal">
+							<Table.Cell class="w-full max-w-0 min-w-36 whitespace-normal md:min-w-56">
 								<a
 									href={detail(material)}
 									class="block truncate font-medium hover:underline"
@@ -240,15 +245,17 @@
 									</p>
 								{/if}
 							</Table.Cell>
-							<Table.Cell>{sourceType(material)}</Table.Cell>
-							<Table.Cell class="text-right tabular-nums">
+							<Table.Cell class="max-md:hidden">{sourceType(material)}</Table.Cell>
+							<Table.Cell class="text-right tabular-nums max-md:hidden">
 								{material.size
 									? fileSize(material.size)
 									: material.durationMs
 										? playingTime(material.durationMs)
 										: '–'}
 							</Table.Cell>
-							<Table.Cell class="whitespace-nowrap">{dateLabel(material.createdAt)}</Table.Cell>
+							<Table.Cell class="whitespace-nowrap max-md:hidden">
+								{dateLabel(material.createdAt)}
+							</Table.Cell>
 							<Table.Cell class="max-w-56">
 								<p class="flex items-center gap-1.5">
 									{#if material.status === 'processing' && job?.status !== 'paused'}
@@ -262,7 +269,7 @@
 									<JobProgress job={processing} />
 								{/if}
 							</Table.Cell>
-							<Table.Cell class="whitespace-nowrap text-muted-foreground">
+							<Table.Cell class="whitespace-nowrap max-md:hidden">
 								{#if material.counts.chunks}
 									{const exercises = $derived(
 										material.counts.exerciseSets.reduce((sum, set) => sum + set.exercises, 0)
@@ -276,7 +283,7 @@
 									–
 								{/if}
 							</Table.Cell>
-							<Table.Cell class="text-right">
+							<Table.Cell class="pr-2 text-right">
 								<DropdownMenu.Root>
 									<DropdownMenu.Trigger>
 										{#snippet child({ props })}

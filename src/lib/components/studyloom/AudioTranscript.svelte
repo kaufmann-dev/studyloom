@@ -10,15 +10,11 @@
 	const TONES = {
 		tutor: {
 			label: 'text-tutor',
-			bar: 'border-tutor',
-			quiet: 'border-tutor/30',
-			mark: 'bg-tutor/15 dark:bg-tutor/25'
+			mark: 'bg-primary-soft'
 		},
 		learner: {
 			label: 'text-learner',
-			bar: 'border-learner',
-			quiet: 'border-learner/30',
-			mark: 'bg-learner/15 dark:bg-learner/25'
+			mark: 'bg-learner/20'
 		}
 	};
 	const tone = (speaker: string) => (speaker === 'learner' ? TONES.learner : TONES.tutor);
@@ -46,10 +42,7 @@
 	{#each readAlong.chapters as chapter, c (chapter.startMs)}
 		<div class="space-y-6">
 			<h3
-				class={[
-					'flex items-center gap-1 text-lg font-semibold transition-opacity duration-300 sm:text-xl',
-					readAlong.focused && 'opacity-55'
-				]}
+				class={['flex items-center gap-1 text-lg font-semibold', readAlong.focused && 'opacity-55']}
 			>
 				<span class="min-w-0">{c + 1}. {chapter.title}</span>
 				{@render playFrom(chapter.startMs, `Play chapter ${c + 1} from here`)}
@@ -59,7 +52,7 @@
 					{#if chapter.parts.length > 1}
 						<h4
 							class={[
-								'flex items-center gap-1 font-semibold transition-opacity duration-300',
+								'flex items-center gap-1 text-base font-semibold',
 								readAlong.focused && 'opacity-55'
 							]}
 						>
@@ -70,15 +63,9 @@
 					{#each part.turns as turn (turn.id)}
 						{const speaker = $derived(tone(turn.speaker))}
 						{const current = $derived(turn.id === readAlong.turn)}
-						<div
-							class={[
-								'border-l-2 pl-4 text-base leading-8 transition-opacity duration-300 sm:text-lg',
-								current ? speaker.bar : dialogue ? speaker.quiet : 'border-transparent',
-								readAlong.focused && !current && 'opacity-55'
-							]}
-						>
+						<div class={['text-base leading-7', readAlong.focused && !current && 'opacity-55']}>
 							{#if dialogue}
-								<p class={['text-xs font-semibold tracking-wide uppercase', speaker.label]}>
+								<p class={['text-xs font-semibold', speaker.label]}>
 									{SPEAKER_LABELS[turn.speaker]}
 								</p>
 							{/if}
@@ -90,7 +77,7 @@
 										data-unit={sentence.unit}
 										aria-current={readAlong.active === sentence.unit ? 'true' : undefined}
 										class={[
-											'cursor-pointer box-decoration-clone transition-colors',
+											'cursor-pointer rounded-xs box-decoration-clone',
 											readAlong.active === sentence.unit ? speaker.mark : 'hover:bg-muted'
 										]}
 									>
@@ -103,9 +90,7 @@
 									data-unit={turn.pauseUnit}
 									class={[
 										'mt-1 flex items-center gap-1.5 text-sm',
-										readAlong.active === turn.pauseUnit
-											? [speaker.label, 'motion-safe:animate-pulse']
-											: 'text-muted-foreground'
+										readAlong.active === turn.pauseUnit ? speaker.label : 'text-muted-foreground'
 									]}
 								>
 									<Hourglass class="size-4" aria-hidden="true" />Time to think

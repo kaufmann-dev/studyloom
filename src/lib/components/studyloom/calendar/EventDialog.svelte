@@ -107,12 +107,12 @@
 		{/if}
 	</dl>
 	<Dialog.Footer>
-		<Button variant="outline" onclick={onClose}>Close</Button>
+		<Button variant="secondary" onclick={onClose}>Close</Button>
 	</Dialog.Footer>
 {/snippet}
 
 <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+	<Dialog.Content>
 		{#if occurrence?.source === 'moodle'}
 			{@render moodleEvent(occurrence)}
 		{:else}
@@ -124,7 +124,6 @@
 				<div class="space-y-2">
 					<ToggleGroup.Root
 						type="single"
-						variant="outline"
 						class="w-full"
 						aria-label="What to change"
 						bind:value={() => scope, (next) => (scope = next === 'all' ? 'all' : 'one')}
@@ -151,11 +150,11 @@
 				>
 					{#snippet actions(busy)}
 						{#if event}
-							<Button variant="outline" disabled={busy} onclick={() => form?.run(remove)}>
+							<Button variant="destructive" disabled={busy} onclick={() => form?.run(remove)}>
 								<Trash2 />{single ? 'Skip this event' : repeating ? 'Delete all' : 'Delete'}
 							</Button>
 							{#if single && occurrence?.modified}
-								<Button variant="ghost" disabled={busy} onclick={() => form?.run(restore)}>
+								<Button variant="secondary" disabled={busy} onclick={() => form?.run(restore)}>
 									<RotateCcw />Restore original
 								</Button>
 							{/if}

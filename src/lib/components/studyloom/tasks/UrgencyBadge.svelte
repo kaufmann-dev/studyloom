@@ -9,7 +9,7 @@
 	let tone = $derived(TONES[urgency(task, now)]);
 </script>
 
-<Badge variant="outline" class={tone.badge} title={taskSchedule(task, now)}>
+<Badge variant={tone.badge} title={taskSchedule(task, now)}>
 	<tone.icon />
 	{task.completedAt ? `Done ${dateLabel(task.completedAt)}` : dueLabel(task, now)}
 </Badge>

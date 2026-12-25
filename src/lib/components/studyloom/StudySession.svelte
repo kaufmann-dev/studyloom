@@ -86,14 +86,16 @@
 
 {#snippet sittingRow(entry: Entry, label: string)}
 	{const action = $derived(entry.newest?.status === 'active' ? 'Resume' : 'Start')}
-	<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-3 py-2">
+	<div
+		class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg bg-card py-2 pr-2 pl-4"
+	>
 		<div class="min-w-0">
-			<p class="text-sm break-words">{label}</p>
+			<p class="text-sm font-medium break-words">{label}</p>
 			<p class="text-xs text-muted-foreground">{progress(entry)}</p>
 		</div>
 		<Button
 			size="sm"
-			variant={action === 'Resume' ? 'default' : 'outline'}
+			variant={action === 'Resume' ? 'default' : 'soft'}
 			aria-label={`${action} ${label}`}
 			onclick={() => start(entry.index)}
 		>
@@ -115,14 +117,14 @@
 		</div>
 	{/if}
 {:else if !live}
-	<section class="space-y-2" aria-labelledby="session-sittings">
-		<h3 id="session-sittings" class="text-sm font-semibold">Chapters</h3>
-		<ol class="divide-y border">
+	<section class="space-y-3" aria-labelledby="session-sittings">
+		<h3 id="session-sittings" class="text-base font-semibold">Chapters</h3>
+		<ol class="space-y-2">
 			{#each chapters as { chapter, entries: items }, c (items[0].sitting.first)}
 				<li>
 					{#if items.length > 1}
-						<p class="px-3 pt-2 pb-1 text-sm font-medium">{c + 1}. {chapter.title}</p>
-						<ol class="pb-1 pl-3">
+						<p class="pt-3 pb-2 text-sm font-medium">{c + 1}. {chapter.title}</p>
+						<ol class="space-y-2">
 							{#each items as item (item.sitting.first)}
 								<li>
 									{@render sittingRow(
@@ -143,7 +145,7 @@
 {/if}
 {#if runs.length}
 	<section class="space-y-3">
-		<h3 class="text-sm font-semibold">Your runs</h3>
+		<h3 class="text-base font-semibold">Your runs</h3>
 		{#if sittings.length === 1}
 			{#each runs as run (run.id)}
 				<StudyRunView {run} {plan} projectId={output.projectId} {materials} />
@@ -160,8 +162,8 @@
 		{/if}
 	</section>
 {/if}
-<details class="border p-4">
+<details class="rounded-lg bg-card p-4">
 	<summary class="cursor-pointer text-sm font-medium">Session plan</summary>
-	<Markdown text={output.content} class="mt-4 leading-7" />
+	<Markdown text={output.content} class="mt-4 max-w-3xl text-base leading-7" />
 	<Citations projectId={output.projectId} citations={output.citations} {materials} />
 </details>

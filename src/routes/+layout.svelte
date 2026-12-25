@@ -57,13 +57,13 @@
 <Toaster position="bottom-right" />
 <a
 	href="#main"
-	class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-background focus:p-3"
+	class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:rounded-md focus:bg-popover focus:p-3"
 >
 	Skip to content
 </a>
 {#snippet signOut(extra: string)}
 	<form action="/auth/logout" method="POST">
-		<Button type="submit" variant="ghost" class={extra}><LogOut />Sign out</Button>
+		<Button type="submit" variant="secondary" class={extra}><LogOut />Sign out</Button>
 	</form>
 {/snippet}
 {#snippet urgentBadge(href: string)}
@@ -74,9 +74,9 @@
 	{/if}
 {/snippet}
 {#if !bare}
-	<header class="border-b bg-background">
-		<div class={['mx-auto flex items-center justify-between gap-3 px-4 py-4 sm:px-8', column]}>
-			<a href={resolve('/')} class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+	<header>
+		<div class={['mx-auto flex items-center justify-between gap-3 px-4 py-3 sm:px-8', column]}>
+			<a href={resolve('/')} class="flex items-center gap-2 text-base font-semibold">
 				<span
 					aria-hidden="true"
 					class="size-6 shrink-0 bg-foreground"
@@ -91,7 +91,7 @@
 					<Button
 						href={link.href}
 						variant="ghost"
-						class="aria-[current=page]:bg-muted"
+						class="px-3 aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
 						aria-current={isCurrent(link.href) ? 'page' : undefined}
 					>
 						<link.icon />{link.label}{@render urgentBadge(link.href)}
@@ -100,7 +100,7 @@
 				<Button variant="ghost" size="icon" aria-label="Toggle color theme" onclick={toggleMode}>
 					<SunMoon />
 				</Button>
-				{@render signOut('')}
+				{@render signOut('ml-1')}
 			</nav>
 			<Sheet.Root bind:open={menuOpen}>
 				<Sheet.Trigger>
@@ -112,12 +112,12 @@
 				</Sheet.Trigger>
 				<Sheet.Content side="right">
 					<Sheet.Header><Sheet.Title>Menu</Sheet.Title></Sheet.Header>
-					<nav aria-label="Main navigation" class="flex flex-col gap-1 px-4">
+					<nav aria-label="Main navigation" class="flex flex-col gap-1 px-4 pb-4">
 						{#each links as link (link.href)}
 							<Button
 								href={link.href}
 								variant="ghost"
-								class="h-11 justify-start aria-[current=page]:bg-muted"
+								class="h-11 justify-start aria-[current=page]:bg-muted aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
 								aria-current={isCurrent(link.href) ? 'page' : undefined}
 								onclick={() => (menuOpen = false)}
 							>
@@ -127,13 +127,13 @@
 						<Button variant="ghost" class="h-11 justify-start" onclick={toggleMode}>
 							<SunMoon />Toggle theme
 						</Button>
-						{@render signOut('h-11 w-full justify-start')}
+						{@render signOut('mt-3 h-11 w-full')}
 					</nav>
 				</Sheet.Content>
 			</Sheet.Root>
 		</div>
 	</header>
 {/if}
-<main id="main" class={bare ? 'min-h-svh' : ['mx-auto px-4 py-8 sm:px-8', column]}>
+<main id="main" class={bare ? 'min-h-svh' : ['mx-auto px-4 pt-6 pb-16 sm:px-8', column]}>
 	{@render children()}
 </main>

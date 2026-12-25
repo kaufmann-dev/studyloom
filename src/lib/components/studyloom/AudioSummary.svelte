@@ -74,7 +74,7 @@
 />
 
 <div style:--player-height={`${playerHeight}px`}>
-	<div class="grid items-start gap-8 lg:grid-cols-[280px_minmax(0,1fr)]">
+	<div class="grid items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
 		<aside
 			data-keep-follow
 			class="sticky top-4 hidden max-h-[calc(100dvh-var(--player-height)-2rem)] overflow-y-auto overscroll-contain lg:block"
@@ -90,7 +90,7 @@
 	<audio preload="metadata" src={`/api/outputs/${output.id}/audio`} {@attach readAlong.media}
 	></audio>
 	<div
-		class="sticky bottom-0 z-20 -mx-4 border-t bg-background px-4 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8"
+		class="stuck-line sticky bottom-0 z-20 -mx-4 bg-background px-4 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8"
 		bind:clientHeight={playerHeight}
 	>
 		<AudioPlayerBar {readAlong} />

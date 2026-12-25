@@ -73,10 +73,10 @@
 </script>
 
 <svelte:head><title>{data?.project.name ?? 'Project'} · Studyloom</title></svelte:head>
-<div class="mb-6">
+<div class="mb-3">
 	<a
 		href={resolve('projects')}
-		class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+		class="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
 	>
 		<ArrowLeft class="size-4" />Projects
 	</a>
@@ -84,28 +84,25 @@
 <ErrorAlert message={project.error} onRetry={() => project.refresh(true)} class="mb-5" />
 {#if !data}
 	{#if !project.error}
-		<p role="status" class="py-12 text-muted-foreground">Loading project…</p>
+		<p role="status" class="text-sm text-muted-foreground">Loading project…</p>
 	{/if}
 {:else}
-	<div class="mb-6 flex flex-wrap items-start justify-between gap-4">
+	<div class="mb-4 flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
 		<div class="min-w-0">
-			<h1 class="text-3xl font-semibold tracking-tight break-words">{data.project.name}</h1>
+			<h1 class="text-xl font-semibold break-words">{data.project.name}</h1>
 			{#if data.project.lecturers.length}
-				<p class="mt-2 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground">
+				<p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
 					<UserRound class="size-3.5 shrink-0" aria-hidden="true" />
 					<span class="sr-only">Lecturers:</span>
 					{#each data.project.lecturers as lecturer, index (lecturer.id)}
-						<a
-							href={resolve('/library/[id]', { id: lecturer.id })}
-							class="underline-offset-4 hover:text-foreground hover:underline"
-						>
+						<a href={resolve('/library/[id]', { id: lecturer.id })} class="hover:text-foreground">
 							{lecturer.name}
 						</a>{index < data.project.lecturers.length - 1 ? ',' : ''}
 					{/each}
 				</p>
 			{/if}
 			{#if data.project.description}
-				<p class="mt-2 max-w-3xl text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+				<p class="mt-1 max-w-3xl text-sm whitespace-pre-wrap text-muted-foreground">
 					{data.project.description}
 				</p>
 			{/if}
@@ -126,45 +123,48 @@
 	</div>
 	{#if project.claudeNotice}
 		<div
-			class="mb-6 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted px-4 py-3 text-sm"
+			class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-sm"
 		>
 			<p>{project.claudeNotice}</p>
-			<Button href={resolve('settings')} variant="outline" size="sm">Claude settings</Button>
+			<Button href={resolve('settings')} variant="soft" size="sm">Claude settings</Button>
 		</div>
 	{/if}
-	<nav aria-label="Project sections" class="mb-7 flex gap-1 overflow-x-auto border-b pb-2">
+	<nav
+		aria-label="Project sections"
+		class="-mx-4 mb-6 flex gap-1 overflow-x-auto px-4 py-1 sm:mx-0 sm:px-0"
+	>
 		{#each sections as section (section.href)}
 			<Button
 				href={section.href}
 				variant="ghost"
-				class="shrink-0 aria-[current=page]:bg-muted"
+				class="shrink-0 aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary-soft-foreground max-sm:px-3.5"
 				aria-current={section.current ? 'page' : undefined}
 			>
-				<section.icon />{section.label}
+				<section.icon class="max-sm:hidden" />{section.label}
 				{#if section.label === 'Sources'}
-					<span class="font-normal text-muted-foreground">{data.materials.length}</span>
+					<span class="font-normal tabular-nums">{data.materials.length}</span>
 				{/if}
 			</Button>
 		{/each}
 	</nav>
 	{#if recording && path !== base}
 		<div
-			class="mb-7 flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted px-4 py-3 text-sm"
+			class="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card px-4 py-3 text-sm"
 		>
 			<p role={project.leaveWarning ? 'alert' : undefined}>
 				{project.leaveWarning
 					? 'Stop and save the recording before leaving this project.'
 					: 'A recording is in progress.'}
-				<span class="font-mono tabular-nums">{project.recorder.duration}</span>
+				<span class="tabular-nums">{project.recorder.duration}</span>
 			</p>
-			<Button href={base} variant="outline" size="sm">Open recorder</Button>
+			<Button href={base} variant="soft" size="sm">Open recorder</Button>
 		</div>
 	{/if}
 	<JobActivity
 		jobs={data.jobs}
 		materials={data.materials}
 		onChanged={project.refresh}
-		class="mb-7"
+		class="mb-6"
 	/>
 	{@render children()}
 {/if}

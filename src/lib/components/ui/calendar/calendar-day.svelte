@@ -14,7 +14,7 @@
 	class={cn(
 		'flex size-(--cell-size) flex-col items-center justify-center gap-1 rounded-(--cell-radius) p-0 leading-none font-normal whitespace-nowrap select-none',
 		'[&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)',
-		'not-data-selected:hover:bg-accent/50 not-data-selected:hover:text-accent-foreground',
+		'not-data-selected:hover:bg-accent not-data-selected:hover:text-accent-foreground',
 		'[&[data-today]:not([data-selected])]:bg-accent [&[data-today]:not([data-selected])]:text-accent-foreground [&[data-today][data-disabled]]:text-muted-foreground',
 		'data-[selected]:bg-primary data-[selected]:text-primary-foreground data-[selected]:hover:text-foreground',
 		// Outside months
@@ -24,7 +24,7 @@
 		// Unavailable
 		'data-[unavailable]:text-muted-foreground data-[unavailable]:line-through',
 		// focus
-		'focus:relative focus:border-ring focus:ring-ring/50',
+		'focus:relative focus:border-ring',
 		// inner spans
 		'[&>span]:text-xs [&>span]:opacity-70',
 		className

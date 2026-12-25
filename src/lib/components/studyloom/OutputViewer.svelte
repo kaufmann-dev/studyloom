@@ -102,11 +102,11 @@
 		class={['space-y-6', output.kind !== 'lesson' && output.kind !== 'audio' && 'max-w-5xl']}
 	>
 		<div>
-			<div class="flex items-start gap-2">
-				<h2 class="min-w-0 text-xl leading-snug font-semibold break-words">{output.title}</h2>
+			<div class="flex items-center gap-1">
+				<h2 class="min-w-0 text-lg leading-snug font-semibold break-words">{output.title}</h2>
 				<RenameOutput outputId={output.id} title={output.title} onSaved={renamed} />
 			</div>
-			<p class="mt-2 text-xs break-words text-muted-foreground">
+			<p class="mt-1 text-xs break-words text-muted-foreground">
 				{[
 					dateLabel(output.createdAt),
 					plural(output.materialIds.length, 'source'),
@@ -120,7 +120,7 @@
 						<dd class="min-w-0 break-words">
 							{#if option.outputId}
 								<a
-									class="underline underline-offset-4 hover:text-primary-ink"
+									class="text-primary-ink hover:underline"
 									href={resolve('/projects/[id]/outputs/[outputId]', {
 										id: output.projectId,
 										outputId: option.outputId
@@ -138,23 +138,19 @@
 		</div>
 		<div class="flex flex-wrap gap-2">
 			{#if quiz}
-				<Button variant="outline" size="sm" onclick={() => onCreateSimilar(output)}>
+				<Button variant="soft" size="sm" onclick={() => onCreateSimilar(output)}>
 					<Sparkles />Create similar quiz
 				</Button>
 			{/if}
 			{#if output.audio}
-				<Button variant="outline" size="sm" href={`${audioUrl}?download`}>
+				<Button variant="soft" size="sm" href={`${audioUrl}?download`}>
 					<Download />Download MP3
 				</Button>
 			{/if}
-			<Button variant="outline" size="sm" onclick={() => copyText(exported)}>
+			<Button variant="soft" size="sm" onclick={() => copyText(exported)}>
 				<Copy />{quiz ? 'Copy with answers' : 'Copy'}
 			</Button>
-			<Button
-				variant="outline"
-				size="sm"
-				onclick={() => downloadText(`${output.title}.md`, exported)}
-			>
+			<Button variant="soft" size="sm" onclick={() => downloadText(`${output.title}.md`, exported)}>
 				<Download />{quiz
 					? 'Download with answers'
 					: output.audio
@@ -165,7 +161,7 @@
 								? 'Download contents'
 								: 'Download Markdown'}
 			</Button>
-			<Button variant="ghost" size="sm" onclick={() => (confirmingDelete = true)}>
+			<Button variant="destructive" size="sm" onclick={() => (confirmingDelete = true)}>
 				<Trash2 />Delete
 			</Button>
 		</div>
@@ -182,7 +178,7 @@
 				<AudioSummary {output} audio={output.audio} {materials} />
 			{/key}
 		{:else}
-			<Markdown text={output.content} class="leading-7" />
+			<Markdown text={output.content} class="max-w-3xl text-base leading-7" />
 			<Citations projectId={output.projectId} citations={output.citations} {materials} />
 		{/if}
 	</article>

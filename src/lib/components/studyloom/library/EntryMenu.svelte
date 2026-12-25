@@ -20,7 +20,7 @@
 <DropdownMenu.Root>
 	<DropdownMenu.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant="ghost" size="icon" aria-label={`Actions for ${entry.name}`}>
+			<Button {...props} variant="ghost" size="icon-sm" aria-label={`Actions for ${entry.name}`}>
 				<Ellipsis />
 			</Button>
 		{/snippet}

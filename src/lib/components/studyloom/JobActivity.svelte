@@ -71,18 +71,20 @@
 </script>
 
 {#if active.length || resumable.length || interrupted.length}
-	<div class={['space-y-3', className]}>
+	<div class={['space-y-6', className]}>
 		{#if active.length}
 			<section aria-labelledby="active-jobs-heading">
-				<h2 id="active-jobs-heading" class="mb-2 text-sm font-semibold">
-					In progress <span class="font-normal text-muted-foreground">({active.length})</span>
+				<h2 id="active-jobs-heading" class="mb-3 text-base font-semibold">
+					In progress <span class="text-sm font-normal text-muted-foreground">
+						({active.length})
+					</span>
 				</h2>
-				<ul class="max-h-56 divide-y overflow-y-auto border">
+				<ul class="max-h-56 space-y-1 overflow-y-auto rounded-lg bg-card p-2">
 					{#each active as job (job.id)}
-						<li class="flex items-center gap-3 px-3 py-2">
+						<li class="flex items-center gap-3 px-2 py-1">
 							<Spinner class="size-3 shrink-0" role="presentation" />
 							<div class="min-w-0 flex-1 text-xs">
-								<p class="font-medium">
+								<p class="text-sm font-medium">
 									{KIND_LABELS[job.kind]}{job.kind === 'ingest' && nameOf(job)
 										? ` · ${nameOf(job)}`
 										: ''}
@@ -93,7 +95,7 @@
 								<JobProgress {job} />
 							</div>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'cancel')}
@@ -107,17 +109,19 @@
 		{/if}
 		{#if resumable.length}
 			<section aria-labelledby="paused-jobs-heading">
-				<h2 id="paused-jobs-heading" class="mb-2 text-sm font-semibold">Resume processing</h2>
-				<ul class="divide-y border">
+				<h2 id="paused-jobs-heading" class="mb-3 text-base font-semibold">Resume processing</h2>
+				<ul class="space-y-2">
 					{#each resumable as job (job.id)}
-						<li class="flex flex-wrap items-center gap-3 px-3 py-2 text-xs">
-							<Pause class="size-[18px] shrink-0" aria-hidden="true" />
+						<li
+							class="flex flex-wrap items-center gap-3 rounded-lg bg-card py-2.5 pr-2 pl-4 text-xs"
+						>
+							<Pause class="size-4 shrink-0" aria-hidden="true" />
 							<div class="min-w-40 flex-1">
-								<p class="font-medium break-words">{nameOf(job) ?? 'Source'}</p>
+								<p class="text-sm font-medium break-words">{nameOf(job) ?? 'Source'}</p>
 								<JobProgress {job} />
 							</div>
 							<Button
-								variant="outline"
+								variant="soft"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'retry')}
@@ -125,7 +129,7 @@
 								{jobProgressLines(job).resumable ? 'Resume processing' : 'Retry'}
 							</Button>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => (discarding = job)}
@@ -139,18 +143,20 @@
 		{/if}
 		{#if interrupted.length}
 			<details>
-				<summary class="cursor-pointer text-xs text-muted-foreground">
+				<summary class="cursor-pointer text-sm text-muted-foreground hover:text-foreground">
 					Interrupted jobs ({interrupted.length})
 				</summary>
-				<ul class="mt-2 divide-y border">
+				<ul class="mt-2 space-y-2">
 					{#each interrupted as job (job.id)}
-						<li class="flex flex-wrap items-center gap-3 px-3 py-2 text-xs">
+						<li
+							class="flex flex-wrap items-center gap-3 rounded-lg bg-card py-2.5 pr-2 pl-4 text-xs"
+						>
 							<div class="min-w-40 flex-1">
-								<p class="font-medium">{KIND_LABELS[job.kind]}</p>
+								<p class="text-sm font-medium">{KIND_LABELS[job.kind]}</p>
 								<JobProgress {job} />
 							</div>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'retry')}
@@ -162,7 +168,7 @@
 									: 'Retry'}
 							</Button>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								disabled={busy === job.id}
 								onclick={() => act(job, 'dismiss')}

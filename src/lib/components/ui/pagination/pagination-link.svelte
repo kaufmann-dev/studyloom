@@ -27,7 +27,7 @@
 	data-slot="pagination-link"
 	data-active={isActive}
 	data-size={size}
-	class={cn(buttonVariants({ size, variant: isActive ? 'outline' : 'ghost' }), '', className)}
+	class={cn(buttonVariants({ size, variant: isActive ? 'soft' : 'ghost' }), '', className)}
 	{...restProps}
 >
 	{#if children}

@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { defaults, superForm } from 'sveltekit-superforms';
 	import { zod, zodClient } from 'sveltekit-superforms/adapters/zod4';
-	import { GraduationCap, Link, RefreshCw, Unplug } from '@lucide/svelte';
+	import { Link, RefreshCw, Unplug } from '@lucide/svelte';
 	import { moodleInput, type MoodleCalendar } from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import * as Form from '#lib/components/ui/form/index.js';
@@ -78,19 +78,17 @@
 	});
 </script>
 
-<section class="mt-8 border p-6" aria-labelledby="{uid}-heading">
-	<h2 id="{uid}-heading" class="flex items-center gap-2 text-lg font-semibold">
-		<GraduationCap class="size-5" />Moodle calendar
-	</h2>
+<section class="mt-3 rounded-xl bg-card p-6" aria-labelledby="{uid}-heading">
+	<h2 id="{uid}-heading" class="text-base font-semibold">Moodle calendar</h2>
 	<p class="mt-1 text-sm text-muted-foreground">
 		Show your Moodle calendar here. Sessions become events and due dates become tasks you can tick
 		off. Moodle items are read-only and update every 30 minutes.
 	</p>
 	<ErrorAlert message={error} class="mt-4" />
 	{#if !status}
-		{#if !error}<p role="status" class="mt-6 text-muted-foreground">Loading…</p>{/if}
+		{#if !error}<p role="status" class="mt-4 text-sm text-muted-foreground">Loading…</p>{/if}
 	{:else if showForm}
-		<form onsubmit={connect} class="mt-6 space-y-4" novalidate>
+		<form onsubmit={connect} class="mt-4 space-y-4" novalidate>
 			<Form.Field form={editor} name="url">
 				<Form.Control>
 					{#snippet children({ props })}
@@ -125,17 +123,19 @@
 				</Form.Control>
 				<Form.FieldErrors />
 			</Form.Field>
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-wrap justify-end gap-2">
+				{#if editing}
+					<Button variant="secondary" disabled={busy} onclick={() => (editing = false)}>
+						Cancel
+					</Button>
+				{/if}
 				<Button type="submit" disabled={busy}>
 					<Link />{busy ? 'Connecting…' : status.connected ? 'Save address' : 'Connect Moodle'}
 				</Button>
-				{#if editing}
-					<Button variant="ghost" disabled={busy} onclick={() => (editing = false)}>Cancel</Button>
-				{/if}
 			</div>
 		</form>
 	{:else}
-		<dl class="mt-6 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+		<dl class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
 			<dt class="text-muted-foreground">Site</dt>
 			<dd>{status.host}</dd>
 			<dt class="text-muted-foreground">Time zone</dt>
@@ -152,13 +152,13 @@
 			message={status.lastError ? `The last sync failed: ${status.lastError}` : ''}
 			class="mt-4"
 		/>
-		<div class="mt-5 flex flex-wrap gap-2">
-			<Button disabled={busy} onclick={sync}>
-				<RefreshCw />{busy ? 'Syncing…' : 'Sync now'}
-			</Button>
-			<Button variant="outline" disabled={busy} onclick={edit}>Change address</Button>
-			<Button variant="ghost" disabled={busy} onclick={() => (confirmDisconnect = true)}>
+		<div class="mt-4 flex flex-wrap justify-end gap-2">
+			<Button variant="secondary" disabled={busy} onclick={() => (confirmDisconnect = true)}>
 				<Unplug />Disconnect
+			</Button>
+			<Button variant="secondary" disabled={busy} onclick={edit}>Change address</Button>
+			<Button variant="soft" disabled={busy} onclick={sync}>
+				<RefreshCw />{busy ? 'Syncing…' : 'Sync now'}
 			</Button>
 		</div>
 	{/if}

@@ -27,18 +27,22 @@
 	let outputs = $derived(project.data?.outputs ?? []);
 </script>
 
-<div class="grid items-start gap-6 xl:grid-cols-2">
+<div class="grid gap-x-3 gap-y-10 xl:grid-cols-2">
 	{#each TOOLS as tool (tool.kind)}
 		{const copy = $derived(STUDY_TOOLS[tool.kind])}
-		<section class="min-w-0 space-y-4 border p-5" aria-labelledby="study-{tool.kind}">
+		<section
+			class="grid min-w-0 content-start gap-3 xl:row-span-2 xl:grid-rows-subgrid"
+			aria-labelledby="study-{tool.kind}"
+		>
 			<div class="flex items-start justify-between gap-4">
 				<div class="min-w-0">
-					<h2 id="study-{tool.kind}" class="flex items-center gap-2 text-lg font-medium">
+					<h2 id="study-{tool.kind}" class="flex items-center gap-2 text-base font-semibold">
 						<tool.icon class="size-4 shrink-0" aria-hidden="true" />{copy.heading}
 					</h2>
-					<p class="mt-1 text-sm leading-relaxed text-muted-foreground">{copy.intro}</p>
+					<p class="mt-0.5 text-xs text-muted-foreground">{copy.intro}</p>
 				</div>
 				<Button
+					variant="soft"
 					class="shrink-0"
 					aria-label={`Create ${copy.one}`}
 					onclick={() => (creating = tool.kind)}

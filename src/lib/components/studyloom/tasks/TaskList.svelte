@@ -6,7 +6,7 @@
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import type { Task } from '#lib/domain.js';
-	import { taskSchedule, urgency } from '#lib/tasks.js';
+	import { dueLabel, taskSchedule, urgency } from '#lib/tasks.js';
 	import { getTasks } from '#lib/tasks.svelte.js';
 	import { errorText } from '#lib/ui.js';
 	import TaskDialog from './TaskDialog.svelte';
@@ -31,11 +31,12 @@
 	}
 </script>
 
-<ul class={['divide-y border', className]}>
+<ul class={['space-y-2', className]}>
 	{#each items as task (task.id)}
-		<li class={['flex items-start gap-3 border-l-4 p-3', TONES[urgency(task, now)].row]}>
+		<li
+			class={['flex items-center gap-3 rounded-lg py-2.5 pr-2 pl-4', TONES[urgency(task, now)].row]}
+		>
 			<Checkbox
-				class="mt-1"
 				bind:checked={() => Boolean(task.completedAt), (checked) => void toggle(task, checked)}
 				disabled={tasks.busy === task.id}
 				aria-label={task.completedAt ? `Reopen ${task.title}` : `Mark ${task.title} as done`}
@@ -44,26 +45,33 @@
 				<p class="flex flex-wrap items-center gap-1.5">
 					<span
 						class={[
-							'font-medium break-words',
+							'text-sm font-medium break-words',
 							task.completedAt && 'text-muted-foreground line-through'
 						]}
 					>
 						{task.title}
 					</span>
 					{#if task.source === 'moodle'}
-						<Badge variant="outline" class="gap-1 font-normal"><GraduationCap />Moodle</Badge>
+						<Badge variant="secondary"><GraduationCap />Moodle</Badge>
 					{/if}
 				</p>
 				{#if task.notes}
-					<p class="line-clamp-1 text-sm text-muted-foreground">{task.notes}</p>
+					<p class="line-clamp-1 text-xs text-muted-foreground max-sm:hidden">{task.notes}</p>
 				{/if}
-				<p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+				<p
+					class="mt-1 flex items-center gap-x-2 gap-y-1 text-xs text-muted-foreground sm:flex-wrap"
+				>
 					{#if !task.moodleFeedbackOpening || task.completedAt}<UrgencyBadge {task} {now} />{/if}
-					<span>{taskSchedule(task, now)}</span>
+					{#if taskSchedule(task, now) !== `Due ${dueLabel(task, now)}`}
+						<!-- On phones the badge says when it is due; an opening is said nowhere else. -->
+						<span class={[!task.opensDate && !task.moodleFeedbackOpening && 'max-sm:hidden']}>
+							{taskSchedule(task, now)}
+						</span>
+					{/if}
 					{#if showProject && task.projectId && task.projectName}
 						<a
 							href={resolve('/projects/[id]', { id: task.projectId })}
-							class="truncate underline-offset-4 hover:underline"
+							class="min-w-0 truncate hover:text-foreground"
 						>
 							{task.projectName}
 						</a>
@@ -73,7 +81,7 @@
 			{#if task.source === 'custom'}
 				<Button
 					variant="ghost"
-					size="icon"
+					size="icon-sm"
 					class="shrink-0"
 					aria-label={`Edit ${task.title}`}
 					onclick={() => (editing = task)}

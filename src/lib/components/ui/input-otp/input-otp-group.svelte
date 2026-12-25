@@ -13,10 +13,7 @@
 <div
 	bind:this={ref}
 	data-slot="input-otp-group"
-	class={cn(
-		'flex items-center rounded-md has-aria-invalid:border-destructive has-aria-invalid:ring-3 has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40',
-		className
-	)}
+	class={cn('flex items-center rounded-md has-aria-invalid:border-destructive', className)}
 	{...restProps}
 >
 	{@render children?.()}

@@ -10,3 +10,7 @@ bun.lockb
 /drizzle/
 # Vendored agent skills are not project source
 .agents/
+
+# Copied from the design-system skill, never edited here
+/src/routes/theme.css
+/src/routes/theme.tailwind.css

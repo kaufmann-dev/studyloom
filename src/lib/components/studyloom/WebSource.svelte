@@ -66,7 +66,7 @@
 		</Form.Control>
 		<Form.FieldErrors />
 	</Form.Field>
-	<Button type="submit" variant="outline" class="w-full" disabled={busy}>
+	<Button type="submit" variant="soft" class="w-full" disabled={busy}>
 		<Globe />{busy ? 'Downloading page…' : 'Add web page'}
 	</Button>
 	<p class="text-xs leading-relaxed text-muted-foreground">

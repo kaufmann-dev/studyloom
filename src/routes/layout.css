@@ -1,151 +1,143 @@
 @import 'tailwindcss';
-@import 'tw-animate-css';
+@import './theme.css';
+@import './theme.tailwind.css';
 @import 'shadcn-svelte/tailwind.css';
 @import '@fontsource-variable/inter';
 @import '@fontsource-variable/jetbrains-mono';
 @import 'katex/dist/katex.min.css';
 
-@custom-variant dark (&:is(.dark *));
-
+/* Speakers of an audio summary: the narrator or tutor in the accent, and the learner. */
 :root {
-	--background: oklch(1 0 0);
-	--foreground: oklch(0.145 0 0);
-	--card: oklch(1 0 0);
-	--card-foreground: oklch(0.145 0 0);
-	--popover: oklch(1 0 0);
-	--popover-foreground: oklch(0.145 0 0);
-	/* The blue accent of the design-system skill. --primary is a fill, --primary-strong the fill when hovered,
-	   and --primary-ink the accent as text, icon, or line on the page. */
-	--primary: #0376d9;
-	--primary-foreground: #ffffff;
-	--primary-strong: #004eb6;
-	--primary-ink: #0263b7;
-	--secondary: oklch(0.967 0.001 286.375);
-	--secondary-foreground: oklch(0.21 0.006 285.885);
-	--muted: oklch(0.97 0 0);
-	--muted-foreground: oklch(0.556 0 0);
-	--accent: oklch(0.97 0 0);
-	--accent-foreground: oklch(0.205 0 0);
-	--destructive: oklch(0.577 0.245 27.325);
-	--warning: oklch(0.555 0.163 48.998);
-	/* Speakers of an audio summary: the narrator or tutor, and the learner. */
+	/* Task cards that need attention: a card with a little of the state's color mixed in. */
+	--urgent: color-mix(in oklab, var(--card) 94%, var(--destructive));
+	--soon: color-mix(in oklab, var(--card) 80%, oklch(0.89 0.15 85));
 	--tutor: var(--primary-ink);
 	--learner: oklch(0.5 0.16 300);
-	--border: oklch(0.922 0 0);
-	--input: oklch(0.922 0 0);
-	--ring: var(--primary-ink);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
-	--radius: 0rem;
-	--sidebar: oklch(0.985 0 0);
-	--sidebar-foreground: oklch(0.145 0 0);
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.97 0 0);
-	--sidebar-accent-foreground: oklch(0.205 0 0);
-	--sidebar-border: oklch(0.922 0 0);
-	--sidebar-ring: var(--primary-ink);
 }
 
 .dark {
-	--background: oklch(0.145 0 0);
-	--foreground: oklch(0.985 0 0);
-	--card: oklch(0.205 0 0);
-	--card-foreground: oklch(0.985 0 0);
-	--popover: oklch(0.205 0 0);
-	--popover-foreground: oklch(0.985 0 0);
-	--primary: #2191ff;
-	--primary-foreground: #0c0e11;
-	--primary-strong: #5cb8ff;
-	--primary-ink: #4da1fe;
-	--secondary: oklch(0.274 0.006 286.033);
-	--secondary-foreground: oklch(0.985 0 0);
-	--muted: oklch(0.269 0 0);
-	--muted-foreground: oklch(0.708 0 0);
-	--accent: oklch(0.269 0 0);
-	--accent-foreground: oklch(0.985 0 0);
-	--destructive: oklch(0.704 0.191 22.216);
-	--warning: oklch(0.828 0.189 84.429);
-	--tutor: var(--primary-ink);
+	--soon: color-mix(in oklab, var(--card) 92%, var(--warning));
 	--learner: oklch(0.75 0.13 300);
-	--border: oklch(1 0 0 / 10%);
-	--input: oklch(1 0 0 / 15%);
-	--ring: var(--primary-ink);
-	--chart-1: oklch(0.87 0 0);
-	--chart-2: oklch(0.556 0 0);
-	--chart-3: oklch(0.439 0 0);
-	--chart-4: oklch(0.371 0 0);
-	--chart-5: oklch(0.269 0 0);
-	--sidebar: oklch(0.205 0 0);
-	--sidebar-foreground: oklch(0.985 0 0);
-	--sidebar-primary: var(--primary);
-	--sidebar-primary-foreground: var(--primary-foreground);
-	--sidebar-accent: oklch(0.269 0 0);
-	--sidebar-accent-foreground: oklch(0.985 0 0);
-	--sidebar-border: oklch(1 0 0 / 10%);
-	--sidebar-ring: var(--primary-ink);
 }
 
 @theme inline {
-	--font-sans: 'Inter Variable', sans-serif;
-	--font-mono: 'JetBrains Mono Variable', monospace;
-	--color-sidebar-ring: var(--sidebar-ring);
-	--color-sidebar-border: var(--sidebar-border);
-	--color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-	--color-sidebar-accent: var(--sidebar-accent);
-	--color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-	--color-sidebar-primary: var(--sidebar-primary);
-	--color-sidebar-foreground: var(--sidebar-foreground);
-	--color-sidebar: var(--sidebar);
-	--color-chart-5: var(--chart-5);
-	--color-chart-4: var(--chart-4);
-	--color-chart-3: var(--chart-3);
-	--color-chart-2: var(--chart-2);
-	--color-chart-1: var(--chart-1);
-	--color-ring: var(--ring);
-	--color-input: var(--input);
-	--color-border: var(--border);
-	--color-destructive: var(--destructive);
-	--color-warning: var(--warning);
+	--color-urgent: var(--urgent);
+	--color-soon: var(--soon);
 	--color-tutor: var(--tutor);
 	--color-learner: var(--learner);
-	--color-accent-foreground: var(--accent-foreground);
-	--color-accent: var(--accent);
-	--color-muted-foreground: var(--muted-foreground);
-	--color-muted: var(--muted);
-	--color-secondary-foreground: var(--secondary-foreground);
-	--color-secondary: var(--secondary);
-	--color-primary-foreground: var(--primary-foreground);
-	--color-primary: var(--primary);
-	--color-primary-strong: var(--primary-strong);
-	--color-primary-ink: var(--primary-ink);
-	--color-popover-foreground: var(--popover-foreground);
-	--color-popover: var(--popover);
-	--color-card-foreground: var(--card-foreground);
-	--color-card: var(--card);
-	--color-foreground: var(--foreground);
-	--color-background: var(--background);
-	--radius-sm: calc(var(--radius) * 0.6);
-	--radius-md: calc(var(--radius) * 0.8);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) * 1.4);
-	--radius-2xl: calc(var(--radius) * 1.8);
-	--radius-3xl: calc(var(--radius) * 2.2);
-	--radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* A solid surface that is hovered or selected itself: the transparent fill lies over its own color. */
+@utility tint-* {
+	background-image: linear-gradient(--value(--color-*), --value(--color-*));
 }
 
 @layer base {
-	* {
-		@apply border-border outline-ring/50;
+	/* A link that covers its whole row or card: the focus shows on that edge, not around the text. */
+	.stretched-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
 	}
-	body {
-		@apply bg-background text-foreground;
+	.stretched-link:focus-visible {
+		outline: none !important;
 	}
-	html {
-		@apply font-sans;
+	.stretched-link:focus-visible::after {
+		outline: 2px solid var(--ring);
+		outline-offset: -2px;
+	}
+	/* Fields inside a larger one leave the outline to it. */
+	[data-slot='input-group-control']:focus-visible {
+		outline: none !important;
+	}
+	/* Native checkboxes and radio buttons, drawn like the ones of the component library. */
+	input:is([type='checkbox'], [type='radio']) {
+		display: inline-grid;
+		place-content: center;
+		appearance: none;
+		border: 1px solid var(--muted-foreground);
+		border-radius: var(--radius-xs);
+	}
+	input[type='radio'] {
+		border-radius: 9999px;
+	}
+	input:is([type='checkbox'], [type='radio']):checked {
+		border-color: var(--primary);
+		background: var(--primary);
+	}
+	input:is([type='checkbox'], [type='radio']):checked::before {
+		width: 0.625rem;
+		height: 0.625rem;
+		background: var(--primary-foreground);
+		content: '';
+		clip-path: polygon(14% 44%, 0 60%, 40% 96%, 100% 18%, 84% 4%, 38% 66%);
+	}
+	input[type='radio']:checked::before {
+		width: 0.375rem;
+		height: 0.375rem;
+		border-radius: 9999px;
+		clip-path: none;
+	}
+	input[type='number'] {
+		appearance: textfield;
+	}
+	input[type='number']::-webkit-inner-spin-button {
+		appearance: none;
+	}
+	input:autofill {
+		-webkit-text-fill-color: var(--foreground);
+		box-shadow:
+			inset 0 0 0 100px var(--input),
+			inset 0 0 0 100px var(--card) !important;
+	}
+}
+
+/* A dialog's title and buttons stay in place while the part between them scrolls. A line shows at their
+   edge while something is hidden behind it, where the browser can tell. */
+@layer components {
+	[data-slot='dialog-header'],
+	[data-slot='dialog-footer'] {
+		@apply sticky z-10 -mx-6 bg-card px-6;
+	}
+	[data-slot='dialog-header'],
+	[data-slot='dialog-footer'],
+	.stuck-line {
+		container-type: scroll-state;
+	}
+	[data-slot='dialog-header'] {
+		/* Sticks to the edge of the scroll area, beyond its padding. */
+		@apply -top-6 -mt-6 -mb-3 pt-6 pb-3;
+	}
+	[data-slot='dialog-footer'] {
+		@apply -bottom-6 -mt-3 -mb-6 pt-3 pb-6;
+	}
+	[data-slot='dialog-header']::after,
+	[data-slot='dialog-footer']::before {
+		@apply absolute inset-x-6 h-0.5;
+		content: '';
+	}
+	[data-slot='dialog-header']::after {
+		@apply bottom-0;
+	}
+	.stuck-line::before {
+		@apply absolute inset-x-4 h-0.5 sm:inset-x-8;
+		content: '';
+	}
+	[data-slot='dialog-footer']::before,
+	.stuck-line::before {
+		@apply top-0;
+	}
+	@container scroll-state(stuck: top) {
+		[data-slot='dialog-header']::after {
+			@apply bg-border;
+		}
+	}
+	@container scroll-state(stuck: bottom) {
+		[data-slot='dialog-footer']::before,
+		.stuck-line::before {
+			@apply bg-border;
+		}
 	}
 }
 
@@ -188,10 +180,10 @@
 		@apply border-l-2 pl-4 text-muted-foreground;
 	}
 	.markdown code {
-		@apply bg-muted px-1 py-0.5 font-mono text-[0.85em];
+		@apply rounded-xs bg-muted px-1 py-0.5 font-mono text-[0.85em];
 	}
 	.markdown pre {
-		@apply overflow-x-auto bg-muted p-3;
+		@apply overflow-x-auto rounded-md bg-muted p-3;
 	}
 	.markdown pre code {
 		@apply bg-transparent p-0;
@@ -200,13 +192,16 @@
 		@apply block w-full border-collapse overflow-x-auto;
 	}
 	.markdown :is(th, td) {
-		@apply border px-2 py-1 text-left align-top;
+		@apply border border-border-soft px-2 py-1 text-left align-top;
+	}
+	.markdown th {
+		@apply text-xs font-semibold;
 	}
 	.markdown hr {
 		@apply my-5;
 	}
 	.markdown img {
-		@apply my-3 max-h-[32rem] max-w-full border bg-white object-contain;
+		@apply my-3 max-h-[32rem] max-w-full rounded-md bg-white object-contain;
 	}
 	.markdown .katex-display {
 		@apply overflow-x-auto overflow-y-hidden py-1;

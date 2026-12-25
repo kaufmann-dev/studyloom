@@ -20,7 +20,7 @@
 <Popover.Root>
 	<Popover.Trigger>
 		{#snippet child({ props })}
-			<Button {...props} variant="outline" size="sm" class="max-w-full">
+			<Button {...props} variant="secondary" size="sm" class="max-w-full">
 				<Files />
 				<span class="truncate">
 					{project.selected.length} of {readable.length}
@@ -32,28 +32,22 @@
 	</Popover.Trigger>
 	<Popover.Content align="start" class="w-80 max-w-[calc(100vw-2rem)] p-0">
 		{#if readable.length}
-			<div class="flex items-center gap-3 border-b px-3 py-2 text-xs">
-				<button
-					type="button"
-					class="min-h-6 underline underline-offset-4"
+			<div class="flex items-center gap-1 px-2 pt-2">
+				<Button
+					variant="secondary"
+					size="sm"
 					onclick={() => (project.selected = readable.map((material) => material.id))}
 				>
 					Select all
-				</button>
-				<button
-					type="button"
-					class="min-h-6 underline underline-offset-4"
-					onclick={() => (project.selected = [])}
-				>
-					Clear
-				</button>
+				</Button>
+				<Button variant="secondary" size="sm" onclick={() => (project.selected = [])}>Clear</Button>
 			</div>
-			<ul class="max-h-72 overflow-y-auto py-1">
+			<ul class="max-h-72 overflow-y-auto p-2">
 				{#each readable as material (material.id)}
 					<li>
 						<label
 							for="{uid}-{material.id}"
-							class="flex min-h-9 cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-muted/50"
+							class="flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent pointer-coarse:min-h-11"
 						>
 							<Checkbox
 								id="{uid}-{material.id}"

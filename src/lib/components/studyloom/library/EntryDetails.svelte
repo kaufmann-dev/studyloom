@@ -12,19 +12,23 @@
 
 <!-- User-supplied addresses are external by nature. -->
 <!-- eslint-disable svelte/no-navigation-without-resolve -->
-<div class="space-y-5 border p-6">
+<div class="max-w-160 space-y-4 rounded-lg bg-card p-4">
 	{#if entry.kind === 'file'}
 		<p class="text-sm text-muted-foreground">{entry.filename} · {fileSize(entry.size)}</p>
 		{#if entry.status === 'ready'}
 			{#if entry.mimeType?.startsWith('image/')}
-				<img src={fileHref} alt={entry.name} class="max-h-96 max-w-full object-contain" />
+				<img
+					src={fileHref}
+					alt={entry.name}
+					class="max-h-96 max-w-full rounded-md object-contain"
+				/>
 			{/if}
-			<div class="flex flex-wrap gap-2">
+			<div class="flex flex-row-reverse flex-wrap justify-end gap-2">
 				<Button href={fileHref} target="_blank"><ArrowUpRight />Open file</Button>
 				<Button
 					href={`${fileHref}?download`}
 					download={entry.filename || entry.name}
-					variant="outline"
+					variant="soft"
 				>
 					<Download />Download
 				</Button>
@@ -39,7 +43,7 @@
 			href={entry.url}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="inline-flex max-w-full items-center gap-2 underline underline-offset-4"
+			class="inline-flex max-w-full items-center gap-2 text-sm text-primary-ink hover:underline"
 		>
 			<span class="truncate">{entry.url}</span><ArrowUpRight class="size-4 shrink-0" />
 		</a>
@@ -52,7 +56,9 @@
 				<div class="flex items-center gap-2">
 					<dt><Phone class="size-4 text-muted-foreground" /><span class="sr-only">Phone</span></dt>
 					<dd>
-						<a href={`tel:${entry.phone}`} class="underline underline-offset-4">{entry.phone}</a>
+						<a href={`tel:${entry.phone}`} class="text-primary-ink hover:underline">
+							{entry.phone}
+						</a>
 					</dd>
 				</div>
 			{/if}
@@ -60,7 +66,9 @@
 				<div class="flex items-center gap-2">
 					<dt><Mail class="size-4 text-muted-foreground" /><span class="sr-only">Email</span></dt>
 					<dd>
-						<a href={`mailto:${entry.email}`} class="underline underline-offset-4">{entry.email}</a>
+						<a href={`mailto:${entry.email}`} class="text-primary-ink hover:underline">
+							{entry.email}
+						</a>
 					</dd>
 				</div>
 			{/if}
@@ -76,7 +84,7 @@
 							href={entry.website}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="block truncate underline underline-offset-4"
+							class="block truncate text-primary-ink hover:underline"
 						>
 							{entry.website}
 						</a>
@@ -85,9 +93,11 @@
 			{/if}
 		</dl>
 	{:else if entry.kind === 'note'}
-		<p class="leading-relaxed whitespace-pre-wrap">{entry.text || 'This note is empty.'}</p>
+		<p class="text-base leading-relaxed whitespace-pre-wrap">
+			{entry.text || 'This note is empty.'}
+		</p>
 	{/if}
 	{#if (entry.kind === 'link' || entry.kind === 'contact') && entry.notes}
-		<p class="border-t pt-4 text-sm leading-relaxed whitespace-pre-wrap">{entry.notes}</p>
+		<p class="text-sm leading-relaxed whitespace-pre-wrap">{entry.notes}</p>
 	{/if}
 </div>

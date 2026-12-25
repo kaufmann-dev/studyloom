@@ -63,7 +63,7 @@
 {#snippet mark()}
 	{#if result && result.state !== 'pending'}
 		{#if result.state === 'correct'}
-			<Check class="inline size-4 shrink-0 text-primary-ink" aria-label="Correct" />
+			<Check class="inline size-4 shrink-0 text-success" aria-label="Correct" />
 		{:else}
 			<X
 				class="inline size-4 shrink-0 text-warning"
@@ -87,15 +87,19 @@
 				)}
 				<label
 					class={[
-						'flex cursor-pointer items-start gap-3 border p-3 text-sm',
-						marked && right.includes(option.id) && 'border-primary-ink',
-						marked && picked && !right.includes(option.id) && 'border-warning'
+						'flex items-start gap-3 rounded-md px-3 py-2.5 text-sm',
+						marked && right.includes(option.id)
+							? 'bg-success-tag'
+							: marked && picked
+								? 'bg-warning-tag'
+								: 'bg-input has-checked:bg-selected',
+						!disabled && 'cursor-pointer hover:not-has-checked:bg-accent'
 					]}
 				>
 					{#if multiple}
 						<input
 							type="checkbox"
-							class="mt-0.5 size-4 shrink-0 accent-primary"
+							class="mt-0.5 size-4 shrink-0"
 							checked={picked}
 							{disabled}
 							onchange={(event) => pick(option.id, event.currentTarget.checked)}
@@ -104,7 +108,7 @@
 						<input
 							type="radio"
 							name={uid}
-							class="mt-0.5 size-4 shrink-0 accent-primary"
+							class="mt-0.5 size-4 shrink-0"
 							checked={picked}
 							{disabled}
 							onchange={() => onValue(option.id)}
@@ -114,11 +118,11 @@
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by renderInlineMarkdown -->
 						{@html renderInlineMarkdown(option.text)}
 						{#if misjudged.includes(option.id) && option.why}
-							<span class="mt-1 block text-xs text-muted-foreground">{option.why}</span>
+							<span class="mt-1 block text-xs">{option.why}</span>
 						{/if}
 					</span>
 					{#if marked && right.includes(option.id)}
-						<Check class="size-4 shrink-0 text-primary-ink" aria-label="Right answer" />
+						<Check class="size-4 shrink-0 text-success" aria-label="Right answer" />
 					{:else if result && picked}
 						<X class="size-4 shrink-0 text-warning" aria-label="Not correct" />
 					{/if}
@@ -130,9 +134,9 @@
 
 {#snippet key(answer: string)}
 	<span
-		class="inline-flex max-w-full items-center gap-1 border border-primary-ink/40 bg-primary/10 px-1.5 py-0.5 align-middle text-sm whitespace-normal dark:bg-primary/30"
+		class="inline-flex max-w-full items-center gap-1 rounded-sm bg-success-tag px-1.5 py-0.5 align-middle text-sm whitespace-normal text-success-tag-foreground"
 	>
-		<Check class="size-3.5 shrink-0 text-primary-ink" aria-hidden="true" />
+		<Check class="size-3.5 shrink-0" aria-hidden="true" />
 		<span class="sr-only">Right answer:</span>
 		{answer}
 	</span>
@@ -155,7 +159,7 @@
 	{@render key(field.options.find((option) => option.id === field.correct)?.text ?? '')}
 {:else if solved && field.type === 'toggle'}
 	{#if field.correct}
-		<Check class="inline size-4 align-middle text-primary-ink" aria-label="Marked" />
+		<Check class="inline size-4 align-middle text-success" aria-label="Marked" />
 	{:else}
 		<Minus class="inline size-4 align-middle text-muted-foreground" aria-label="Not marked" />
 	{/if}
@@ -176,8 +180,8 @@
 		{#if unit}<span class="text-sm">{unit}</span>{/if}
 	</span>
 {:else if solved && field.type === 'essay'}
-	<span class="my-2 block space-y-1 border-l-2 border-primary bg-primary/5 p-3">
-		<span class="block text-xs font-semibold text-muted-foreground">Model answer</span>
+	<span class="my-2 block space-y-1 rounded-md bg-success-tag px-3 py-2.5">
+		<span class="block text-xs font-semibold">Model answer</span>
 		<Markdown text={field.modelAnswer} class="text-sm" />
 	</span>
 {:else if field.type === 'select' && field.display === 'radio'}
@@ -206,7 +210,7 @@
 	<span class="inline-flex items-center gap-1.5 align-middle">
 		<input
 			type="checkbox"
-			class="size-4 accent-primary"
+			class="size-4"
 			aria-label={label}
 			checked={value() === true}
 			{disabled}
@@ -237,7 +241,7 @@
 {:else}
 	<span class="inline-flex max-w-full flex-wrap items-center gap-1.5 align-middle">
 		<Input
-			class={['h-8 py-1', field.type === 'number' ? 'w-28' : 'w-44']}
+			class={['h-8', field.type === 'number' ? 'w-28' : 'w-44']}
 			inputmode={field.type === 'number' ? 'decimal' : undefined}
 			autocomplete="off"
 			aria-label={label}

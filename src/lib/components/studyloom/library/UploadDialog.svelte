@@ -115,7 +115,7 @@
 		}
 	}
 >
-	<Dialog.Content class="sm:max-w-lg" showCloseButton={!busy && !current}>
+	<Dialog.Content showCloseButton={!busy && !current}>
 		<Dialog.Header>
 			<Dialog.Title>Upload files</Dialog.Title>
 			<Dialog.Description>
@@ -151,8 +151,8 @@
 				type="button"
 				disabled={busy}
 				class={[
-					'flex w-full flex-col items-center gap-2 border border-dashed px-6 py-10 text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
-					dragging ? 'border-primary-ink bg-accent' : 'hover:bg-muted/60'
+					'flex w-full flex-col items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center text-sm',
+					dragging ? 'border-primary bg-selected' : 'hover:bg-muted'
 				]}
 				onclick={() => input?.click()}
 				ondragover={(event) => {
@@ -166,7 +166,7 @@
 					choose(event.dataTransfer?.files);
 				}}
 			>
-				<Upload class="size-6 text-muted-foreground" />
+				<Upload class="size-4 text-muted-foreground" />
 				<span class="font-medium">
 					{busy ? 'Preparing upload…' : 'Choose files or drop them here'}
 				</span>
@@ -184,7 +184,7 @@
 				<Button variant="destructive" onclick={discard}>Discard upload</Button>
 				<Button onclick={run}>Resume upload</Button>
 			{:else if !current}
-				<Button variant="ghost" disabled={busy} onclick={close}>
+				<Button variant="secondary" disabled={busy} onclick={close}>
 					{uploaded ? 'Close' : 'Cancel'}
 				</Button>
 			{/if}

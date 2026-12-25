@@ -13,7 +13,7 @@
 	bind:ref
 	class={cn(
 		'flex size-(--cell-size) flex-col items-center justify-center gap-1 rounded-(--cell-radius) p-0 leading-none font-normal whitespace-nowrap select-none',
-		'not-data-selected:hover:bg-accent/50 not-data-selected:hover:text-accent-foreground',
+		'not-data-selected:hover:bg-accent not-data-selected:hover:text-accent-foreground',
 		'data-[range-middle]:rounded-none [&[data-today]:not([data-selected])]:bg-accent [&[data-today]:not([data-selected])]:text-accent-foreground [&[data-today][data-disabled]]:text-muted-foreground',
 		// range Start
 		'data-[range-start]:bg-primary data-[range-start]:text-primary-foreground data-[range-start]:hover:text-foreground',
@@ -27,7 +27,7 @@
 		'data-[unavailable]:line-through',
 		'dark:data-[range-middle]:hover:bg-accent/0',
 		// focus
-		'focus:relative focus:border-ring focus:ring-ring/50',
+		'focus:relative focus:border-ring',
 		// inner spans
 		'[&>span]:text-xs [&>span]:opacity-70',
 		className

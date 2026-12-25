@@ -16,7 +16,7 @@
 		<Alert.Description>{message}</Alert.Description>
 		{#if onRetry}
 			<Alert.Action class="top-1.5">
-				<Button variant="ghost" size="sm" onclick={onRetry}>Retry</Button>
+				<Button variant="secondary" size="sm" onclick={onRetry}>Retry</Button>
 			</Alert.Action>
 		{/if}
 	</Alert.Root>

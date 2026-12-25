@@ -81,7 +81,7 @@
 			</Form.Field>
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 			<Dialog.Footer>
-				<Button type="button" variant="ghost" onclick={() => (open = false)}>Cancel</Button>
+				<Button type="button" variant="secondary" onclick={() => (open = false)}>Cancel</Button>
 				<Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button>
 			</Dialog.Footer>
 		</form>

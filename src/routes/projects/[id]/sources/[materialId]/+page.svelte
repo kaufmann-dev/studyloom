@@ -24,7 +24,7 @@
 </script>
 
 <Button
-	variant="ghost"
+	variant="secondary"
 	size="sm"
 	class="mb-4"
 	href={resolve('/projects/[id]', { id: page.params.id ?? '' })}

@@ -31,8 +31,8 @@
 	}
 </script>
 
-<section class="space-y-4 border p-4" aria-labelledby="{uid}-add">
-	<h2 id="{uid}-add" class="text-sm font-semibold">Add sources</h2>
+<section class="space-y-6 rounded-xl bg-card p-6" aria-labelledby="{uid}-add">
+	<h2 id="{uid}-add" class="text-base font-semibold">Add sources</h2>
 	<div class="space-y-2">
 		<Label for="{uid}-model">Processing model</Label>
 		<ModelSelect id="{uid}-model" models={project.models} bind:value={project.preferredModel} />
@@ -54,7 +54,7 @@
 		process={processNow}
 		onSaved={project.refresh}
 	/>
-	<div class="border-t pt-4">
+	<div>
 		<WebSource
 			projectId={project.projectId}
 			modelId={project.processingModel}
@@ -62,10 +62,10 @@
 			onSaved={project.refresh}
 		/>
 	</div>
-	<div class="border-t pt-4">
+	<div>
 		<PasteText projectId={project.projectId} onSaved={project.refresh} />
 	</div>
-	<div class="border-t pt-4">
+	<div>
 		<Recorder onSaved={() => void project.refresh()} />
 	</div>
 </section>

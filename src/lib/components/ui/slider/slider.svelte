@@ -39,9 +39,7 @@ get along, so we shut typescript up by casting `value` to `never`.
 		>
 			<SliderPrimitive.Range
 				data-slot="slider-range"
-				class={cn(
-					'absolute bg-primary-ink select-none data-horizontal:h-full data-vertical:w-full'
-				)}
+				class={cn('absolute bg-primary select-none data-horizontal:h-full data-vertical:w-full')}
 			/>
 		</span>
 		{#each thumbItems as thumb (thumb.index)}
@@ -50,7 +48,7 @@ get along, so we shut typescript up by casting `value` to `never`.
 				index={thumb.index}
 				aria-label={ariaLabel}
 				aria-valuetext={ariaValueText}
-				class="block size-4 shrink-0 rounded-full border border-primary bg-white shadow-sm ring-ring/50 transition-[color,box-shadow] select-none hover:ring-4 focus-visible:ring-4 focus-visible:outline-hidden disabled:pointer-events-none disabled:opacity-50"
+				class="block size-4 shrink-0 rounded-full bg-primary select-none disabled:pointer-events-none disabled:opacity-50"
 			/>
 		{/each}
 	{/snippet}

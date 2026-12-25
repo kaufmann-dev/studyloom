@@ -12,12 +12,7 @@
 	}: WithoutChildrenOrChild<CalendarPrimitive.MonthSelectProps> = $props();
 </script>
 
-<span
-	class={cn(
-		'relative flex rounded-md border border-input shadow-xs has-focus:border-ring has-focus:ring-[3px] has-focus:ring-ring/50',
-		className
-	)}
->
+<span class={cn('relative flex rounded-md border border-input has-focus:border-ring', className)}>
 	<CalendarPrimitive.MonthSelect
 		bind:ref
 		class="absolute inset-0 bg-background opacity-0 dark:bg-popover dark:text-popover-foreground"

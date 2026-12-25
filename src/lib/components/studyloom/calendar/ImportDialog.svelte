@@ -63,7 +63,7 @@
 </script>
 
 <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>Import calendar file</Dialog.Title>
 			<Dialog.Description>
@@ -83,7 +83,7 @@
 				<ProjectSelect id="{uid}-project" bind:value={projectId} />
 			</div>
 			{#if preview}
-				<div class="space-y-2 bg-muted p-4 text-sm" role="status">
+				<div class="space-y-2 rounded-md bg-muted p-3 text-sm" role="status">
 					<p class="font-medium">
 						{plural(preview.events, 'event')} and {plural(preview.tasks, 'task')} found{preview.updated
 							? `, ${preview.updated} of them already here and updated`
@@ -101,7 +101,7 @@
 			{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 		</div>
 		<Dialog.Footer>
-			<Button variant="ghost" onclick={onClose}>Cancel</Button>
+			<Button variant="secondary" onclick={onClose}>Cancel</Button>
 			<Button disabled={busy || !preview || empty} onclick={commit}>
 				{busy ? 'Working…' : 'Import'}
 			</Button>

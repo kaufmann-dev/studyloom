@@ -44,7 +44,7 @@
 		{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel disabled={busy}>{cancelLabel}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" disabled={busy} onclick={confirm}>
+			<AlertDialog.Action variant="destructive-final" disabled={busy} onclick={confirm}>
 				{busy ? 'Working…' : confirmLabel}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>

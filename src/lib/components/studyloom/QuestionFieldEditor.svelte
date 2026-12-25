@@ -46,7 +46,7 @@
 {#snippet option(choice: Choice, item: Choice['options'][number], at: number)}
 	{const noted = $derived(!(choice.type === 'select' && choice.display === 'dropdown'))}
 	<li class="flex items-start gap-3">
-		<div class="flex h-9 items-center">
+		<div class="flex h-10 items-center">
 			{#if choice.type === 'select'}
 				<RadioGroup.Item value={item.id} aria-label={`Option ${at + 1} is the right answer`} />
 			{:else}
@@ -128,9 +128,9 @@
 	{/if}
 {/snippet}
 
-<section class="space-y-4 border p-4" aria-label={`Answer field ${field.id}`}>
+<section class="space-y-4 rounded-lg bg-muted p-4" aria-label={`Answer field ${field.id}`}>
 	<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-		<code class="bg-muted px-1.5 py-0.5 text-xs">{'{{' + field.id + '}}'}</code>
+		<code class="rounded-xs bg-muted px-1.5 py-0.5 text-xs">{'{{' + field.id + '}}'}</code>
 		<span class="text-sm font-medium">{FIELD_KINDS[kindOf(field)]}</span>
 		<Button
 			variant="ghost"
@@ -180,7 +180,7 @@
 				</ol>
 			</RadioGroup.Root>
 			<Form.FieldErrors />
-			<Button type="button" variant="outline" size="sm" onclick={() => change(withOption(choice))}>
+			<Button type="button" variant="soft" size="sm" onclick={() => change(withOption(choice))}>
 				<Plus />Add option
 			</Button>
 		</Form.Fieldset>
@@ -197,7 +197,7 @@
 				{/each}
 			</ol>
 			<Form.FieldErrors />
-			<Button type="button" variant="outline" size="sm" onclick={() => change(withOption(choice))}>
+			<Button type="button" variant="soft" size="sm" onclick={() => change(withOption(choice))}>
 				<Plus />Add option
 			</Button>
 		</Form.Fieldset>

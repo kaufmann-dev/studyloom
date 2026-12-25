@@ -25,8 +25,8 @@
 				<button
 					type="button"
 					class={[
-						'flex w-full items-baseline gap-2 px-3 py-1.5 text-left hover:bg-muted/50',
-						here && 'bg-muted font-medium'
+						'flex w-full items-baseline gap-2 rounded-md px-3 py-1.5 text-left hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:py-3',
+						here && 'bg-muted font-semibold'
 					]}
 					aria-current={here ? 'true' : undefined}
 					onclick={() => choose(chapter.startMs)}
@@ -44,8 +44,8 @@
 								<button
 									type="button"
 									class={[
-										'flex w-full items-baseline gap-2 px-3 py-1 text-left text-xs hover:bg-muted/50',
-										playing ? 'font-medium text-foreground' : 'text-muted-foreground'
+										'flex w-full items-baseline gap-2 rounded-md px-3 py-1 text-left text-xs hover:bg-muted focus-visible:-outline-offset-2 pointer-coarse:py-3',
+										playing ? 'font-semibold text-foreground' : 'text-muted-foreground'
 									]}
 									aria-current={playing ? 'true' : undefined}
 									onclick={() => choose(part.startMs)}

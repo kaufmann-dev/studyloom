@@ -33,7 +33,7 @@
 <section aria-labelledby="{uid}-title" class="space-y-4">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h2 id="{uid}-title" class="text-sm font-semibold">Record audio</h2>
-		<span class="font-mono text-sm tabular-nums" aria-label="Recorded duration">
+		<span class="text-sm tabular-nums" aria-label="Recorded duration">
 			{recorder.duration}
 		</span>
 	</div>
@@ -65,16 +65,16 @@
 			</div>
 		{/if}
 		{#if inactive}
-			<Button onclick={() => recorder.start(projectId, source, deviceId)}>
+			<Button variant="soft" onclick={() => recorder.start(projectId, source, deviceId)}>
 				<Mic class="size-4" />Start recording
 			</Button>
 		{:else}
 			{#if recorder.state === 'recording'}
-				<Button variant="outline" onclick={() => recorder.pause()}>
+				<Button variant="soft" onclick={() => recorder.pause()}>
 					<Pause class="size-4" />Pause
 				</Button>
 			{:else if !busy}
-				<Button variant="outline" onclick={() => recorder.resume()}>
+				<Button variant="soft" onclick={() => recorder.resume()}>
 					<Play class="size-4" />Resume
 				</Button>
 			{/if}
@@ -84,12 +84,12 @@
 		{/if}
 	</div>
 	{#if source !== 'microphone' && inactive}
-		<p class="text-sm text-muted-foreground">
+		<p class="text-xs text-muted-foreground">
 			Select a browser tab and enable “Share tab audio” in your browser’s sharing dialog.
 		</p>
 	{/if}
 	{#if recorder.message}
-		<p role="status" class="text-sm text-muted-foreground">{recorder.message}</p>
+		<p role="status" class="text-xs text-muted-foreground">{recorder.message}</p>
 	{/if}
 	{#if recorder.error}
 		<p role="alert" class="text-sm text-destructive">{recorder.error}</p>
@@ -98,14 +98,14 @@
 		<p role="alert" class="text-sm">Stop and save the recording before leaving this project.</p>
 	{/if}
 	{#if recorder.pending > 0 && recorder.state === 'interrupted'}
-		<p class="text-sm text-muted-foreground">
+		<p class="text-xs text-muted-foreground">
 			{recorder.pending} audio {recorder.pending === 1 ? 'chunk is' : 'chunks are'} waiting in this browser.
 			Keep this tab open and retry saving when connected.
 		</p>
 	{/if}
 	{#if recorder.turns.length}
 		<div
-			class="max-h-56 space-y-3 overflow-y-auto border-l-2 border-border pl-4"
+			class="max-h-56 space-y-3 overflow-y-auto rounded-md bg-muted p-3"
 			aria-label="Live transcript"
 		>
 			{#each recorder.turns as turn (turn.id)}
@@ -123,12 +123,12 @@
 		</div>
 	{/if}
 	{#if recorder.unfinished.length && inactive}
-		<div class="space-y-3 border-t border-border pt-4">
+		<div class="space-y-3">
 			<h3 class="text-sm font-medium">Recover unfinished recordings</h3>
 			{#each recorder.unfinished as recording (recording.id)}
 				<div class="flex min-w-0 items-center justify-between gap-3">
 					<span class="truncate text-sm" title={recording.name}>{recording.name}</span>
-					<Button variant="outline" size="sm" onclick={() => recover(recording)}>
+					<Button variant="soft" size="sm" onclick={() => recover(recording)}>
 						<RotateCcw class="size-4" />Recover and save
 					</Button>
 				</div>

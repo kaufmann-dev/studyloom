@@ -5,7 +5,6 @@
 	import { ChevronsUpDown, X } from '@lucide/svelte';
 	import type { ProjectLecturer } from '#lib/domain.js';
 	import Badge from '#lib/components/ui/badge/badge.svelte';
-	import { buttonVariants } from '#lib/components/ui/button/index.js';
 	import * as Command from '#lib/components/ui/command/index.js';
 	import * as Popover from '#lib/components/ui/popover/index.js';
 	import { api } from '#lib/ui.js';
@@ -47,12 +46,11 @@
 			{...rest}
 			role="combobox"
 			class={cn(
-				buttonVariants({ variant: 'outline' }),
-				'w-full justify-between font-normal text-muted-foreground'
+				'flex h-10 w-full items-center justify-between rounded-md bg-input px-3 text-sm text-muted-foreground pointer-coarse:h-11'
 			)}
 		>
 			{value.length ? 'Add or remove lecturers' : 'Choose lecturers'}
-			<ChevronsUpDown class="opacity-50" />
+			<ChevronsUpDown class="size-4" />
 		</Popover.Trigger>
 		<Popover.Content class="w-(--bits-popover-anchor-width) p-0" align="start">
 			<!-- Items are keyed by contact id, so search only by name. -->
@@ -69,10 +67,7 @@
 					{:else if lecturers.length === 0}
 						<div class="px-3 py-6 text-center text-sm text-muted-foreground">
 							No lecturers yet.
-							<a
-								href={resolve('/library')}
-								class="underline underline-offset-4 hover:text-foreground"
-							>
+							<a href={resolve('/library')} class="text-primary-ink hover:underline">
 								Mark a contact as lecturer in the Library
 							</a>.
 						</div>
@@ -103,7 +98,7 @@
 						{nameOf(id)}
 						<button
 							type="button"
-							class="rounded-sm p-0.5 hover:bg-foreground/10"
+							class="rounded-sm p-0.5 hover:bg-accent"
 							aria-label={`Remove ${nameOf(id)}`}
 							onclick={() => toggle(id)}
 						>

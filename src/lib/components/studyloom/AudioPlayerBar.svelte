@@ -45,7 +45,7 @@
 			<Button
 				variant="secondary"
 				size="sm"
-				class="border shadow-md"
+				class="bg-background tint-secondary hover:bg-background hover:tint-accent"
 				onclick={() => readAlong.follow()}
 			>
 				<LocateFixed />Follow along
@@ -69,7 +69,7 @@
 		<div class="pointer-events-none relative mt-1 h-1" aria-hidden="true">
 			{#each readAlong.chapters.slice(1) as mark (mark.startMs)}
 				<span
-					class="absolute top-0 h-1 w-px bg-foreground/40"
+					class="absolute top-0 h-1 w-px bg-muted-foreground"
 					style:left={`${(mark.startMs / readAlong.durationMs) * 100}%`}
 				></span>
 			{/each}
@@ -111,7 +111,7 @@
 		<div class="min-w-0 flex-1">
 			<Sheet.Root bind:open={contentsOpen}>
 				<Sheet.Trigger
-					class="flex w-full min-w-0 items-center gap-2 px-1 py-0.5 text-left hover:bg-muted/50 lg:hidden"
+					class="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left hover:bg-muted lg:hidden"
 				>
 					<span class="sr-only">Show chapters. Now playing:</span>
 					<span class="min-w-0 flex-1">{@render nowPlaying()}</span>

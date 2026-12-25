@@ -8,7 +8,6 @@
 
 <ToggleGroup.Root
 	type="single"
-	variant="outline"
 	size="sm"
 	aria-label="Sort tasks"
 	bind:value={

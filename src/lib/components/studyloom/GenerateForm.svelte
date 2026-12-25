@@ -25,6 +25,7 @@
 	} from '#lib/domain.js';
 	import Button from '#lib/components/ui/button/button.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as Form from '#lib/components/ui/form/index.js';
 	import * as NativeSelect from '#lib/components/ui/native-select/index.js';
 	import { Switch } from '#lib/components/ui/switch/index.js';
@@ -588,10 +589,10 @@
 	{#if !models.length}
 		<p class="text-xs text-muted-foreground">Set up Claude in Settings to continue.</p>
 	{/if}
-	<div class="flex flex-wrap gap-2">
+	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	<Dialog.Footer>
 		<Button type="submit" disabled={busy || !ready || !materialIds.length || !models.length}>
 			<Sparkles />{busy ? 'Starting…' : `Create ${copy.one}`}
 		</Button>
-	</div>
-	{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
+	</Dialog.Footer>
 </form>

@@ -42,10 +42,12 @@
 	);
 </script>
 
-<div class="border-t border-l">
+<div class="border-t border-l border-border-soft">
 	<div class="grid grid-cols-7" aria-hidden="true">
 		{#each weeks[0] as date (date)}
-			<div class="border-r border-b px-2 py-1.5 text-xs font-medium text-muted-foreground">
+			<div
+				class="border-r border-b border-border-soft px-2 py-1.5 text-xs font-semibold text-muted-foreground"
+			>
 				{dateOf(date).toLocaleDateString(undefined, { weekday: 'short' })}
 			</div>
 		{/each}
@@ -57,22 +59,22 @@
 				{const count = $derived(day.tasks.length + day.events.length)}
 				<div
 					class={[
-						'relative min-h-16 min-w-0 border-r border-b p-1 hover:bg-muted/40 md:min-h-28',
-						date.slice(0, 7) !== anchor.slice(0, 7) && 'bg-muted/30 text-muted-foreground'
+						'relative min-h-16 min-w-0 border-r border-b border-border-soft p-1 hover:bg-muted md:min-h-28',
+						date.slice(0, 7) !== anchor.slice(0, 7) && 'text-muted-foreground'
 					]}
 				>
 					<!-- The stretched button makes the whole cell open the day; chips sit above it. -->
 					<button
 						type="button"
-						class="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
+						class="stretched-link"
 						aria-label={`${dayLabel(date, now)}, ${count ? plural(count, 'item') : 'nothing planned'}`}
 						aria-current={date === today ? 'date' : undefined}
 						onclick={() => onOpenDay(date)}
 					>
 						<span
 							class={[
-								'flex size-6 items-center justify-center text-xs',
-								date === today && 'bg-foreground font-semibold text-background'
+								'flex size-6 items-center justify-center rounded-full text-xs tabular-nums',
+								date === today && 'bg-primary font-semibold text-primary-foreground'
 							]}
 						>
 							{Number(date.slice(8))}
@@ -94,7 +96,7 @@
 							<span class={['size-1.5 rounded-full', TONES[urgency(task, now)].dot]}></span>
 						{/each}
 						{#each day.events.slice(0, VISIBLE) as occurrence (occurrence.key)}
-							<span class="size-1.5 bg-primary"></span>
+							<span class="size-1.5 rounded-full bg-primary"></span>
 						{/each}
 					</div>
 				</div>

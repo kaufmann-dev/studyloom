@@ -31,25 +31,27 @@
 	});
 </script>
 
-<div class="max-w-3xl space-y-6">
-	<div class="flex flex-wrap gap-2">
-		<Button variant="outline" size="sm" onclick={() => (addingTask = true)}>
+<div class="max-w-3xl space-y-10">
+	<div class="flex gap-2 max-sm:*:flex-1">
+		<Button variant="soft" onclick={() => (addingTask = true)}>
 			<ListPlus />Add task
 		</Button>
-		<Button variant="outline" size="sm" onclick={() => (eventOpen = true)}>
+		<Button variant="soft" onclick={() => (eventOpen = true)}>
 			<CalendarPlus />Add event
 		</Button>
 	</div>
 	<section aria-labelledby="schedule-tasks" class="space-y-3">
-		<h2 id="schedule-tasks" class="text-sm font-semibold">Open tasks</h2>
+		<h2 id="schedule-tasks" class="text-base font-semibold">Open tasks</h2>
 		{#if projectTasks.length}
 			<TaskList tasks={projectTasks} showProject={false} />
 		{:else}
-			<p class="border border-dashed p-5 text-sm text-muted-foreground">No open tasks.</p>
+			<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+				No open tasks.
+			</p>
 		{/if}
 	</section>
 	<section aria-labelledby="schedule-events" class="space-y-3">
-		<h2 id="schedule-events" class="text-sm font-semibold">Next {SCHEDULE_DAYS} days</h2>
+		<h2 id="schedule-events" class="text-base font-semibold">Next {SCHEDULE_DAYS} days</h2>
 		{#if projectEvents.length}
 			<EventList
 				occurrences={projectEvents}
@@ -59,7 +61,9 @@
 				onSelect={(occurrence) => (eventOpen = occurrence)}
 			/>
 		{:else}
-			<p class="border border-dashed p-5 text-sm text-muted-foreground">No upcoming events.</p>
+			<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+				No upcoming events.
+			</p>
 		{/if}
 	</section>
 </div>

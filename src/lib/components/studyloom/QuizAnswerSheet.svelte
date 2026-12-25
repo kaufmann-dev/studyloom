@@ -56,7 +56,7 @@
 	}
 </script>
 
-<div class="space-y-8">
+<div class="space-y-10">
 	<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
 		<InputGroup.Root class="w-full sm:w-80">
 			<InputGroup.Addon><Search /></InputGroup.Addon>
@@ -72,7 +72,7 @@
 		</p>
 	</div>
 	{#if terms.length && !hits.size}
-		<p class="border border-dashed p-5 text-sm text-muted-foreground">
+		<p class="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
 			No question contains “{query.trim()}”.
 		</p>
 	{/if}
@@ -83,7 +83,7 @@
 			aria-label={sheet.heading}
 			hidden={!sheet.part.questions.some((question) => hits.has(question.id))}
 		>
-			<h2 class="text-lg font-medium">{sheet.heading}</h2>
+			<h2 class="text-base font-semibold">{sheet.heading}</h2>
 			<ol class="grid gap-10">
 				{#each sheet.part.questions as question, index (question.id)}
 					<li class="space-y-3" hidden={!hits.has(question.id)}>
@@ -100,12 +100,12 @@
 						/>
 						<div class="flex flex-wrap gap-2">
 							{#if question.explanation}
-								<Button variant="outline" size="sm" onclick={() => toggle(question.id)}>
+								<Button variant="soft" size="sm" onclick={() => toggle(question.id)}>
 									<Lightbulb />{explained.has(question.id) ? 'Hide explanation' : 'Explain answer'}
 								</Button>
 							{/if}
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								onclick={() =>
 									(editing = { partId: sheet.part.id, heading: sheet.heading, question })}
@@ -113,7 +113,7 @@
 								<Pencil />Edit
 							</Button>
 							<Button
-								variant="ghost"
+								variant="secondary"
 								size="sm"
 								disabled={sheet.part.questions.length === 1}
 								title={sheet.part.questions.length === 1
@@ -129,7 +129,7 @@
 				{/each}
 			</ol>
 			<Button
-				variant="outline"
+				variant="soft"
 				size="sm"
 				onclick={() => (editing = { partId: sheet.part.id, heading: sheet.heading })}
 			>
@@ -147,7 +147,7 @@
 		}
 	}
 >
-	<Dialog.Content class="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-3xl">
+	<Dialog.Content class="sm:max-w-3xl">
 		{#if editing}
 			<Dialog.Header>
 				<Dialog.Title>{editing.question ? 'Edit question' : 'Add a question'}</Dialog.Title>

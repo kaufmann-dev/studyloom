@@ -82,14 +82,14 @@
 </script>
 
 <svelte:head><title>Projects · Studyloom</title></svelte:head>
-<div class="mb-9 flex flex-wrap items-start justify-between gap-4">
+<div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 	<div>
-		<h1 class="text-3xl font-semibold tracking-tight">Projects</h1>
-		<p class="mt-2 text-muted-foreground">
+		<h1 class="text-xl font-semibold">Projects</h1>
+		<p class="mt-1 text-sm text-muted-foreground">
 			Keep each course, research topic, or meeting in its own workspace.
 		</p>
 	</div>
-	<div class="flex flex-wrap items-center gap-2">
+	<div class="flex items-center gap-2 max-sm:w-full max-sm:*:flex-1">
 		{#if projects.length > 1}
 			<NativeSelect.Root
 				aria-label="Sort projects"
@@ -104,66 +104,55 @@
 		<Button onclick={() => (showCreate = true)}><Plus />New project</Button>
 	</div>
 </div>
-<ErrorAlert message={error} onRetry={loadProjects} class="mb-5" />
+<ErrorAlert message={error} onRetry={loadProjects} class="mb-4" />
 {#if loading}
-	<p role="status" class="py-12 text-muted-foreground">Loading projects…</p>
+	<p role="status" class="text-sm text-muted-foreground">Loading projects…</p>
 {:else if error}
 	<!-- The alert above already explains the failure. -->
 {:else if projects.length === 0}
-	<div class="flex flex-col items-center border border-dashed px-6 py-16 text-center">
-		<FolderOpen class="mb-4 size-8 text-muted-foreground" />
-		<h2 class="text-xl font-medium">Your first project starts here</h2>
-		<p class="mt-2 max-w-md text-sm text-muted-foreground">
+	<div class="rounded-lg border border-dashed p-4">
+		<h2 class="text-sm font-medium">Your first project starts here</h2>
+		<p class="mt-1 text-sm text-muted-foreground">
 			Create a project, add materials or record audio, then turn your sources into study tools.
 		</p>
-		<Button class="mt-6" onclick={() => (showCreate = true)}><Plus />Create a project</Button>
+		<Button variant="soft" class="mt-4" onclick={() => (showCreate = true)}>
+			<Plus />Create a project
+		</Button>
 	</div>
 {:else}
-	<ul class="grid gap-4 sm:grid-cols-2">
+	<ul class="grid gap-3 sm:grid-cols-2">
 		{#each sorted as project (project.id)}
-			<li class="relative min-w-0 border p-6 hover:bg-muted/40">
-				<div class="flex items-start justify-between gap-3">
-					<h2 class="min-w-0 truncate text-lg font-semibold">
+			<li class="relative min-w-0 rounded-lg bg-card p-4 hover:tint-muted">
+				<div class="flex items-center gap-2">
+					<FolderOpen class="size-4 shrink-0 fill-primary text-primary" aria-hidden="true" />
+					<h2 class="min-w-0 flex-1 truncate text-sm font-medium">
 						<!-- The stretched link makes the whole card a target; the pin button sits above it. -->
-						<a
-							href={resolve('/projects/[id]', { id: project.id })}
-							class="outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
-						>
+						<a href={resolve('/projects/[id]', { id: project.id })} class="stretched-link">
 							{project.name}
 						</a>
 					</h2>
-					<div class="relative -mt-1.5 -mr-2 shrink-0">
+					<div class="relative -my-2 -mr-2 shrink-0">
 						<PinButton {pins} targetType="project" targetId={project.id} name={project.name} />
 					</div>
 				</div>
-				<p
-					class={[
-						'mt-2 line-clamp-2 text-sm text-muted-foreground',
-						!project.description && 'opacity-60'
-					]}
-				>
+				<p class="mt-2 truncate text-xs text-muted-foreground">
 					{project.description || 'No description'}
 				</p>
-				<p
-					class={[
-						'mt-1 flex items-center gap-1.5 text-sm text-muted-foreground',
-						!project.lecturers.length && 'opacity-60'
-					]}
-				>
-					<UserRound class="size-3.5 shrink-0" aria-hidden="true" />
+				<p class="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+					<UserRound class="size-3 shrink-0" aria-hidden="true" />
 					<span class="sr-only">Lecturers:</span>
 					<span class="truncate">
 						{project.lecturers.map((lecturer) => lecturer.name).join(', ') || 'No lecturers'}
 					</span>
 				</p>
-				<p class="mt-6 text-xs text-muted-foreground">Updated {dateLabel(project.updatedAt)}</p>
+				<p class="mt-1 text-xs text-muted-foreground">Updated {dateLabel(project.updatedAt)}</p>
 			</li>
 		{/each}
 	</ul>
 {/if}
 
 <Dialog.Root bind:open={showCreate}>
-	<Dialog.Content class="sm:max-w-lg">
+	<Dialog.Content>
 		<Dialog.Header>
 			<Dialog.Title>New project</Dialog.Title>
 			<Dialog.Description>
@@ -214,7 +203,7 @@
 			</Form.Field>
 			{#if createError}<p role="alert" class="text-sm text-destructive">{createError}</p>{/if}
 			<Dialog.Footer>
-				<Button variant="ghost" onclick={() => (showCreate = false)}>Cancel</Button>
+				<Button variant="secondary" onclick={() => (showCreate = false)}>Cancel</Button>
 				<Button type="submit" disabled={creating}>
 					{creating ? 'Creating…' : 'Create project'}
 				</Button>

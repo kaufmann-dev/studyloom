@@ -78,8 +78,8 @@
 	<button
 		type="button"
 		class={[
-			'flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-2 text-left text-sm hover:bg-muted/50',
-			selected && 'bg-muted font-medium'
+			'flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2',
+			selected && 'bg-muted font-semibold'
 		]}
 		aria-current={selected ? 'step' : undefined}
 		onclick={() => openPart(index)}
@@ -105,7 +105,7 @@
 	{const allChecked = $derived(session.checkedCount(questions, attempt) === questions.length)}
 	{const older = $derived(session.attemptsOf(sheet).filter((item) => item.id !== attempt?.id))}
 	{#if session.sheets.length > 1}
-		<div class="mb-6 space-y-4">
+		<div class="mb-6 space-y-3">
 			<p class="text-sm">
 				<span class="font-semibold">
 					Overall: {percent(session.standing.score)}
@@ -118,7 +118,7 @@
 				</span>
 			</p>
 			<nav aria-label="Quiz parts">
-				<ol class="max-h-96 divide-y overflow-y-auto border">
+				<ol class="max-h-96 space-y-0.5 overflow-y-auto rounded-lg bg-card p-2">
 					{#each session.quiz.chapters as chapter, c (chapter.id)}
 						{const entries = $derived(
 							session.sheets
@@ -140,7 +140,7 @@
 					{/each}
 				</ol>
 			</nav>
-			<h2 class="text-lg font-medium">{sheet.heading}</h2>
+			<h2 class="pt-4 text-base font-semibold">{sheet.heading}</h2>
 		</div>
 	{/if}
 
@@ -150,18 +150,18 @@
 				<p class="text-muted-foreground">
 					Reviewing the attempt of {dateLabel(attempt.createdAt)}.
 				</p>
-				<Button variant="outline" size="sm" onclick={() => session.viewAttempt(sheet, undefined)}>
+				<Button variant="secondary" size="sm" onclick={() => session.viewAttempt(sheet, undefined)}>
 					<ArrowLeft />Back to current attempt
 				</Button>
 			{:else}
 				<details>
-					<summary class="cursor-pointer text-muted-foreground underline underline-offset-4">
+					<summary class="cursor-pointer text-muted-foreground hover:text-foreground">
 						Previous attempts ({older.length})
 					</summary>
 					<div class="mt-3 flex flex-wrap gap-2">
 						{#each older as item (item.id)}
 							<Button
-								variant="outline"
+								variant="secondary"
 								size="sm"
 								onclick={() => session.viewAttempt(sheet, item.id)}
 							>
@@ -177,7 +177,7 @@
 	{/if}
 
 	<div class="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-		<ol class="flex flex-wrap gap-1.5" aria-label="Questions of this part">
+		<ol class="flex flex-wrap gap-2" aria-label="Questions of this part">
 			{#each questions as question, index (question.id)}
 				{const mark = $derived(session.markOf(session.answerIn(attempt, question.id)))}
 				{const label = $derived(`Question ${index + 1}, ${markLabel[mark]}`)}
@@ -185,13 +185,14 @@
 					<button
 						type="button"
 						class={[
-							'flex size-8 items-center justify-center border text-xs font-medium tabular-nums transition-colors',
-							mark === 'open' && 'text-muted-foreground hover:bg-muted',
-							mark === 'correct' && 'border-primary bg-primary text-primary-foreground',
-							(mark === 'partial' || mark === 'incorrect') && 'border-warning bg-warning/15',
-							mark === 'grading' && 'animate-pulse border-dashed',
+							'flex size-8 items-center justify-center rounded-md border border-transparent text-xs font-medium tabular-nums pointer-coarse:size-11',
+							mark === 'open' && 'bg-muted hover:bg-accent',
+							mark === 'correct' && 'bg-success-tag text-success-tag-foreground',
+							(mark === 'partial' || mark === 'incorrect') &&
+								'bg-warning-tag text-warning-tag-foreground',
+							mark === 'grading' && 'border-dashed border-muted-foreground',
 							mark === 'failed' && 'border-dashed border-warning',
-							step === question.id && 'ring-2 ring-ring ring-offset-1 ring-offset-background'
+							step === question.id && 'outline-2 outline-offset-2 outline-ring'
 						]}
 						aria-label={label}
 						title={label}
@@ -207,8 +208,8 @@
 					<button
 						type="button"
 						class={[
-							'flex h-8 items-center gap-1 border px-2 text-xs font-medium hover:bg-muted',
-							step === 'results' && 'ring-2 ring-ring ring-offset-1 ring-offset-background'
+							'flex h-8 items-center gap-1.5 rounded-md bg-muted px-2.5 text-xs font-medium hover:bg-accent pointer-coarse:h-11',
+							step === 'results' && 'outline-2 outline-offset-2 outline-ring'
 						]}
 						aria-current={step === 'results' ? 'step' : undefined}
 						onclick={() => go('results')}
@@ -225,7 +226,7 @@
 		</p>
 	</div>
 
-	<div bind:this={stage} tabindex="-1" class="scroll-mt-6 outline-none">
+	<div bind:this={stage} tabindex="-1" class="scroll-mt-6">
 		{#if step === 'results'}
 			{const marks = $derived(
 				questions.map((question) => session.markOf(session.answerIn(attempt, question.id)))
@@ -241,9 +242,7 @@
 				[count(['open', 'failed']), 'not checked']
 			] as const)}
 			<section class="space-y-5" aria-label="Results of this part">
-				<div
-					class="flex flex-wrap items-center justify-between gap-3 border-l-2 border-primary-ink bg-muted p-4"
-				>
+				<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4">
 					<div>
 						<p class="text-lg font-semibold">
 							Part score: {percent(session.scoreOf(questions, attempt))}
@@ -258,7 +257,7 @@
 					<div class="flex flex-wrap gap-2">
 						{#if current}
 							<Button
-								variant="outline"
+								variant="soft"
 								disabled={Boolean(session.busy)}
 								onclick={() => tryAgain(sheet)}
 							>
@@ -279,13 +278,13 @@
 						{session.errors[sheet.part.id].message}
 					</p>
 				{/if}
-				<ol class="divide-y border">
+				<ol class="-mx-3">
 					{#each questions as question, index (question.id)}
 						{const answer = $derived(session.answerIn(attempt, question.id))}
 						<li>
 							<button
 								type="button"
-								class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm hover:bg-muted/50"
+								class="flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm hover:bg-muted focus-visible:-outline-offset-2"
 								onclick={() => go(question.id)}
 							>
 								<QuizMark mark={marks[index]} />
@@ -316,9 +315,9 @@
 {#if session}
 	<Tabs.Root bind:value={() => session.mode, selectMode}>
 		<Tabs.List class="mb-6">
-			<Tabs.Trigger value="parts"><ListOrdered />By part</Tabs.Trigger>
-			<Tabs.Trigger value="practice"><Shuffle />Practice all</Tabs.Trigger>
-			<Tabs.Trigger value="sheet"><ListChecks />Answer sheet</Tabs.Trigger>
+			<Tabs.Trigger value="parts"><ListOrdered class="max-sm:hidden" />By part</Tabs.Trigger>
+			<Tabs.Trigger value="practice"><Shuffle class="max-sm:hidden" />Practice all</Tabs.Trigger>
+			<Tabs.Trigger value="sheet"><ListChecks class="max-sm:hidden" />Answer sheet</Tabs.Trigger>
 		</Tabs.List>
 		<!-- Only the open view is drawn: each acts on what is on screen. -->
 		<Tabs.Content value="parts">

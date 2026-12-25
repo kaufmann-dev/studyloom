@@ -221,7 +221,7 @@
 				<NativeSelect.Option value={conversation.id}>{conversation.title}</NativeSelect.Option>
 			{/each}
 		</NativeSelect.Root>
-		<Button variant="outline" disabled={sending} onclick={() => open('')}>
+		<Button variant="soft" disabled={sending} onclick={() => open('')}>
 			<Plus /><span class="hidden sm:inline">New</span><span class="sr-only sm:hidden">
 				New conversation
 			</span>
@@ -246,10 +246,10 @@
 		{/if}
 	</div>
 	{#if loading}<p role="status" class="text-sm text-muted-foreground">Loading conversation…</p>{/if}
-	<div class="min-h-48 space-y-6" aria-label="Conversation messages">
+	<div class="space-y-6" aria-label="Conversation messages">
 		{#each messages as message (message.id)}
-			<article class={message.role === 'user' ? 'ml-8 bg-muted p-4' : 'pr-4'}>
-				<h3 class="mb-2 text-xs font-semibold text-muted-foreground">
+			<article class={message.role === 'user' ? 'ml-8 rounded-lg bg-card p-4' : 'pr-4'}>
+				<h3 class="mb-1 text-xs font-semibold text-muted-foreground">
 					{message.role === 'user' ? 'You' : 'Studyloom'}
 				</h3>
 				{#if message.role === 'user'}
@@ -264,9 +264,9 @@
 			</article>
 		{:else}
 			{#if !loading}
-				<div class="py-10">
-					<h2 class="text-xl font-medium">Ask your sources</h2>
-					<p class="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+				<div class="rounded-lg border border-dashed p-4">
+					<h2 class="text-sm font-medium">Ask your sources</h2>
+					<p class="mt-1 text-sm text-muted-foreground">
 						Explore an idea, compare concepts, or ask for an explanation. Responses draw on the
 						sources you select and link back to the evidence.
 					</p>
@@ -277,7 +277,7 @@
 	{#if sending}
 		<div role="status" class="flex items-center gap-3 text-sm text-muted-foreground">
 			<Spinner class="size-4" role="presentation" />Working with your sources…
-			{#if activeJob}<Button variant="ghost" size="sm" onclick={cancel}>Cancel</Button>{/if}
+			{#if activeJob}<Button variant="secondary" size="sm" onclick={cancel}>Cancel</Button>{/if}
 		</div>
 	{/if}
 	{#if limit}
@@ -286,7 +286,7 @@
 		<p role="alert" class="text-sm text-destructive">{error}</p>
 	{/if}
 	{#if notice}<p role="status" class="text-xs text-muted-foreground">{notice}</p>{/if}
-	<form onsubmit={send} class="space-y-4 border-t pt-5" novalidate>
+	<form onsubmit={send} class="space-y-4 rounded-xl bg-card p-6" novalidate>
 		<Form.Field form={editor} name="message">
 			<Form.Control>
 				{#snippet children({ props })}

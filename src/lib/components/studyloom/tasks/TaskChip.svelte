@@ -11,7 +11,7 @@
 <button
 	type="button"
 	class={[
-		'relative flex w-full min-w-0 items-center gap-1 border px-1.5 py-0.5 text-left text-xs outline-none hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring',
+		'relative flex h-6 w-full min-w-0 items-center gap-1 rounded-sm px-1.5 text-left text-xs font-medium',
 		tone.chip
 	]}
 	title={taskSchedule(task, now)}

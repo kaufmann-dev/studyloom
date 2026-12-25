@@ -31,7 +31,7 @@
 
 <svelte:window {onkeydown} />
 
-<section class="space-y-5 border p-5" aria-live="polite">
+<section class="space-y-4 rounded-xl bg-card p-6" aria-live="polite">
 	<div class="flex flex-wrap items-baseline justify-between gap-2">
 		<div class="min-w-0">
 			{#if tutor.part}<p class="text-xs text-muted-foreground">{tutor.part}</p>{/if}
@@ -43,7 +43,7 @@
 			<Headphones class="inline size-3.5" /> Headphones recommended
 		</p>
 	</div>
-	<p class="text-lg font-medium" role="status">
+	<p class="text-lg font-semibold" role="status">
 		{#if tutor.phase === 'listening'}<Mic class="mr-1 inline size-5" />{/if}{PHASES[tutor.phase]}
 		{#if tutor.verdict && tutor.phase === 'feedback'}
 			<span class="ml-2 text-sm font-normal text-muted-foreground">
@@ -54,14 +54,11 @@
 	{#if tutor.sentences.length}
 		<!-- The sentence being spoken is highlighted. Svelte drops whitespace at a block's edges;
 			the space before each later sentence lets lines wrap between sentences. -->
-		<p class="leading-7">
+		<p class="text-base leading-7">
 			{#each tutor.sentences as sentence, s (sentence.id)}
 				{s ? ' ' : ''}<span
 					aria-current={tutor.spoken === s ? 'true' : undefined}
-					class={[
-						'box-decoration-clone transition-colors',
-						tutor.spoken === s && 'bg-tutor/15 dark:bg-tutor/25'
-					]}
+					class={['rounded-xs box-decoration-clone', tutor.spoken === s && 'bg-primary-soft']}
 				>
 					{sentence.text}
 				</span>
@@ -69,7 +66,7 @@
 		</p>
 	{/if}
 	{#if tutor.partial && (tutor.phase === 'listening' || tutor.phase === 'thinking')}
-		<p class="border-l-2 pl-3 text-sm text-muted-foreground">
+		<p class="rounded-md bg-muted p-3 text-sm">
 			<span class="sr-only">Your answer so far: </span>{tutor.partial}
 		</p>
 	{/if}
@@ -88,7 +85,7 @@
 			>
 				{#if tutor.speaking}<SkipForward />{:else}<Mic />{/if}{label}
 			</Button>
-			<Button variant="outline" size="lg" onclick={() => tutor.end()}>
+			<Button variant="secondary" size="lg" onclick={() => tutor.end()}>
 				<Square />End session
 			</Button>
 		{:else if tutor.phase === 'stopped'}

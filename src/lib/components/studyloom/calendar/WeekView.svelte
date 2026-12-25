@@ -77,13 +77,13 @@
 	};
 </script>
 
-<div class="border">
-	<div class="grid border-b" style:grid-template-columns={columns}>
+<div class="border border-border-soft">
+	<div class="grid border-b border-border-soft" style:grid-template-columns={columns}>
 		<div></div>
 		{#each days as date (date)}
 			<button
 				type="button"
-				class="border-l px-2 py-2 text-left text-xs outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+				class="border-l border-border-soft px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:-outline-offset-2"
 				aria-label={`Open ${dayLabel(date, now)}`}
 				aria-current={date === today ? 'date' : undefined}
 				onclick={() => onOpenDay(date)}
@@ -93,8 +93,8 @@
 				</span>
 				<span
 					class={[
-						'ml-1 inline-flex size-6 items-center justify-center font-medium',
-						date === today && 'bg-foreground text-background'
+						'ml-1 inline-flex size-6 items-center justify-center rounded-full font-semibold tabular-nums',
+						date === today && 'bg-primary text-primary-foreground'
 					]}
 				>
 					{Number(date.slice(8))}
@@ -102,10 +102,10 @@
 			</button>
 		{/each}
 	</div>
-	<div class="grid border-b" style:grid-template-columns={columns}>
-		<div class="px-1 py-1.5 text-right text-[0.65rem] text-muted-foreground">All day</div>
+	<div class="grid border-b border-border-soft" style:grid-template-columns={columns}>
+		<div class="px-1 py-1.5 text-right text-xs text-muted-foreground">All day</div>
 		{#each plan as day (day.date)}
-			<div class="min-h-8 min-w-0 space-y-0.5 border-l p-1">
+			<div class="min-h-8 min-w-0 space-y-0.5 border-l border-border-soft p-1">
 				{#each day.untimed as task (task.id)}
 					<TaskChip {task} {now} onSelect={onTask} />
 				{/each}
@@ -115,7 +115,7 @@
 			</div>
 		{/each}
 	</div>
-	<div class="max-h-[65vh] overflow-y-auto" {@attach scrollToMorning}>
+	<div class="max-h-[65dvh] overflow-y-auto" {@attach scrollToMorning}>
 		<div
 			class="relative grid"
 			style:grid-template-columns={columns}
@@ -124,7 +124,7 @@
 			<div class="relative" aria-hidden="true">
 				{#each hours.slice(1) as hour (hour)}
 					<span
-						class="absolute right-1 -translate-y-1/2 text-[0.65rem] text-muted-foreground"
+						class="absolute right-1 -translate-y-1/2 text-xs text-muted-foreground tabular-nums"
 						style:top={offset(hour * 60)}
 					>
 						{timeOf(hour * 60)}
@@ -132,11 +132,11 @@
 				{/each}
 			</div>
 			{#each plan as day (day.date)}
-				<div class="relative min-w-0 border-l">
+				<div class="relative min-w-0 border-l border-border-soft">
 					{#each hours as hour (hour)}
 						<button
 							type="button"
-							class="block w-full border-b border-border/60 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+							class="block w-full border-b border-border-soft hover:bg-muted focus-visible:-outline-offset-2"
 							style:height={`${HOUR_PX}px`}
 							aria-label={`Add event on ${dayLabel(day.date, now)} at ${timeOf(hour * 60)}`}
 							onclick={() => onSlot(day.date, timeOf(hour * 60))}
@@ -146,12 +146,7 @@
 						{const moodle = $derived(block.occurrence.source === 'moodle')}
 						<button
 							type="button"
-							class={[
-								'absolute flex flex-col items-stretch justify-start overflow-hidden border px-1.5 py-0.5 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring',
-								moodle
-									? 'border-primary-ink/50 bg-background text-foreground hover:bg-muted'
-									: 'border-background bg-primary text-primary-foreground hover:bg-primary-strong'
-							]}
+							class="absolute flex flex-col items-stretch justify-start overflow-hidden rounded-sm border border-background bg-background tint-primary-soft bg-clip-padding px-1.5 py-0.5 text-left text-xs text-primary-soft-foreground hover:tint-primary-soft-strong"
 							style:top={offset(block.start)}
 							style:height={offset(block.end - block.start)}
 							style:left={`${(block.column / block.columns) * 100}%`}
@@ -163,7 +158,7 @@
 								{#if moodle}<GraduationCap class="size-3 shrink-0" />{/if}
 								<span class="truncate">{block.occurrence.title}</span>
 							</span>
-							<span class="block truncate opacity-90">
+							<span class="block truncate">
 								{timeRange(block.occurrence, day.date)}{block.occurrence.location
 									? ` · ${block.occurrence.location}`
 									: ''}
@@ -175,7 +170,7 @@
 						<button
 							type="button"
 							class={[
-								'absolute inset-x-0 z-10 flex -translate-y-px items-start border-t-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring',
+								'absolute inset-x-0 z-10 flex -translate-y-px items-start border-t-2 text-left',
 								tone.line
 							]}
 							style:top={offset(minutesOf(task.dueTime!))}
@@ -183,7 +178,12 @@
 							aria-label={`Task: ${task.title}, ${task.opensDate || task.moodleFeedbackOpening ? taskSchedule(task, now) : dueLabel(task, now)}`}
 							onclick={() => onTask(task)}
 						>
-							<span class={['ml-auto max-w-full truncate border px-1 text-[0.65rem]', tone.chip]}>
+							<span
+								class={[
+									'ml-auto max-w-full truncate rounded-b-sm px-1 text-xs font-medium',
+									tone.chip
+								]}
+							>
 								{task.moodleFeedbackOpening ? 'Opens ' : ''}{task.dueTime}
 								{task.title}
 							</span>
@@ -191,11 +191,11 @@
 					{/each}
 					{#if day.date === today}
 						<div
-							class="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-foreground"
+							class="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-primary"
 							style:top={offset(minutesOf(localTime(now)))}
 							aria-hidden="true"
 						>
-							<span class="absolute -top-1 -left-1 size-2 rounded-full bg-foreground"></span>
+							<span class="absolute -top-1 -left-1 size-2 rounded-full bg-primary"></span>
 						</div>
 					{/if}
 				</div>
