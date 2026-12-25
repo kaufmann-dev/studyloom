@@ -48,8 +48,10 @@ export function createPoller(task: (interaction: boolean) => Promise<boolean>, d
 	async function run(interaction = false) {
 		clearTimeout(timer);
 		const again = await task(interaction);
+		if (!again || stopped) return;
+		// Runs can overlap; one that ends without going on must leave the timer of another alone.
 		clearTimeout(timer);
-		if (again && !stopped) timer = setTimeout(run, delay);
+		timer = setTimeout(run, delay);
 	}
 	return {
 		run,
