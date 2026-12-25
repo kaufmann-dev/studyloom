@@ -586,7 +586,6 @@ async function saveIngestion(
 	await Promise.allSettled(replaced.map((asset) => rm(asset.path, { force: true })));
 }
 
-/** The coverage a generation job was queued with. */
 function questionStylesOf(job: Job) {
 	const styles = z.array(z.enum(QUESTION_STYLE_NAMES)).min(1).safeParse(job.payload.questionStyles);
 	if (!styles.success) throw new Error('Choose at least one kind of question.');
@@ -605,6 +604,7 @@ function sourceUseOf(job: Job) {
 		...(asksSourceExercises(questionSource) && exerciseSets.length > 0 && { exerciseSets })
 	};
 }
+/** The coverage a generation job was queued with. */
 export function coverageOf(job: Job): Coverage {
 	const coverage = String(job.payload.coverage);
 	if (!(coverage in COVERAGES)) throw new Error('Choose a coverage.');

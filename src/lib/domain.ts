@@ -684,7 +684,6 @@ export const lessonQuestionDraftSchema = questionDraftSchema.extend({
 export const lessonQuestionSchema = lessonQuestionDraftSchema.superRefine((q, ctx) => {
 	for (const message of questionProblems(q)) ctx.addIssue({ code: 'custom', message });
 });
-export type LessonQuestion = z.infer<typeof lessonQuestionSchema>;
 export const lessonSectionSchema = z.object({
 	id: z.string().min(1).max(40),
 	title: z.string().min(1).max(200),

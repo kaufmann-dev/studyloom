@@ -72,7 +72,6 @@ export const outlineSchema = z.object({
 });
 export type Outline = z.infer<typeof outlineSchema>;
 export type OutlineChapter = Outline['chapters'][number];
-export type OutlinePart = OutlineChapter['parts'][number];
 
 /** Every section of an outline, in order. */
 export const outlineSections = (outline: Outline) =>
