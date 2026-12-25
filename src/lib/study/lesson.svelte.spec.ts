@@ -276,6 +276,22 @@ describe('Lesson session', () => {
 		}
 	});
 
+	it('shows the grade of an answer that was still being graded when the lesson was opened', async () => {
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementation(async () =>
+				Response.json({ answers: [answered('q1', 'correct', 'Well argued.')] })
+			);
+		const grading = { ...answered('q1', 'incorrect'), status: 'grading' as const };
+		const session = new LessonSession('lesson-10', lesson, [grading], null);
+		try {
+			await vi.waitFor(() => expect(session.answerOf('q1')?.status).toBe('graded'));
+			expect(session.answerOf('q1')?.feedback).toBe('Well argued.');
+		} finally {
+			session.destroy();
+			fetchMock.mockRestore();
+		}
+	});
 	it('says nothing about a closed answer without mistakes, but comments on written ones', () => {
 		const right = new LessonSession('lesson-5', lesson, [answered('q1', 'correct')]);
 		right.goToStep(2);

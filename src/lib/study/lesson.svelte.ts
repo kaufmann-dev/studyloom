@@ -10,7 +10,7 @@ import {
 	type ProviderLimitInfo,
 	type Question
 } from '../domain';
-import { waitForJob } from '../polling';
+import { createPoller, waitForJob } from '../polling';
 import { unitAt } from '../read-along';
 import { api, errorText, limitOf } from '../ui';
 
@@ -105,6 +105,20 @@ export class LessonSession {
 	readonly #sections: LessonSection[][];
 	readonly #lifetime = new AbortController();
 	readonly #storageKey: string;
+	/**
+	 * Follows written answers still being graded that no `submit` waits for: the lesson was opened
+	 * again meanwhile, or the connection was lost.
+	 */
+	readonly #grading = createPoller(async () => {
+		const waiting = Object.values(this.answers).filter(({ status }) => status === 'grading');
+		if (!waiting.length) return false;
+		const latest = await this.#fetchAnswers().catch(() => []);
+		// Only what is still waited for: the learner may have opened a question again meanwhile.
+		for (const answer of latest)
+			if (this.answers[answer.questionId]?.status === 'grading')
+				this.answers = { ...this.answers, [answer.questionId]: answer };
+		return Object.values(this.answers).some(({ status }) => status === 'grading');
+	});
 
 	constructor(
 		outputId: string,
@@ -138,6 +152,7 @@ export class LessonSession {
 		this.seen = remembered.seen;
 		this.position = remembered.position ?? this.#firstOpen();
 		this.#arrive();
+		void this.#grading.run();
 	}
 
 	get finished() {
@@ -298,10 +313,14 @@ export class LessonSession {
 			if (!this.gradingLimit) this.error = errorText(cause);
 		} finally {
 			this.busy = '';
+			void this.#grading.run();
 		}
 	}
+	async #fetchAnswers() {
+		return (await api<{ answers: Answer[] }>(`/api/outputs/${this.outputId}`)).answers;
+	}
 	async #reload() {
-		const { answers } = await api<{ answers: Answer[] }>(`/api/outputs/${this.outputId}`);
+		const answers = await this.#fetchAnswers();
 		this.answers = Object.fromEntries(answers.map((answer) => [answer.questionId, answer]));
 	}
 	/** Opens a question again; the earlier answer stays what was entered until it is replaced. */
@@ -500,6 +519,7 @@ export class LessonSession {
 	}
 	destroy() {
 		this.#lifetime.abort();
+		this.#grading.stop();
 		this.stop();
 	}
 }
