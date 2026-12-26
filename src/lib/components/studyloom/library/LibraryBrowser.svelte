@@ -181,7 +181,7 @@
 			<h1 class="text-xl font-semibold break-words">{entry?.name ?? 'Library'}</h1>
 			<p class="mt-1 text-sm text-muted-foreground">{subtitle}</p>
 		</div>
-		<div class={['flex items-center gap-2', isFolder && 'max-sm:w-full']}>
+		<div class={['flex flex-wrap items-center gap-2', isFolder && 'max-sm:w-full']}>
 			{#if entry}
 				<PinButton {pins} targetType="library" targetId={entry.id} name={entry.name} />
 

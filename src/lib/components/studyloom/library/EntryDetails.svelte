@@ -65,7 +65,7 @@
 			{#if entry.email}
 				<div class="flex items-center gap-2">
 					<dt><Mail class="size-4 text-muted-foreground" /><span class="sr-only">Email</span></dt>
-					<dd>
+					<dd class="min-w-0">
 						<a href={`mailto:${entry.email}`} class="text-primary-ink underline underline-offset-4">
 							{entry.email}
 						</a>

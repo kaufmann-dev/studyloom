@@ -84,7 +84,7 @@
 			hidden={!sheet.part.questions.some((question) => hits.has(question.id))}
 		>
 			<h2 class="text-base font-semibold">{sheet.heading}</h2>
-			<ol class="grid gap-10">
+			<ol class="grid grid-cols-1 gap-10">
 				{#each sheet.part.questions as question, index (question.id)}
 					<li class="space-y-3" hidden={!hits.has(question.id)}>
 						<QuestionCard

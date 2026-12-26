@@ -120,7 +120,7 @@
 		</Button>
 	</div>
 {:else}
-	<ul class="grid gap-3 sm:grid-cols-2">
+	<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 		{#each sorted as project (project.id)}
 			<li class="relative min-w-0 rounded-lg bg-card p-4 hover:tint-muted">
 				<div class="flex items-center gap-2">

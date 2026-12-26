@@ -78,7 +78,7 @@
 <h1 class="text-xl font-semibold">Hello, {firstName}</h1>
 <ErrorAlert message={tasks.error} onRetry={() => tasks.load()} class="mt-6" />
 <ErrorAlert message={scheduleError} onRetry={loadSchedule} class="mt-6" />
-<div class="mt-6 grid items-start gap-x-3 gap-y-10 lg:grid-cols-2">
+<div class="mt-6 grid grid-cols-1 items-start gap-x-3 gap-y-10 lg:grid-cols-2">
 	<section aria-labelledby="tasks-heading" class="min-w-0">
 		<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
 			<h2 id="tasks-heading" class="text-base font-semibold">Tasks</h2>
@@ -161,7 +161,7 @@
 			</div>
 		</div>
 	{:else}
-		<ul class="grid gap-3 sm:grid-cols-2">
+		<ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 			{#each pins.items as pin (pin.id)}
 				<li
 					class="relative flex min-w-0 items-start justify-between gap-3 rounded-lg bg-card p-4 hover:tint-muted"

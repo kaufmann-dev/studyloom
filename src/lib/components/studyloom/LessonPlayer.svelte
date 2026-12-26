@@ -286,7 +286,7 @@
 	{/if}
 {/snippet}
 
-<div class="grid items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
+<div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
 	<aside class="hidden lg:block" aria-label="Lesson contents">{@render contents()}</aside>
 	<div class="min-w-0 space-y-6">
 		<Sheet.Root bind:open={contentsOpen}>

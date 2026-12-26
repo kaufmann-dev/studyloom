@@ -74,7 +74,7 @@
 />
 
 <div style:--player-height={`${playerHeight}px`}>
-	<div class="grid items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
+	<div class="grid grid-cols-1 items-start gap-10 lg:grid-cols-[280px_minmax(0,1fr)]">
 		<aside
 			data-keep-follow
 			class="sticky top-4 hidden max-h-[calc(100dvh-var(--player-height)-2rem)] overflow-y-auto overscroll-contain lg:block"

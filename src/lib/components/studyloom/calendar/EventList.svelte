@@ -32,7 +32,7 @@
 				class="block w-full rounded-lg bg-card px-4 py-2.5 text-left hover:tint-muted focus-visible:-outline-offset-2"
 				onclick={() => onSelect(occurrence)}
 			>
-				<span class="flex flex-wrap items-center gap-1.5 text-sm font-medium break-words">
+				<span class="flex flex-wrap items-center gap-1.5 text-sm font-medium wrap-anywhere">
 					{occurrence.title}
 					{#if occurrence.repeating}
 						<Repeat class="size-3.5 shrink-0 text-muted-foreground" aria-label="Repeats" />

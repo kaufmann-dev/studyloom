@@ -191,7 +191,7 @@
 		</Button>
 		<h2 class="ml-2 text-base font-semibold" aria-live="polite">{heading}</h2>
 	</div>
-	<div class="flex items-center gap-2">
+	<div class="flex flex-wrap items-center gap-2">
 		<Toggle bind:pressed={showTasks} aria-label="Show tasks">Tasks</Toggle>
 		<ToggleGroup.Root
 			type="single"

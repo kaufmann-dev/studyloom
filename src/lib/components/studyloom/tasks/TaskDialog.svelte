@@ -132,7 +132,7 @@
 					</Form.Control>
 					<Form.FieldErrors />
 				</Form.Field>
-				<div class="grid gap-4 sm:grid-cols-2">
+				<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<Form.Field form={editor} name="dueDate">
 						<Form.Control>
 							{#snippet children({ props })}

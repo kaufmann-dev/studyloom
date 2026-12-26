@@ -95,7 +95,10 @@
 					<UserRound class="size-3.5 shrink-0" aria-hidden="true" />
 					<span class="sr-only">Lecturers:</span>
 					{#each data.project.lecturers as lecturer, index (lecturer.id)}
-						<a href={resolve('/library/[id]', { id: lecturer.id })} class="hover:text-foreground">
+						<a
+							href={resolve('/library/[id]', { id: lecturer.id })}
+							class="min-w-0 hover:text-foreground"
+						>
 							{lecturer.name}
 						</a>{index < data.project.lecturers.length - 1 ? ',' : ''}
 					{/each}

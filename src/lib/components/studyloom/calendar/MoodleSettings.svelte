@@ -135,7 +135,7 @@
 			</div>
 		</form>
 	{:else}
-		<dl class="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
+		<dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
 			<dt class="text-muted-foreground">Site</dt>
 			<dd>{status.host}</dd>
 			<dt class="text-muted-foreground">Time zone</dt>

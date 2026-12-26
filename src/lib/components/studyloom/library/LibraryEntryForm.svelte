@@ -89,7 +89,7 @@
 			<Form.FieldErrors />
 		</Form.Field>
 	{:else if kind === 'contact'}
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			<Form.Field form={editor} name="phone">
 				<Form.Control>
 					{#snippet children({ props })}

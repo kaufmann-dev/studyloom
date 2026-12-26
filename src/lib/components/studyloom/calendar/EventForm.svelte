@@ -107,7 +107,7 @@
 		<Switch id="{uid}-all-day" checked={allDay} onCheckedChange={setAllDay} />
 		<Label for="{uid}-all-day">All day</Label>
 	</div>
-	<div class="grid gap-4 sm:grid-cols-2">
+	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 		<Form.Field form={editor} name="startDate">
 			<Form.Control>
 				{#snippet children({ props })}
@@ -150,7 +150,7 @@
 		{/if}
 	</div>
 	{#if series}
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			<Form.Field form={editor} name="repeat">
 				<Form.Control>
 					{#snippet children({ props })}

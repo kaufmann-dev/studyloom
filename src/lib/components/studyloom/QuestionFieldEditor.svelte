@@ -63,7 +63,7 @@
 				/>
 			{/if}
 		</div>
-		<div class={['grid min-w-0 flex-1 gap-2', noted && 'sm:grid-cols-2']}>
+		<div class={['grid min-w-0 flex-1 grid-cols-1 gap-2', noted && 'sm:grid-cols-2']}>
 			<Form.Field form={editor} name={path(`options[${at}].text`)}>
 				<Form.Control>
 					{#snippet children({ props })}
@@ -240,7 +240,7 @@
 		{@render note('Why this is the answer')}
 	{:else if field.type === 'number'}
 		{const number = $derived(field)}
-		<div class="grid gap-3 sm:grid-cols-3">
+		<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
 			<Form.Field form={editor} name={path('correct')}>
 				<Form.Control>
 					{#snippet children({ props })}

@@ -33,6 +33,10 @@
 }
 
 @layer base {
+	/* Long words and web addresses wrap instead of making the page wider than the screen. */
+	body {
+		overflow-wrap: break-word;
+	}
 	/* A link that covers its whole row or card: the focus shows on that edge, not around the text. */
 	.stretched-link::after {
 		content: '';

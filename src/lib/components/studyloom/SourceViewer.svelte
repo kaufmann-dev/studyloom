@@ -368,7 +368,7 @@
 		</Tabs.Content>
 		<Tabs.Content value="extracted">{@render extracted(details)}</Tabs.Content>
 		<Tabs.Content value="figures">
-			<div class="grid gap-3 sm:grid-cols-2">
+			<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 				{#each figures as figure (figure.id)}
 					<figure class="space-y-2">
 						<img

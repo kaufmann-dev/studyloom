@@ -485,7 +485,7 @@
 	{/if}
 	{#if spoken}
 		<ErrorAlert message={catalogError} onRetry={loadCatalog} />
-		<div class="grid gap-4 sm:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 			{#if kind === 'audio'}
 				<Form.Field form={editor} name="audioStyle" class="sm:col-span-2">
 					<Form.Control>
