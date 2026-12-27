@@ -46,6 +46,7 @@
   --color-overlay: var(--overlay);
   --color-border: var(--border);
   --color-border-soft: var(--border-soft);
+  --color-border-soft-strong: var(--border-soft-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
@@ -73,6 +74,41 @@
   --radius-2xl: var(--radius-dialog);
   --radius-3xl: var(--radius-dialog);
   --radius-4xl: var(--radius-dialog);
+}
+
+/* For a <table> whose rows are filled when hovered. The lines belong to the cells above them, and not to
+   both rows, because browsers paint the fill under only one of two shared lines. So the line above a
+   filled row, which the fill does not reach, gets the color that the others have on it. Rows of a single
+   wide cell, such as details or a form, are not filled. */
+@utility data-table {
+  border-collapse: separate;
+  border-spacing: 0;
+
+  & > * > tr > * {
+    border-color: var(--border-soft);
+    border-bottom: 1px solid var(--border-soft);
+  }
+  & > :last-child > tr:last-child > * {
+    border-bottom-width: 0;
+  }
+
+  & > tbody > tr:has([aria-expanded="true"]) {
+    background-color: var(--muted);
+  }
+  & > tbody > tr:has(+ tr [aria-expanded="true"]) > * {
+    border-bottom-color: var(--border-soft-strong);
+  }
+
+  /* :nth-child(2) leaves out the rows of a single cell. */
+  @media (hover: hover) {
+    & > tbody > tr:not([data-state="selected"]):hover:has(> :nth-child(2)) {
+      background-color: var(--muted);
+    }
+    & > tbody > tr:has(+ tr:not([data-state="selected"]):hover > :nth-child(2)) > *,
+    & > thead:has(+ tbody > tr:first-child:not([data-state="selected"]):hover > :nth-child(2)) > tr:last-child > * {
+      border-bottom-color: var(--border-soft-strong);
+    }
+  }
 }
 
 @layer base {

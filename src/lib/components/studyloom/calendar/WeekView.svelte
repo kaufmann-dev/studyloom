@@ -82,7 +82,7 @@
 		{#each days as date (date)}
 			<button
 				type="button"
-				class="border-l border-border-soft px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:-outline-offset-2"
+				class="border-l border-border-soft bg-clip-padding px-2 py-1.5 text-left text-xs hover:bg-muted focus-visible:-outline-offset-2"
 				aria-label={`Open ${dayLabel(date, now)}`}
 				aria-current={date === today ? 'date' : undefined}
 				onclick={() => onOpenDay(date)}
@@ -135,7 +135,7 @@
 					{#each hours as hour (hour)}
 						<button
 							type="button"
-							class="block w-full border-b border-border-soft hover:bg-muted focus-visible:-outline-offset-2"
+							class="block w-full border-b border-border-soft bg-clip-padding hover:bg-muted focus-visible:-outline-offset-2"
 							style:height={`${HOUR_PX}px`}
 							aria-label={`Add event on ${dayLabel(day.date, now)} at ${timeOf(hour * 60)}`}
 							onclick={() => onSlot(day.date, timeOf(hour * 60))}

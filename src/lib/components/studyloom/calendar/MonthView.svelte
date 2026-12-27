@@ -59,7 +59,7 @@
 				{const count = $derived(day.tasks.length + day.events.length)}
 				<div
 					class={[
-						'relative min-h-16 min-w-0 border-r border-b border-border-soft p-1 hover:bg-muted md:min-h-28',
+						'relative min-h-16 min-w-0 border-r border-b border-border-soft bg-clip-padding p-1 hover:bg-muted md:min-h-28',
 						date.slice(0, 7) !== anchor.slice(0, 7) && 'text-muted-foreground'
 					]}
 				>
