@@ -9,7 +9,7 @@ describe('Polling', () => {
 		const runs: ((again: boolean) => void)[] = [];
 		const poller = createPoller(() => new Promise<boolean>((resolve) => runs.push(resolve)), 100);
 		const slow = poller.run();
-		const newer = poller.run(true);
+		const newer = poller.run();
 		runs[1](true);
 		await newer;
 		runs[0](false);

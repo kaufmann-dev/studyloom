@@ -184,7 +184,7 @@ Avoid these legacy Svelte features in new or refactored code:
 
 ## Backend and Services
 
-- **Authentication**: Use `src/lib/server/auth.ts` and `openid-client`. Pocket ID's access policy is the sole admission control. Use S256 PKCE, `client_secret_post`, opaque hashed server sessions, 24-hour idle and seven-day absolute expiry, and RP-Initiated Logout. Never introduce local passwords, refresh-token sessions, identity allowlists or a development auth bypass. Passive polling and recording traffic must not extend idle time.
+- **Authentication**: Use `src/lib/server/auth.ts` and `openid-client`. Pocket ID's access policy is the sole admission control. Use S256 PKCE, `client_secret_post`, opaque hashed server sessions, a fixed end 30 days after sign-in, and RP-Initiated Logout. Never introduce local passwords, refresh-token sessions, identity allowlists or a development auth bypass.
 - **Forms**: Always use Superforms with Zod. Follow the chain: `zod schema -> superforms -> formsnap -> shadcn-svelte form components`. Use `Form.Field`, `Form.Control`, and shadcn error components rather than ad hoc markup.
 - **Form schemas**: Never transform text, for example with `.trim()`, in a schema that a Superforms client validator uses. The result is written back on every keystroke, so a space between words cannot be typed. Use `nonBlank` from `src/lib/domain.ts` and trim on the server.
 - **Failures**: When a provider, command or Claude run fails, include its own message (bounded, without secrets or private paths) in the error or job. A generic guess such as "check the API key" has repeatedly hidden the real cause.

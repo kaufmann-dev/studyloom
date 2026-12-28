@@ -64,10 +64,10 @@
 		return quiz ? quizMarkdown(title, quiz) : content;
 	});
 
-	const poller = createPoller(async (interaction) => {
+	const poller = createPoller(async () => {
 		error = '';
 		try {
-			data = await api<OutputData>(`/api/outputs/${outputId}`, { interaction });
+			data = await api<OutputData>(`/api/outputs/${outputId}`);
 			return data.attempts.some((attempt) =>
 				attempt.answers.some((answer) => answer.status === 'grading')
 			);
@@ -77,7 +77,7 @@
 		}
 	});
 	async function renamed() {
-		await Promise.all([poller.run(true), onChanged()]);
+		await Promise.all([poller.run(), onChanged()]);
 	}
 	async function remove(title: string) {
 		await api(`/api/outputs/${outputId}`, { method: 'DELETE' });
@@ -86,12 +86,12 @@
 		await onDeleted();
 	}
 	onMount(() => {
-		void poller.run(true);
+		void poller.run();
 		return poller.stop;
 	});
 </script>
 
-<ErrorAlert message={error} onRetry={() => poller.run(true)} />
+<ErrorAlert message={error} onRetry={() => poller.run()} />
 {#if !data}
 	{#if !error}<p role="status" class="text-sm text-muted-foreground">Loading study tool…</p>{/if}
 {:else}

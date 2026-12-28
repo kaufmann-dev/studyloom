@@ -49,7 +49,6 @@ export const sessions = pgTable(
 		name: text('name').notNull(),
 		idToken: text('id_token').notNull(),
 		createdAt: time('created_at'),
-		lastActiveAt: time('last_active_at'),
 		expiresAt: time('expires_at')
 	},
 	(t) => [index('sessions_expiry_idx').on(t.expiresAt)]

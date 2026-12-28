@@ -7,10 +7,7 @@ import { origin } from '#lib/server/config.js';
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
 	if (building) return resolve(event);
-	const active =
-		event.request.headers.get('x-studyloom-interaction') === '1' ||
-		event.request.headers.get('sec-fetch-dest') === 'document';
-	event.locals.session = await readSession(event.cookies.get(SESSION_COOKIE), active);
+	event.locals.session = await readSession(event.cookies.get(SESSION_COOKIE));
 	if (
 		!['GET', 'HEAD', 'OPTIONS'].includes(event.request.method) &&
 		event.request.headers.get('origin') !== origin()

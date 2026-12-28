@@ -104,9 +104,7 @@
 
 	onMount(async () => {
 		try {
-			folders = (
-				await api<{ folders: LibraryFolder[] }>('/api/library/folders', { interaction: true })
-			).folders;
+			folders = (await api<{ folders: LibraryFolder[] }>('/api/library/folders')).folders;
 			// Reveal where the entry lives now, so the tree opens in a familiar place.
 			for (let id = entry.parentId; id; id = byId.get(id)?.parentId ?? null) expanded.add(id);
 		} catch (cause) {

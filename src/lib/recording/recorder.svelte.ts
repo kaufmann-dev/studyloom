@@ -335,7 +335,7 @@ export class BrowserRecorder {
 	private async rotate() {
 		if (this.state !== 'recording') return;
 		await this.pause();
-		await this.resume(false);
+		await this.resume();
 	}
 
 	private async flush() {
@@ -421,7 +421,7 @@ export class BrowserRecorder {
 			'The audio source stopped. Save this recording, then start another to capture a new source.';
 	}
 
-	private async recoverAudio(finalize: boolean, userInteraction: boolean) {
+	private async recoverAudio(finalize: boolean) {
 		if (!this.recording) return;
 		await this.writing;
 		while (this.unsavedChunks.length) {
@@ -435,8 +435,7 @@ export class BrowserRecorder {
 			await api(`/api/recordings/${this.recording.id}/chunks/${chunk.sequence}`, {
 				method: 'PUT',
 				headers: { 'x-start-sample': String(chunk.startSample) },
-				body: new Blob([chunk.pcm]),
-				interaction: false
+				body: new Blob([chunk.pcm])
 			});
 			await acknowledgeChunk(this.recording.id, chunk.sequence);
 			this.pending = Math.max(0, this.pending - 1);
@@ -444,8 +443,7 @@ export class BrowserRecorder {
 		const { jobId } = await api<{ jobId?: string }>(
 			`/api/recordings/${this.recording.id}/recover`,
 			{
-				body: { finalize },
-				interaction: userInteraction
+				body: { finalize }
 			}
 		);
 		if (!finalize) {
@@ -461,7 +459,7 @@ export class BrowserRecorder {
 		}
 	}
 
-	async resume(userInteraction = true) {
+	async resume() {
 		if (!['paused', 'interrupted'].includes(this.state)) return;
 		this.error = '';
 		if (
@@ -483,7 +481,7 @@ export class BrowserRecorder {
 		this.state = 'starting';
 		this.message = 'Reconnecting…';
 		try {
-			if (interrupted) await this.recoverAudio(false, userInteraction);
+			if (interrupted) await this.recoverAudio(false);
 			await this.openStream();
 			await this.context?.resume();
 			this.beginCapture();
@@ -507,7 +505,7 @@ export class BrowserRecorder {
 				await this.endStream('stop');
 			} else {
 				this.closeSocket();
-				await this.recoverAudio(true, true);
+				await this.recoverAudio(true);
 			}
 			const id = this.recording.id;
 			await removeRecording(id);

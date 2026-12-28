@@ -95,7 +95,7 @@
 			if (current()) error = errorText(cause);
 		}
 	}
-	async function open(id: string, interaction = true) {
+	async function open(id: string) {
 		const version = ++openVersion;
 		conversationId = id;
 		messages = [];
@@ -110,8 +110,7 @@
 		loading = true;
 		try {
 			const data = await api<{ conversation: Conversation; messages: Message[] }>(
-				`/api/conversations/${id}`,
-				{ interaction }
+				`/api/conversations/${id}`
 			);
 			if (version !== openVersion) return;
 			messages = data.messages;
@@ -133,7 +132,7 @@
 			sending = false;
 			activeJob = '';
 			if (job.status === 'cancelled') notice = 'Response cancelled.';
-			if (conversationId === jobConversationId) await open(jobConversationId, false);
+			if (conversationId === jobConversationId) await open(jobConversationId);
 			if (job.status === 'failed') {
 				limit = job.limit ?? null;
 				if (!limit)
@@ -175,7 +174,7 @@
 			loaded = { id: result.conversationId, messages: [] };
 			activeJob = result.jobId;
 			$form.message = '';
-			await open(result.conversationId, false);
+			await open(result.conversationId);
 			void awaitAnswer(result.jobId, result.conversationId);
 			await onChanged();
 		} catch (cause) {

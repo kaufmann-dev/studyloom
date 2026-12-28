@@ -66,10 +66,7 @@
 		error = '';
 		try {
 			const path = entryId ? `/api/library/${entryId}` : '/api/library';
-			[listing] = await Promise.all([
-				api<LibraryListing>(path, { interaction: true }),
-				pins.load()
-			]);
+			[listing] = await Promise.all([api<LibraryListing>(path), pins.load()]);
 		} catch (cause) {
 			error = errorText(cause);
 		}

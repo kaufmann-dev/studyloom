@@ -1,0 +1,1 @@
+ALTER TABLE "sessions" DROP COLUMN "last_active_at";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { safeReturnTo, sessionAlive, hashToken } from './auth';
+import { safeReturnTo } from './auth';
 import { claudeEnvironment } from './claude';
 import { scopedFile } from './storage';
 import { readArtifact } from './jobs';
@@ -50,22 +50,6 @@ describe('authentication boundaries', () => {
 			'/\nevil.test'
 		])
 			expect(safeReturnTo(path)).toBe('/');
-	});
-	it('expires at both idle and absolute boundaries', () => {
-		const now = Date.now();
-		expect(
-			sessionAlive({ lastActiveAt: new Date(now - 86399999), expiresAt: new Date(now + 1) }, now)
-		).toBe(true);
-		expect(
-			sessionAlive(
-				{ lastActiveAt: new Date(now - 86400000), expiresAt: new Date(now + 999999) },
-				now
-			)
-		).toBe(false);
-		expect(sessionAlive({ lastActiveAt: new Date(now), expiresAt: new Date(now) }, now)).toBe(
-			false
-		);
-		expect(hashToken('opaque session')).not.toContain('opaque');
 	});
 	it('gives Claude Code its login token but no other app secret', () => {
 		const saved = { ...process.env };

@@ -80,7 +80,7 @@ pnpm dev
 
 ## Authentication Setup
 
-Pocket ID admits users to one shared private workspace. Configure its access policy for your account only. The app uses Authorization Code with S256 PKCE and `client_secret_post`, then stores an opaque server-side session. Sessions expire after 24 hours idle or seven days total; passive polling and automatic recording traffic do not extend idle time. Signing out also signs out of the provider through RP-Initiated Logout.
+Pocket ID admits users to one shared private workspace. Configure its access policy for your account only. The app uses Authorization Code with S256 PKCE and `client_secret_post`, then stores an opaque server-side session. Sessions end 30 days after sign-in. Signing out also signs out of the provider through RP-Initiated Logout.
 
 - Public Client: **Off**
 - Callback URL: `/auth/callback`

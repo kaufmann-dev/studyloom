@@ -12,7 +12,7 @@ export function tokenFrom(req: IncomingMessage) {
 export const send = (client: WebSocket, value: unknown) => {
 	if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(value));
 };
-/** Re-checks the browser session every 30 s without extending it; returns the stop function. */
+/** Re-checks the browser session every 30 s; returns the stop function. */
 export function watchSession(
 	client: WebSocket,
 	token: string | undefined,

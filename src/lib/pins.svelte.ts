@@ -8,7 +8,7 @@ export class Pins {
 	busy = $state<string | null>(null);
 
 	async load() {
-		this.items = (await api<{ pins: Pin[] }>('/api/pins', { interaction: true })).pins;
+		this.items = (await api<{ pins: Pin[] }>('/api/pins')).pins;
 	}
 	find(targetType: Pin['targetType'], targetId: string) {
 		return this.items.find((pin) => pin.targetType === targetType && pin.targetId === targetId);

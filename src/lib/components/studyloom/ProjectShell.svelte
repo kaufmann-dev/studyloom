@@ -81,7 +81,7 @@
 		<ArrowLeft class="size-4" />Projects
 	</a>
 </div>
-<ErrorAlert message={project.error} onRetry={() => project.refresh(true)} class="mb-5" />
+<ErrorAlert message={project.error} onRetry={() => project.refresh()} class="mb-5" />
 {#if !data}
 	{#if !project.error}
 		<p role="status" class="text-sm text-muted-foreground">Loading project…</p>

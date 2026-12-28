@@ -7,7 +7,6 @@ const JOB_REQUEST_TIMEOUT_MS = 30_000;
 /**
  * Polls a job until it leaves the queue and resolves with its final state.
  * Resolves with nothing when `signal` aborts first, so unmounted components stay untouched.
- * Polls never count as user activity.
  */
 export async function waitForJob(
 	jobId: string,
@@ -40,14 +39,13 @@ export async function waitForJob(
 
 /**
  * Re-runs `task` every `delay` ms for as long as it resolves true.
- * The flag tells the task whether the user asked for this run or the timer did.
  */
-export function createPoller(task: (interaction: boolean) => Promise<boolean>, delay = 3000) {
+export function createPoller(task: () => Promise<boolean>, delay = 3000) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stopped = false;
-	async function run(interaction = false) {
+	async function run() {
 		clearTimeout(timer);
-		const again = await task(interaction);
+		const again = await task();
 		if (!again || stopped) return;
 		// Runs can overlap; one that ends without going on must leave the timer of another alone.
 		clearTimeout(timer);

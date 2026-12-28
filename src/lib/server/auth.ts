@@ -5,7 +5,7 @@ import type { Cookies } from '@sveltejs/kit';
 import { db } from './db';
 import { sessions, authFlows } from './db/schema';
 import { origin, required } from './config';
-const DAY = 86400_000;
+const SESSION_SECONDS = 30 * 24 * 60 * 60;
 export const SESSION_COOKIE = 'studyloom_session';
 const FLOW_COOKIE = 'studyloom_oidc';
 export const hashToken = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -51,26 +51,15 @@ function cookieOptions(maxAge: number) {
 		maxAge
 	};
 }
-export function sessionAlive(row: { expiresAt: Date; lastActiveAt: Date }, now = Date.now()) {
-	return row.expiresAt.getTime() > now && now - row.lastActiveAt.getTime() < DAY;
-}
-export async function readSession(token: string | undefined, active = false) {
+/** Sessions end a fixed time after sign-in; using the app does not extend them. */
+export async function readSession(token: string | undefined) {
 	if (!token) return null;
 	const [session] = await db()
 		.select()
 		.from(sessions)
-		.where(eq(sessions.id, hashToken(token)))
+		.where(and(eq(sessions.id, hashToken(token)), gt(sessions.expiresAt, new Date())))
 		.limit(1);
 	if (!session) return null;
-	if (!sessionAlive(session)) {
-		await db().delete(sessions).where(eq(sessions.id, session.id));
-		return null;
-	}
-	if (active && Date.now() - session.lastActiveAt.getTime() > 60_000)
-		await db()
-			.update(sessions)
-			.set({ lastActiveAt: new Date() })
-			.where(eq(sessions.id, session.id));
 	return { subject: session.subject, name: session.name };
 }
 export async function startLogin(cookies: Cookies, returnTo: string | null) {
@@ -134,9 +123,9 @@ export async function finishLogin(cookies: Cookies, url: URL) {
 			subject: claims.sub,
 			name: typeof claims.name === 'string' ? claims.name : 'Your workspace',
 			idToken: tokens.id_token,
-			expiresAt: new Date(Date.now() + 7 * DAY)
+			expiresAt: new Date(Date.now() + SESSION_SECONDS * 1000)
 		});
-	cookies.set(SESSION_COOKIE, token, cookieOptions(7 * 86400));
+	cookies.set(SESSION_COOKIE, token, cookieOptions(SESSION_SECONDS));
 	return flow.returnTo;
 }
 export async function logout(cookies: Cookies) {

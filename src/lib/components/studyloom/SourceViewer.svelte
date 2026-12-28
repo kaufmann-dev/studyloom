@@ -21,11 +21,7 @@
 	import Markdown from './Markdown.svelte';
 
 	/** One source: its original beside what was extracted from it. */
-	let {
-		materialId,
-		locator = '',
-		isNavigation
-	}: { materialId: string; locator?: string; isNavigation: () => boolean } = $props();
+	let { materialId, locator = '' }: { materialId: string; locator?: string } = $props();
 	const project = getProject();
 	const PENDING = ['uploading', 'processing', 'recording', 'paused'];
 	const KIND_FILTERS: { value: ChunkKind | 'all'; label: string }[] = [
@@ -156,10 +152,10 @@
 	);
 	const pageOf = (chunkLocator: string) => Number(/^page:(\d+)/.exec(chunkLocator)?.[1] ?? 0);
 
-	const poller = createPoller(async (interaction) => {
+	const poller = createPoller(async () => {
 		error = '';
 		try {
-			data = await api<MaterialDetails>(`/api/materials/${materialId}`, { interaction });
+			data = await api<MaterialDetails>(`/api/materials/${materialId}`);
 			return PENDING.includes(data.material.status) && job?.status !== 'paused';
 		} catch (cause) {
 			error = errorText(cause);
@@ -209,7 +205,7 @@
 		await goto(resolve('/projects/[id]', { id: project.projectId }));
 	}
 	onMount(() => {
-		void poller.run(isNavigation());
+		void poller.run();
 		return poller.stop;
 	});
 </script>
@@ -394,7 +390,7 @@
 	</Tabs.Root>
 {/snippet}
 
-<ErrorAlert message={error} onRetry={() => poller.run(true)} />
+<ErrorAlert message={error} onRetry={() => poller.run()} />
 {#if !data || !material}
 	{#if !error}<p role="status" class="text-sm text-muted-foreground">Loading source…</p>{/if}
 {:else}

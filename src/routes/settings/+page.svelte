@@ -16,7 +16,7 @@
 		loading = true;
 		error = '';
 		try {
-			data = await api<ClaudeStatus>('/api/claude', { interaction: true });
+			data = await api<ClaudeStatus>('/api/claude');
 		} catch (cause) {
 			error = errorText(cause);
 		} finally {

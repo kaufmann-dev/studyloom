@@ -50,12 +50,10 @@ export class ProjectState {
 	#version = 0;
 	// Sources that became readable since the last refresh are selected automatically.
 	#knownReadable: string[] = [];
-	readonly #poller = createPoller(async (interaction) => {
+	readonly #poller = createPoller(async () => {
 		const version = ++this.#version;
 		try {
-			const result = await api<ProjectWorkspace>(`/api/projects/${this.projectId}`, {
-				interaction
-			});
+			const result = await api<ProjectWorkspace>(`/api/projects/${this.projectId}`);
 			if (version !== this.#version) return false;
 			this.data = result;
 			this.error = '';
@@ -101,11 +99,11 @@ export class ProjectState {
 	}
 
 	/** Reloads the project and keeps polling while jobs or recordings are active. */
-	refresh = (interaction = false) => this.#poller.run(interaction);
+	refresh = () => this.#poller.run();
 
 	/** Loads the project, the Claude models and the recorder; the returned function ends all three. */
 	start() {
-		void this.refresh(true);
+		void this.refresh();
 		void this.#loadModels();
 		void this.recorder.initialize(this.projectId);
 		return () => {

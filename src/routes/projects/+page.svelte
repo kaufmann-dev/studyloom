@@ -51,7 +51,7 @@
 		error = '';
 		try {
 			const [list] = await Promise.all([
-				api<{ projects: Project[] }>('/api/projects', { interaction: true }),
+				api<{ projects: Project[] }>('/api/projects'),
 				pins.load()
 			]);
 			projects = list.projects;

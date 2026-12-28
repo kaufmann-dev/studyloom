@@ -5,8 +5,6 @@ interface RequestOptions {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	/** Sent as JSON, or as raw bytes when given a Blob. */
 	body?: unknown;
-	/** Counts as user activity for the idle session timeout. Defaults to true for writes only. */
-	interaction?: boolean;
 	headers?: Record<string, string>;
 	signal?: AbortSignal;
 }
@@ -27,7 +25,6 @@ export async function api<T = void>(path: string, options: RequestOptions = {}):
 	const headers: Record<string, string> = { ...options.headers };
 	if (body instanceof Blob) headers['content-type'] = 'application/octet-stream';
 	else if (body !== undefined) headers['content-type'] = 'application/json';
-	if (options.interaction ?? method !== 'GET') headers['x-studyloom-interaction'] = '1';
 	const response = await fetch(path, {
 		method,
 		headers,

@@ -59,8 +59,6 @@ describe('recording recovery', () => {
 		]);
 		expect(calls[1][1].headers).toMatchObject({ 'x-start-sample': '26000' });
 		expect(calls[2][1].body).toBe(JSON.stringify({ finalize: true }));
-		expect(calls[2][1].headers).toMatchObject({ 'x-studyloom-interaction': '1' });
-		expect(calls[0][1].headers).not.toHaveProperty('x-studyloom-interaction');
 		expect(storage.acknowledge).toHaveBeenCalledTimes(2);
 		expect(storage.remove).toHaveBeenCalledWith(recording.id);
 		expect(recorder.state).toBe('complete');
@@ -133,12 +131,7 @@ describe('recording recovery', () => {
 		await completion;
 		expect(finished).toBe(true);
 		expect(requests).toHaveBeenCalledTimes(3);
-		expect(
-			requests.mock.calls.every(
-				([url, options]) =>
-					url === '/api/jobs/job-id' && !('x-studyloom-interaction' in options.headers)
-			)
-		).toBe(true);
+		expect(requests.mock.calls.every(([url]) => url === '/api/jobs/job-id')).toBe(true);
 	});
 
 	it('rejects a failed recovery job', async () => {

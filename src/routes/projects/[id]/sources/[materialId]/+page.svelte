@@ -14,12 +14,6 @@
 			(job) => job.kind === 'ingest' && job.materialId === materialId && job.status === 'succeeded'
 		)
 	);
-	let lastOpened = '';
-	function isNavigation() {
-		const navigated = lastOpened !== materialId;
-		lastOpened = materialId;
-		return navigated;
-	}
 	let locator = $derived(page.url.searchParams.get('locator') ?? '');
 </script>
 
@@ -31,4 +25,4 @@
 >
 	<ArrowLeft />All sources
 </Button>
-{#key completed?.id ?? materialId}<SourceViewer {materialId} {locator} {isNavigation} />{/key}
+{#key completed?.id ?? materialId}<SourceViewer {materialId} {locator} />{/key}
