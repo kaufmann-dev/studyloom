@@ -181,6 +181,9 @@ Avoid these legacy Svelte features in new or refactored code:
   <ModeWatcher />
   {@render children()}
   ```
+- The iPhone Home Screen app needs `scope: "/"` in `static/manifest.webmanifest` (else Safari's bars
+  appear on other pages), and `#status-bar-color` without the `black-translucent` status bar style (else
+  iOS blurs the top). Its PNG icons use the dark theme's logo color, because iOS also puts it on black.
 
 ## Backend and Services
 
